@@ -1,6 +1,6 @@
 ---
 issue: 207
-status: todo
+status: to-test
 wiki: [[animation]], [[mail]], [[scene]]
 note: "les bouteilles doivent rester dans la mare si elles n'ont pas été ouvertes pendant la descente, on peut la louper facilement"
 created: 2026-11-30
@@ -32,8 +32,15 @@ created: 2026-11-30
 
 ## Implementation
 
+- `src/animation/finds.rs` seul : `bottle: Option<Bottle>`, enum privé `Bottle { Drifting(f32), InPond }`. Fin de descente → `InPond` ; tant que `InPond`, `bottle_wait` ne baisse pas. `take_bottle` inchangé pour l'app (`r`), relance l'attente 27000..81000.
+- Rivière gelée ou plus de Bouteilles → remise à zéro existante, efface aussi celle de la Mare. Rien de sauvegardé.
+- Position : rangée `river.pond_row(3)` (3 lignes sous l'horizon), au centre, même sprite cyan `=[]`, hors de Coin-Coin, Rainette et Biscuit ; au-dessus des nénuphars. Dessin partagé `render_bottle`.
+- Tests : 5 nouveaux (arrivée dans la Mare, attente en pause, ramassage dans la Mare, gel, plus de Bouteilles). Clippy (hors `double_must_use` préexistant), build, fmt OK ; tests 206 + 769 + annexes, 0 échec.
+
 ## Review
 
 ## Verification
+
+autopilot : app non lancée (sauvegarde réelle), build + tests seulement.
 
 ## Feedback
