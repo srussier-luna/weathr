@@ -21,6 +21,8 @@ created: 2026-11-27
 
 ## Acceptance criteria
 
+- (round 3) Un mot ouvert avec [c] se parcourt avec [<] [>] vers les autres jours reçus, comme les Lettres (flèches jaunes, pied de page « [c] suivante  [<] [>] parcourir  [Echap] fermer »).
+
 - (round 2) Après le premier passage de Chocolutin, [l] montre l'onglet Avent avec ce jour ; chaque jour reçu (en personne ou par mot) y est listé, le plus récent en haut ; l'ouvrir montre sa phrase (ou son mot) et son chocolat. Remplace « avant tout mot lu : pas d'onglet » et « un chocolat reçu en personne n'apparaît pas ».
 
 - Avant tout mot lu : pas d'onglet Avent dans `[l]`.
@@ -55,6 +57,8 @@ created: 2026-11-27
 
 ## Verification
 
+round 3: manual validation — not run by agent.
+
 round 2: manual validation — not run by agent.
 
 round 1: manual validation — not run by agent.
@@ -69,4 +73,13 @@ round 1: manual validation — not run by agent.
 - Wiki/glossaire mis à jour.
 - Review : à refaire au close. Verify : manual, run: yours.
 - Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 752 + 201, avec 757 + 205 (+ suites annexes), 0 échec.
+
+### Round 3 — 2026-11-30
+
+- Asked : « il n'y a toujours pas les flèches sur les chocolats reçus dans la boîte aux lettres » → précisé : mot ouvert avec [c].
+- Triage : ajustement (critère ajouté).
+- Changes (implementer) : `browse_from_note` — ←/→ sur un mot ouvert avec [c] ouvre le jour voisin en relecture (`RereadAdventDay`), dans l'ordre de l'onglet Avent ; flèches jaunes (`render_with_chevrons`) ; `browsable_note_view` (pied de page de navigation seulement s'il y a des voisins). Après une flèche, Echap ramène à l'onglet Avent.
+- Inline (PM) : pied de page dans l'ordre des Lettres « [c] suivante  [<] [>] parcourir  [Echap] fermer ».
+- Review : à refaire au close. Verify : manual, run: yours.
+- Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 755 + 201, avec 760 + 205 (+ suites annexes), 0 échec.
 

@@ -13,6 +13,7 @@ const CALENDAR_TITLE: &str = "Calendrier de l'Avent";
 const CALENDAR_FOOTER: &str = "[←] [→] [↑] [↓] choisir  [v] ou [Echap] fermer";
 const CARD_FOOTER: &str = "[Entrée] ou [Echap] fermer";
 pub const NEXT_FOOTER: &str = "[Entrée] suite";
+const BROWSABLE_NOTE_FOOTER: &str = "[c] suivante  [<] [>] parcourir  [Echap] fermer";
 
 struct Border {
     corner: char,
@@ -165,6 +166,13 @@ fn signed_gift(title: String, text: &str, day: u32, footer: &str) -> Option<View
 
 pub fn note_view(date: NaiveDate) -> Option<View> {
     signed_gift(note::title(date), note::text(date), date.day(), NOTE_FOOTER)
+}
+
+pub fn browsable_note_view(date: NaiveDate) -> Option<View> {
+    note_view(date).map(|view| View {
+        footer: BROWSABLE_NOTE_FOOTER.to_string(),
+        ..view
+    })
 }
 
 fn reread_note_view(date: NaiveDate) -> Option<View> {
@@ -327,6 +335,20 @@ mod tests {
             reread_view(Delivery::Note(december(2))).unwrap().title,
             note.title
         );
+    }
+
+    #[test]
+    fn test_browsable_note_shows_the_browse_hint_and_keeps_the_next_mail_key() {
+        let note = note_view(december(2)).unwrap();
+        let browsable = browsable_note_view(december(2)).unwrap();
+        assert_eq!(browsable.title, note.title);
+        assert_eq!(browsable.lines.len(), note.lines.len());
+        assert_eq!(
+            browsable.footer,
+            "[c] suivante  [<] [>] parcourir  [Echap] fermer"
+        );
+        assert_eq!(note.footer, NOTE_FOOTER);
+        assert!(browsable_note_view(december(25)).is_none());
     }
 
     #[test]

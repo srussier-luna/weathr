@@ -214,6 +214,13 @@ fn day_beside(advent: &[Delivery], selected: usize, step: isize) -> Option<usize
         .filter(|&beside| beside < advent.len())
 }
 
+fn browse_from_note(advent: &[Delivery], date: NaiveDate, step: isize) -> Option<Overlay> {
+    let selected = advent
+        .iter()
+        .position(|&delivery| delivery == Delivery::Note(date))?;
+    day_beside(advent, selected, step).map(Overlay::RereadAdventDay)
+}
+
 fn closed_overlay(overlay: Option<Overlay>) -> Option<Overlay> {
     match overlay {
         Some(Overlay::NoteBadge(_)) => Some(Overlay::PostmanNote),
@@ -1737,10 +1744,20 @@ impl App {
                     self.animations.chocolutin_head(width, height),
                 );
             }
-            Some(Overlay::ChocolutinNote(date)) => match advent_view::note_view(date) {
-                Some(view) => view,
-                None => return Ok(()),
-            },
+            Some(Overlay::ChocolutinNote(date)) => {
+                let advent = self.progress.advent_deliveries();
+                let has_previous = browse_from_note(&advent, date, -1).is_some();
+                let has_next = browse_from_note(&advent, date, 1).is_some();
+                let view = if has_previous || has_next {
+                    advent_view::browsable_note_view(date)
+                } else {
+                    advent_view::note_view(date)
+                };
+                let Some(view) = view else {
+                    return Ok(());
+                };
+                return overlay::render_with_chevrons(renderer, &view, has_previous, has_next);
+            }
             Some(Overlay::RereadAdventDay(selected)) => {
                 let advent = self.progress.advent_deliveries();
                 let Some(view) = advent
@@ -2441,6 +2458,13 @@ impl App {
                 });
             }
             Some(Overlay::Letter { .. }) => self.browse_letters(step),
+            Some(Overlay::ChocolutinNote(date)) => {
+                if let Some(beside) =
+                    browse_from_note(&self.progress.advent_deliveries(), date, step)
+                {
+                    self.overlay = Some(beside);
+                }
+            }
             Some(Overlay::RereadAdventDay(selected)) => {
                 if let Some(beside) = day_beside(&self.progress.advent_deliveries(), selected, step)
                 {
@@ -3144,6 +3168,40 @@ mod tests {
         assert_eq!(serde_json::to_string(&progress).unwrap(), before);
         assert!(!read_chocolutin_note(&mut progress, date(2026, 12, 2)));
         assert!(!progress.receive_chocolutin_visit(2026, 1));
+    }
+
+    #[test]
+    fn test_arrows_on_a_mail_note_reread_the_neighbour_days_and_change_no_save() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        read_chocolutin_note(&mut progress, date(2026, 12, 3));
+        let before = serde_json::to_string(&progress).unwrap();
+        let advent = progress.advent_deliveries();
+
+        assert!(browse_from_note(&advent, date(2026, 12, 3), -1).is_none());
+        assert!(matches!(
+            browse_from_note(&advent, date(2026, 12, 3), 1),
+            Some(Overlay::RereadAdventDay(1))
+        ));
+        assert!(matches!(
+            browse_from_note(&advent, date(2026, 12, 2), -1),
+            Some(Overlay::RereadAdventDay(0))
+        ));
+        assert!(matches!(
+            browse_from_note(&advent, date(2026, 12, 2), 1),
+            Some(Overlay::RereadAdventDay(2))
+        ));
+        assert_eq!(serde_json::to_string(&progress).unwrap(), before);
+    }
+
+    #[test]
+    fn test_lone_mail_note_has_nothing_to_browse() {
+        let mut progress = Progress::default();
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        let advent = progress.advent_deliveries();
+        assert!(browse_from_note(&advent, date(2026, 12, 2), -1).is_none());
+        assert!(browse_from_note(&advent, date(2026, 12, 2), 1).is_none());
     }
 
     #[test]
