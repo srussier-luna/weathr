@@ -46,6 +46,8 @@ stacked on: #203 (wa/203-ajouter-la-date-de-test, contient #196 et #197)
 
 ## Verification
 
+round 6: manual validation — not run by agent.
+
 round 5: manual validation — not run by agent.
 
 round 4: manual validation — not run by agent.
@@ -90,4 +92,12 @@ round 1: build + tests only — date réelle non simulable. À tester : run: you
 - Changes (implementer) : `src/animation/santa.rs` — traîneau 5 × 47 repris du modèle du joueur caractère pour caractère (Père Noël `\O/` au-dessus de `(~)`, 3 rennes `/=_____`, pattes `//\\  >\/> || \>`), traînée d'étoiles devant ; 2e position de pattes en vol ; test « rennes = modèle ».
 - Review : deferred. Verify : manual, run: yours.
 - Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 200 + 710 + 10 + 7 + 3 + 5, avec 204 + 715 + 10 + 7 + 3 + 5, 0 échec.
+
+### Round 6 — 2026-11-30
+
+- Asked : « la tête du Père Noël est un peu trop décalée de son corps ».
+- Triage : ajustement visuel, inline.
+- Changes (inline) : `src/animation/santa.rs` — `\O/` décalé d'une colonne à droite (tête au-dessus du `~`), `SANTA` (1, 18, 4), test de couleur suivi.
+- Review : deferred. Verify : manual, run: yours.
+- Build : clippy OK (dev-date), fmt OK ; tests sans 200 + 710, avec 204 + 715 (+ suites annexes), 0 échec.
 

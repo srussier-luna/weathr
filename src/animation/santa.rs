@@ -5,7 +5,7 @@ use std::io;
 
 const SLEIGH: [&str; 5] = [
     r" *  .  *   __        _   __                    ",
-    r"   .    *  | \__ `\O/  `--  {}     \}     {/   ",
+    r"   .    *  | \__  `\O/ `--  {}     \}     {/   ",
     r"  *   .    \     \_(~)/_______/=_____/=_____/=*",
     r"     .  *   \=======/                          ",
     r"  .    *   ----`---`---    `` ``  ```` `` ``   ",
@@ -16,7 +16,7 @@ const LEG_ROW: u16 = 3;
 const STRIDE_FRAMES: u32 = 6;
 const WIDTH: u16 = 47;
 const TRAIL_END: u16 = 10;
-const SANTA: [(u16, u16, u16); 2] = [(1, 17, 4), (2, 19, 3)];
+const SANTA: [(u16, u16, u16); 2] = [(1, 18, 4), (2, 19, 3)];
 const REINS: (u16, u16) = (23, 30);
 const TEAM_STARTS: [u16; 5] = [WIDTH, 28, 30, LEGS_X, LEGS_X];
 const SPEED: f32 = 0.25;
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn test_santa_and_noses_are_red() {
-        assert_eq!(color(1, 19, 'O'), Color::Red);
+        assert_eq!(color(1, 20, 'O'), Color::Red);
         assert_eq!(color(2, 20, '~'), Color::Red);
         assert_eq!(color(2, 46, '*'), Color::Red);
         assert_eq!(color(0, 1, '*'), Color::Grey);
