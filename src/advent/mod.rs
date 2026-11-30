@@ -48,6 +48,10 @@ pub fn missed_days(received: &BTreeSet<u32>, today: NaiveDate) -> impl Iterator<
     (1..=DAYS).filter(move |&day| matches!(cell(day, received, today), Cell::Missed))
 }
 
+pub fn is_complete(days: &BTreeSet<u32>) -> bool {
+    (1..=DAYS).all(|day| days.contains(&day))
+}
+
 pub fn opening_day(today: NaiveDate) -> u32 {
     if today.month() == 12 {
         today.day().min(DAYS)
@@ -155,6 +159,14 @@ mod tests {
             .next(),
             None
         );
+    }
+
+    #[test]
+    fn test_advent_is_complete_only_with_all_twenty_four_days() {
+        assert!(is_complete(&(1..=DAYS).collect()));
+        assert!(!is_complete(&(1..DAYS).collect()));
+        assert!(!is_complete(&(2..=DAYS).collect()));
+        assert!(!is_complete(&BTreeSet::new()));
     }
 
     #[test]
