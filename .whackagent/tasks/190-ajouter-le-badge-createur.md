@@ -1,6 +1,6 @@
 ---
 issue: 190
-status: to-test
+status: to-close
 wiki: [[mail]]
 note: "Un Badge Contribution pour qui a créé le jeu."
 created: 2026-11-30
@@ -33,6 +33,11 @@ created: 2026-11-30
 - Clippy (hors `double_must_use` préexistant), build, fmt OK ; tests verts.
 
 ## Review
+
+### Round validation — 2026-11-30
+
+- Verifier (4 lenses ✓) : 1 mineur — [structure] la ligne Contribution du glossaire ne citait pas « Créateur du village ».
+- Corrigé (PM, doc seule) : nom ajouté à la liste de la ligne Contribution. Aucun code modifié.
 
 ## Verification
 
