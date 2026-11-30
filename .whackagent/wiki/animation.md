@@ -74,6 +74,10 @@ Rides in to **arrive at mailbox exactly at `courrier.heure`**: departure time ba
 
 Accueil visit (see [[mail]]): `visit` → `Arriving` (2.5 s ride) → `Staying` at mailbox, no labels, daily round can't start. `leave` rides off when the Accueil ends (last `Entrée` or `Échap`); still off-screen → just stays hidden. `head` = bubble anchor. No mailbox (narrow terminal) → never visible.
 
+## Chocolutin — `src/animation/chocolutin.rs` (#196)
+
+Dec 1–24, real date only (no demo, `--day`, `--holiday`, `--condition`, `--night`; `--today` from #203 counts as real), first launch of the day while the day's chocolate is not received. Enters from the LEFT like the Facteur, hops one row every other step, stops face-centred on the door (`house_x + door_x() + 2`; the Facteur keeps the mailbox spot), tray `[##]` both ways. 5-row sprite: white pompon `*`, red filled hat `/██\`, white face `<(°◡°)>`, green arms/feet, brown tray. Leaves to the left after the chocolate card closes. Sequence (src/app.rs): introduction letter on the very first visit (`chocolutin_introduced`), then the day's speech in a scene bubble above his head (`Overlay::ChocolutinSpeech`, `bubble_at` in src/overlay.rs, until Enter/Esc), then the chocolate card. « Pending Chocolutin step » (`chocolutin_step`): any other window ([b], [h], [v], [c]…) opens on top and the same step comes back when it closes; only Enter/Esc on the step advance it. Day saved as received when the card opens; quitting before → he comes back next launch the same day. Texts and lore: [[letters]] « Chocolutin ».
+
 ## Demo — `src/demo.rs`
 
 `--demo` cycles every weather condition by day and night, then Fête scenes, 1 s each, label on the last line of the Barre du haut.
