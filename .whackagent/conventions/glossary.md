@@ -39,6 +39,7 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Chocolat | | | `Chocolate` | cadeau du jour de Chocolutin : nom, dessin, papillote → [[mail]] |
 | Papillote | phrase du chocolat | | `Chocolate.wrapper` | blague ou anecdote sur le Père Noël jointe au chocolat |
 | Mot de Chocolutin | mot, note | | `ChocolutinNote` | mot daté laissé pour un jour de l'Avent manqué, donne son chocolat → [[mail]] |
+| Date de test | --today | | `real_time::set_today`, feature `dev-date` | lancer le jeu à une date choisie, réservé aux tests → [[architecture]] |
 | Boussole | | | `compass` | Badge Commun : Ville trouvée par CoreLocationCLI → [[weather]] |
 | Ville visitée | | | `visited_cities` | ville détectée par la position auto ; compte pour Voyageur et Baroudeur |
 | Ville de Sam | | | `sam_cities` | ville d'une Carte postale où la position auto est passée (10 km) |
