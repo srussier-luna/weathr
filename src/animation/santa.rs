@@ -17,8 +17,8 @@ const STRIDE_FRAMES: u32 = 6;
 const WIDTH: u16 = 47;
 const TRAIL_END: u16 = 10;
 const SANTA: [(u16, u16, u16); 2] = [(1, 18, 4), (2, 19, 3)];
-const REINS: (u16, u16) = (23, 30);
-const TEAM_STARTS: [u16; 5] = [WIDTH, 28, 30, LEGS_X, LEGS_X];
+const REINS: [u16; 5] = [23, 24, 25, 32, 39];
+const TEAM_STARTS: [u16; 5] = [WIDTH, 28, 23, LEGS_X, LEGS_X];
 const SPEED: f32 = 0.25;
 const ALTITUDE: u16 = CloudBank::TOP + 1;
 const FUR: Color = Color::Rgb {
@@ -102,10 +102,10 @@ fn color(row: u16, col: u16, ch: char) -> Color {
         Color::Grey
     } else if is_santa || (ch == '*' && is_team) {
         Color::Red
+    } else if row == 2 && REINS.contains(&col) {
+        Color::White
     } else if is_team {
         FUR
-    } else if row == 2 && (REINS.0..REINS.1).contains(&col) {
-        Color::Grey
     } else {
         WOOD
     }
@@ -180,7 +180,12 @@ mod tests {
         assert_eq!(color(1, 28, '{'), FUR);
         assert_eq!(color(2, 31, '='), FUR);
         assert_eq!(color(3, 27, '/'), FUR);
-        assert_eq!(color(2, 25, '_'), Color::Grey);
+        assert_eq!(color(2, 25, '_'), Color::White);
+        assert_eq!(color(2, 26, '_'), FUR);
+        assert_eq!(color(2, 32, '_'), Color::White);
+        assert_eq!(color(2, 33, '_'), FUR);
+        assert_eq!(color(2, 39, '_'), Color::White);
+        assert_eq!(color(2, 43, '_'), FUR);
         assert_eq!(color(3, 13, '='), WOOD);
         assert_eq!(color(4, 11, '-'), WOOD);
     }

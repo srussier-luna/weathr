@@ -46,6 +46,8 @@ stacked on: #203 (wa/203-ajouter-la-date-de-test, contient #196 et #197)
 
 ## Verification
 
+round 7: manual validation — not run by agent.
+
 round 6: manual validation — not run by agent.
 
 round 5: manual validation — not run by agent.
@@ -100,4 +102,12 @@ round 1: build + tests only — date réelle non simulable. À tester : run: you
 - Changes (inline) : `src/animation/santa.rs` — `\O/` décalé d'une colonne à droite (tête au-dessus du `~`), `SANTA` (1, 18, 4), test de couleur suivi.
 - Review : deferred. Verify : manual, run: yours.
 - Build : clippy OK (dev-date), fmt OK ; tests sans 200 + 710, avec 204 + 715 (+ suites annexes), 0 échec.
+
+### Round 7 — 2026-11-30
+
+- Asked : « le dos du dernier renne est blanc ; le dos d'un renne fait 4 tirets, le cinquième entre renne 1 et 2 et renne 2 et 3 doit être blanc, et les 3 derniers après renne 3 doivent être blancs, les autres marron ».
+- Triage : ajustement de couleur, inline.
+- Changes (inline) : `src/animation/santa.rs` — ligne des corps : 4 tirets de dos en brun (renne), guides en blanc aux colonnes 23–25, 32, 39 ; test de couleur complété.
+- Review : deferred. Verify : manual, run: yours.
+- Build : clippy OK (avec et sans dev-date), fmt OK, tests 0 échec.
 
