@@ -8,6 +8,7 @@ pub mod reach;
 pub mod sources;
 pub mod timeline;
 pub mod today_letters;
+pub mod today_mail;
 
 pub use clock::StoryClock;
 pub use event::{Entry, Thing};

@@ -21,6 +21,8 @@ created: 2026-11-27
 
 ## Acceptance criteria
 
+- (round 5) Après plusieurs jours d'absence, [c] montre dans l'ordre : chocolat du jour 1, courrier du jour 1, chocolat du jour 2, courrier du jour 2, … puis le courrier du jour ; ←/→ suivent ce même ordre ; Echap ferme sans ouvrir [l].
+
 - (round 4, remplace round 3) Les mots de Chocolutin font partie du courrier du jour : avec [c] on ne voit que ceux du jour (jours manqués depuis la dernière visite), ←/→ passent de l'un à l'autre (flèches jaunes, « [c] suivante  [<] [>] parcourir  [Echap] fermer »), Echap ferme sans ouvrir [l]. Les jours plus anciens se relisent dans l'onglet Avent.
 
 - (round 2) Après le premier passage de Chocolutin, [l] montre l'onglet Avent avec ce jour ; chaque jour reçu (en personne ou par mot) y est listé, le plus récent en haut ; l'ouvrir montre sa phrase (ou son mot) et son chocolat. Remplace « avant tout mot lu : pas d'onglet » et « un chocolat reçu en personne n'apparaît pas ».
@@ -56,6 +58,8 @@ created: 2026-11-27
 - Wiki : mail.md (onglet Avent), glossaire (Onglet Avent).
 
 ## Verification
+
+round 5: manual validation — not run by agent.
 
 round 4: manual validation — not run by agent.
 
@@ -93,4 +97,13 @@ round 1: manual validation — not run by agent.
 - Note : → sur un mot du jour pas encore lu le lit (et donne son chocolat), comme pour les Lettres ; revenir sur un mot déjà lu ne donne rien.
 - Review : à refaire au close. Verify : manual, run: yours.
 - Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 756 + 201, avec 761 + 205 (+ suites annexes), 0 échec.
+
+### Round 5 — 2026-11-30
+
+- Asked : « absence 1 je reçois du chocolat et du courrier, absence 2 …, absence 3 … ; à mon retour quand j'ouvre C je vois chocolat 1 courrier 1, chocolat 2 courrier 2, chocolat 3 courrier 3 — c'est pas la première fois que je te demande de faire ça ».
+- Triage : ajustement (ordre de [c] ; critère ajouté).
+- Changes (implementer) : nouveau `src/story/today_mail.rs` (`MailItem` mot/Lettre, `TodayMail` trié par date : mot du jour D avant les Lettres de D ; `next` pour [c], `beside` pour ←/→, `has_unread_after`) ; date d'une Lettre = `clock.date_of(timeline.mail_at(index))` (pauses comprises) ; `MailOpening`/`mail_opening` et l'ancien parcours du tour 4 retirés ; `TodayLetters::letters(available)`. Fichiers : src/story/{today_mail,mod,today_letters,postman_note}.rs, src/app.rs.
+- Notes : le mot du Facteur garde sa place juste avant la Lettre suivante (hors des flèches) ; → sur un élément non lu le lit.
+- Review : à refaire au close. Verify : manual, run: yours.
+- Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 759 + 201, avec 764 + 205 (+ suites annexes), 0 échec.
 
