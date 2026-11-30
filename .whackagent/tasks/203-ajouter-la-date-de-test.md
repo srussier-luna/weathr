@@ -46,6 +46,8 @@ stacked on: #197 (wa/197-ajouter-les-mots-de-chocolutin, contient #196)
 
 ## Verification
 
+round 3: manual validation — not run by agent.
+
 round 2: manual validation — not run by agent.
 
 round 1: build + tests + preuves CLI ; jeu non piloté. À tester : run: yours.
@@ -59,4 +61,11 @@ round 1: build + tests + preuves CLI ; jeu non piloté. À tester : run: yours.
 - Contrôle : aucun appel direct à l'horloge dans src/ (le code Avent neuf n'en ajoute pas).
 - Review : deferred. Verify : manual, run: yours.
 - Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 184 + 680 + 10 + 7 + 3 + 5, avec 188 + 685 + 10 + 7 + 3 + 5, 0 échec.
+
+### Round 3 — 2026-11-30
+
+- Asked : suite du tour 7 de #196 (bulle) et du tour 5 de #197.
+- Triage : rebase sur #197 ; conflit src/app.rs (`give_chocolate`) résolu en gardant la logique de #196 ; un `Local::now()` neuf de #196 passé en `clock::now()`.
+- Review : deferred. Verify : manual, run: yours.
+- Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 185 + 684, avec 189 + 689 (+ suites annexes), 0 échec.
 
