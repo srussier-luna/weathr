@@ -869,6 +869,7 @@ pub struct App {
     awards_badges: bool,
     is_time_master: bool,
     is_village_quill: bool,
+    is_village_creator: bool,
     toasts: VecDeque<String>,
     toast_started: Option<Instant>,
     pending_badges: VecDeque<Award>,
@@ -1059,6 +1060,7 @@ impl App {
             awards_badges: simulation.day.is_none(),
             is_time_master: badges::is_time_master(user_name.as_deref()),
             is_village_quill: badges::is_village_quill(user_name.as_deref()),
+            is_village_creator: badges::is_village_creator(user_name.as_deref()),
             toasts: VecDeque::new(),
             toast_started: None,
             pending_badges: trip.tier_cards.into(),
@@ -1178,6 +1180,7 @@ impl App {
             (!self.progress.bottles.is_empty(), "first_bottle"),
             (self.is_time_master, "time_master"),
             (self.is_village_quill, "village_quill"),
+            (self.is_village_creator, "village_creator"),
         ];
         found.extend(
             milestones

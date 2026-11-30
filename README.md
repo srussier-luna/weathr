@@ -24,12 +24,31 @@ Version personnalisée de [Veirt/weathr](https://github.com/Veirt/weathr) : la m
 
 ## Installation
 
-Il faut [Rust](https://www.rust-lang.org/tools/install) et git. Le dépôt est privé : demander une invitation au préalable.
+Sur Mac ou Linux, une seule commande dans le terminal :
 
 ```bash
-git clone -b main git@github.com:srussier-luna/weathr.git ~/.weathr
+curl -fsSL https://raw.githubusercontent.com/srussier-luna/weathr/main/install.sh | bash
+```
+
+Ouvre ensuite un nouveau terminal et lance `weathr`.
+
+### Pas à pas
+
+1. **git** : s'il manque, le script s'arrête et donne la commande à lancer (`xcode-select --install` sur Mac, le paquet `git` sur Linux).
+2. **Rust** : s'il manque, le script l'installe tout seul avec [rustup](https://rustup.rs).
+3. **weathr** : le script clone le dépôt dans `~/.weathr`, compile, puis copie le binaire dans `~/.local/bin`.
+4. **PATH** : si `~/.local/bin` n'y est pas, le script l'ajoute une seule fois au profil de ton terminal (`~/.zshrc` en zsh, `~/.bashrc` en bash sur Linux, et en bash sur Mac le premier présent parmi `~/.bash_profile`, `~/.bash_login` et `~/.profile`, sinon `~/.bash_profile`).
+
+Si `~/.weathr` existe déjà, le script ne touche à rien : weathr se met à jour tout seul.
+
+### À la main
+
+Avec [Rust](https://www.rust-lang.org/tools/install) et git installés :
+
+```bash
+git clone -b main https://github.com/srussier-luna/weathr.git ~/.weathr
 cargo build --release --manifest-path ~/.weathr/Cargo.toml
-cp ~/.weathr/target/release/weathr ~/.local/bin/weathr
+mkdir -p ~/.local/bin && cp ~/.weathr/target/release/weathr ~/.local/bin/weathr
 ```
 
 Le dossier cloné doit rester en place : c'est lui que weathr met à jour.
