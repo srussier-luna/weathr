@@ -1,6 +1,6 @@
 ---
 issue: 196
-status: to-test
+status: to-close
 wiki: [[animation]], [[mail]], [[render]]
 note: "il nous faut un calendrier de l'avent — split en #196, #197, #198, sprint Avent, livré en 1.8.3"
 created: 2026-11-27
@@ -48,6 +48,14 @@ created: 2026-11-27
 - Build : clippy OK, build OK, fmt OK ; tests 182 + 659 + 10 + 7 + 3 + 5, 0 échec.
 
 ## Review
+
+### Round validation — 2026-11-30
+
+- Verifier (4 lenses ✓), round 1 : 2 mineurs — [elegance] `speech(day)` répète la conversion jour → index de `advent::chocolate` · [style] papillotes 22 et 23 ouvrent pareil (« Avant la tournée… »).
+- Autofix (inline, PM) : `advent::day_index(day)` partagé par `chocolate` et `speech` ; papillote 22 → « Le Père Noël ne part jamais sans son chocolat chaud. Avec double crème. » (23 = choix du joueur, gardée).
+- Round 2 : clean. Clippy OK, tests 184 + 673 + 10 + 7 + 3 + 5, 0 échec.
+- Hors revue, suivi à part : « [<] [>] parcourir sur la carte d'un chocolat ».
+- Wiki : animation.md (section Chocolutin), mail.md (section Calendrier de l'Avent), glossaire (Chocolutin, Calendrier de l'Avent, Chocolat, Papillote).
 
 ## Verification
 

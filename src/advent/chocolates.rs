@@ -115,7 +115,7 @@ pub const CHOCOLATES: [Chocolate; 24] = [
     Chocolate {
         name: "Étoile au miel",
         drawing: ["   /\\   ", " <    > ", "   \\/   "],
-        wrapper: "Avant la tournée, le Père Noël boit un chocolat chaud. Avec double crème.",
+        wrapper: "Le Père Noël ne part jamais sans son chocolat chaud. Avec double crème.",
     },
     Chocolate {
         name: "Cloche à la cannelle",

@@ -30,9 +30,7 @@ pub const SPEECHES: [&str; 24] = [
 ];
 
 pub fn speech(day: u32) -> Option<&'static str> {
-    SPEECHES
-        .get(usize::try_from(day.checked_sub(1)?).ok()?)
-        .copied()
+    SPEECHES.get(super::day_index(day)?).copied()
 }
 
 #[cfg(test)]

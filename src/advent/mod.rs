@@ -19,8 +19,12 @@ pub fn is_advent(date: NaiveDate) -> bool {
     date.month() == 12 && date.day() <= DAYS
 }
 
+pub fn day_index(day: u32) -> Option<usize> {
+    usize::try_from(day.checked_sub(1)?).ok()
+}
+
 pub fn chocolate(day: u32) -> Option<&'static Chocolate> {
-    CHOCOLATES.get(usize::try_from(day.checked_sub(1)?).ok()?)
+    CHOCOLATES.get(day_index(day)?)
 }
 
 pub fn due_day(received: &BTreeSet<u32>, today: NaiveDate) -> Option<u32> {

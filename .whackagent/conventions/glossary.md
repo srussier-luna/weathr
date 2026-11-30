@@ -34,6 +34,10 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Épique | epic | | `BadgeKind::Epic` | rangée des Badges « tout collectionner » : Lettres, objets, Énigmes, Recettes → [[mail]] |
 | Contribution | contributeur | | `BadgeKind::Contribution` | rangée des Badges donnés à des personnes (Vigie du ciel, Maître du temps, Plume du village), affichée seulement pour qui en a un → [[mail]] |
 | Plume du village | plume d'or, écrivain | | `village_quill` | Badge Contribution de l'auteur des Lettres réécrites (#177) → [[mail]] |
+| Chocolutin | lutin, lutin chocolatier | | `Chocolutin` | lutin du Père Noël qui apporte un chocolat du 1er au 24 décembre → [[animation]] |
+| Calendrier de l'Avent | calendrier, avent | | `advent`, `Overlay::Calendar` | grille de 24 cases des chocolats, touche [v] en décembre → [[mail]] |
+| Chocolat | | | `Chocolate` | cadeau du jour de Chocolutin : nom, dessin, papillote → [[mail]] |
+| Papillote | phrase du chocolat | | `Chocolate.wrapper` | blague ou anecdote sur le Père Noël jointe au chocolat |
 | Boussole | | | `compass` | Badge Commun : Ville trouvée par CoreLocationCLI → [[weather]] |
 | Ville visitée | | | `visited_cities` | ville détectée par la position auto ; compte pour Voyageur et Baroudeur |
 | Ville de Sam | | | `sam_cities` | ville d'une Carte postale où la position auto est passée (10 km) |
