@@ -199,6 +199,9 @@ Not a Lettre: the in-game release notes (`NOUVEAUTES.md`, see [[updater]]). Fact
 - Tic: « Ouvre l'œil » — once per note at most.
 - Ne dit jamais: technical jargon (correctif, bug, version, optimisation); spoilers (hidden mechanic, object, place or Lettre the player may not have seen).
 - One exclamation mark per note at most.
+- Scope: one line per sprint (its overall theme) + one line per task outside a sprint — never one line per task or PR.
+- Only what the player sees in the game (no install script, no badge only one person sees, no test-only option).
+- Never name a character the player hasn't met yet (the Père Noël is fine: everyone knows it's Christmas).
 
 > De nouvelles petites bouilles pourraient bien s'installer au jardin. Ouvre l'œil !
 > Le grand Arbre a des envies de grandeur. Laisse-lui le temps.
