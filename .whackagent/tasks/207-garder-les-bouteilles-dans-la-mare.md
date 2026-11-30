@@ -1,6 +1,6 @@
 ---
 issue: 207
-status: to-test
+status: to-close
 wiki: [[animation]], [[mail]], [[scene]]
 note: "les bouteilles doivent rester dans la mare si elles n'ont pas été ouvertes pendant la descente, on peut la louper facilement"
 created: 2026-11-30
@@ -38,6 +38,10 @@ created: 2026-11-30
 - Tests : 5 nouveaux (arrivée dans la Mare, attente en pause, ramassage dans la Mare, gel, plus de Bouteilles). Clippy (hors `double_must_use` préexistant), build, fmt OK ; tests 206 + 769 + annexes, 0 échec.
 
 ## Review
+
+### Round validation — 2026-11-30
+
+- Verifier (4 lenses ✓) : clean. Vérifié : passage dans la Mare, attente en pause, ramassage, gel et fin des Bouteilles, rien de sauvegardé, `[r]` et Barre du bas, position hors des animaux, au-dessus des nénuphars, petits terminaux, redimensionnement.
 
 ## Verification
 
