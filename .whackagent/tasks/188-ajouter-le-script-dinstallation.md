@@ -1,6 +1,6 @@
 ---
 issue: 188
-status: todo
+status: to-test
 wiki: [[updater]]
 note: "ajouter un protocole d'installation dans le read me"
 created: 2026-11-30
@@ -37,8 +37,17 @@ created: 2026-11-30
 
 ## Implementation
 
+- `install.sh` (nouveau, exécutable, racine) : tout dans `main` appelée à la fin (lu en entier avant exécution via `curl | bash`). Ordre : git (sinon message Mac `xcode-select --install` / Linux paquet git, exit 1) → `~/.weathr` présent (refus « weathr est déjà installé, il se met à jour tout seul. », exit 0) → Rust (rustup `-y` puis `~/.cargo/env`) → clone HTTPS `-b main` → `cargo build --release` → copie dans `~/.local/bin` (créé) → PATH.
+- PATH : zsh → `~/.zshrc`, sinon `~/.bashrc` ; ligne exacte `export PATH="$HOME/.local/bin:$PATH"`, ajoutée une seule fois (`grep -qxF`).
+- Ajout hors spec : compilation ratée → `~/.weathr` supprimé, « La compilation a échoué. Relance l'installation. », sinon une relance serait refusée sans binaire.
+- README : commande unique d'abord, puis « Pas à pas » (git, Rust, weathr, PATH), puis « À la main » (clone HTTPS, `mkdir -p`). Plus de « privé ».
+- Limite connue : bash de connexion sur Mac lit `~/.bash_profile`, pas `~/.bashrc` (rare, zsh par défaut).
+- Preuve : `bash -n` OK, `cargo build` OK ; 9 scénarios en bac à sable (HOME temporaire, faux git/cargo/curl/rustup, bash 3.2) tous ✅. Pas testé : vrai réseau, vrai rustup, vraie machine Linux. shellcheck absent.
+
 ## Review
 
 ## Verification
+
+autopilot : scénarios du script en bac à sable (9 ✅), voir Implementation. Chaîne réelle (réseau, rustup) non lancée.
 
 ## Feedback
