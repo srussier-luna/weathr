@@ -28,7 +28,7 @@ use crate::story::content::recipes::{
 };
 use crate::story::content::tabs::{self, Tab};
 use crate::story::content::{self, ReadContext};
-use crate::story::postman_note::{self, MailStep};
+use crate::story::postman_note::{self, MailStep, OpenMail};
 use crate::story::reach::{launch_reach, settle};
 use crate::story::sources::{self, Recipes};
 use crate::story::today_letters::TodayLetters;
@@ -469,23 +469,55 @@ fn received_chocolate(overlay: Option<Overlay>) -> Option<u32> {
     }
 }
 
+fn is_real_date(is_forced: bool, day: Option<NonZeroU16>) -> bool {
+    !is_forced && day.is_none()
+}
+
 fn chocolate_due_on_launch(
-    is_forced: bool,
-    day: Option<NonZeroU16>,
+    is_real_date: bool,
     progress: &Progress,
     today: NaiveDate,
 ) -> Option<u32> {
-    if is_forced || day.is_some() {
+    if !is_real_date {
         return None;
     }
     advent::due_day(&progress.advent_days(today.year()), today)
 }
 
-fn chocolutin_notes(is_real_date: bool, progress: &Progress, today: NaiveDate) -> Vec<u32> {
+fn step_day(step: Option<Overlay>) -> Option<u32> {
+    match step {
+        Some(
+            Overlay::Chocolate(day)
+            | Overlay::ChocolutinIntroduction(day)
+            | Overlay::ChocolutinSpeech(day),
+        ) => Some(day),
+        _ => None,
+    }
+}
+
+fn first_chocolutin_note(
+    is_real_date: bool,
+    progress: &Progress,
+    today: NaiveDate,
+    coming_day: Option<u32>,
+) -> Option<u32> {
     if !is_real_date {
-        return Vec::new();
+        return None;
     }
     advent::missed_days(&progress.advent_days(today.year()), today)
+        .find(|&day| Some(day) != coming_day)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MailOpening {
+    ChocolutinNote(u32),
+    Mail(MailStep),
+}
+
+fn mail_opening(chocolutin_note: Option<u32>, mail: Option<MailStep>) -> Option<MailOpening> {
+    chocolutin_note
+        .map(MailOpening::ChocolutinNote)
+        .or(mail.map(MailOpening::Mail))
 }
 
 fn toggled_calendar(
@@ -925,12 +957,9 @@ impl App {
             .and_then(|holiday| holiday.holiday_box());
 
         let is_forced = is_simulated || simulation.night;
-        let chocolate_day = chocolate_due_on_launch(
-            is_forced,
-            simulation.day,
-            &progress,
-            Local::now().date_naive(),
-        );
+        let is_real_date = is_real_date(is_forced, simulation.day);
+        let chocolate_day =
+            chocolate_due_on_launch(is_real_date, &progress, Local::now().date_naive());
         let has_backup = opening.recovery.is_some();
         // Kept on purpose for future contributor Badges: do not remove.
         let user_name = updater::git_user_name();
@@ -965,7 +994,7 @@ impl App {
             pending_holiday_box,
             chocolate_day,
             chocolutin_step: None,
-            is_real_date: !is_forced && simulation.day.is_none(),
+            is_real_date,
             session_start: Instant::now(),
             star_watch: StarWatch::default(),
             rain_receiver,
@@ -1031,7 +1060,7 @@ impl App {
             .available_letters()
             .saturating_sub(self.progress.letters_read);
         let is_mail_waiting =
-            (unread > 0 || !self.chocolutin_notes().is_empty()) && !self.hides_mail();
+            (unread > 0 || self.first_chocolutin_note().is_some()) && !self.hides_mail();
         self.animations.set_mail_waiting(is_mail_waiting);
         self.animations.set_story_frozen(
             self.clock.is_frozen() || self.is_box_full() || self.is_mail_banned(),
@@ -1171,8 +1200,13 @@ impl App {
         }
     }
 
-    fn chocolutin_notes(&self) -> Vec<u32> {
-        chocolutin_notes(self.is_real_date, &self.progress, Local::now().date_naive())
+    fn first_chocolutin_note(&self) -> Option<u32> {
+        first_chocolutin_note(
+            self.is_real_date,
+            &self.progress,
+            Local::now().date_naive(),
+            self.chocolate_day.or(step_day(self.chocolutin_step)),
+        )
     }
 
     fn open_chocolutin_note(&mut self, day: u32) {
@@ -1413,36 +1447,28 @@ impl App {
         if is_reread(self.overlay) {
             return;
         }
-        if let Some(&day) = self.chocolutin_notes().first() {
-            self.open_chocolutin_note(day);
-            return;
-        }
         let is_note_waiting = postman_note::is_postman_note_waiting(
             self.is_box_full(),
             self.progress.postman_note_day,
             self.timeline_day,
         );
-        if matches!(self.overlay, Some(Overlay::ChocolutinNote(_)))
-            && !is_note_waiting
-            && self.available_letters() <= self.progress.letters_read
-        {
-            self.overlay = None;
-            return;
-        }
-        let open_letter = match self.overlay {
-            Some(Overlay::Letter { index, .. }) => Some(index),
+        let open_mail = match self.overlay {
+            Some(Overlay::Letter { index, .. }) => Some(OpenMail::Letter(index)),
+            Some(Overlay::ChocolutinNote(_)) => Some(OpenMail::Note),
             _ => None,
         };
-        match postman_note::next_mail(
-            open_letter,
+        let mail = postman_note::next_mail(
+            open_mail,
             self.today_letters().start,
             self.available_letters(),
             self.progress.letters_read,
             is_note_waiting,
-        ) {
-            Some(MailStep::PostmanNote) => self.open_postman_note(),
-            Some(MailStep::Letter(index)) => self.open_letter(index),
-            Some(MailStep::Close) => self.overlay = None,
+        );
+        match mail_opening(self.first_chocolutin_note(), mail) {
+            Some(MailOpening::ChocolutinNote(day)) => self.open_chocolutin_note(day),
+            Some(MailOpening::Mail(MailStep::PostmanNote)) => self.open_postman_note(),
+            Some(MailOpening::Mail(MailStep::Letter(index))) => self.open_letter(index),
+            Some(MailOpening::Mail(MailStep::Close)) => self.overlay = None,
             None => {}
         }
     }
@@ -2753,21 +2779,21 @@ mod tests {
     fn test_chocolutin_comes_once_on_the_first_launch_of_an_advent_day() {
         let mut progress = Progress::default();
         assert_eq!(
-            chocolate_due_on_launch(false, None, &progress, date(2026, 12, 1)),
+            chocolate_due_on_launch(true, &progress, date(2026, 12, 1)),
             Some(1)
         );
         progress.receive_advent_day(2026, 1);
         assert_eq!(
-            chocolate_due_on_launch(false, None, &progress, date(2026, 12, 1)),
+            chocolate_due_on_launch(true, &progress, date(2026, 12, 1)),
             None
         );
         assert_eq!(
-            chocolate_due_on_launch(false, None, &progress, date(2026, 12, 24)),
+            chocolate_due_on_launch(true, &progress, date(2026, 12, 24)),
             Some(24)
         );
         for (month, day) in [(11, 30), (12, 25), (12, 26)] {
             assert_eq!(
-                chocolate_due_on_launch(false, None, &progress, date(2026, month, day)),
+                chocolate_due_on_launch(true, &progress, date(2026, month, day)),
                 None
             );
         }
@@ -2776,12 +2802,11 @@ mod tests {
     #[test]
     fn test_chocolutin_stays_home_in_simulations() {
         let progress = Progress::default();
+        assert!(is_real_date(false, None));
+        assert!(!is_real_date(true, None));
+        assert!(!is_real_date(false, NonZeroU16::new(3)));
         assert_eq!(
-            chocolate_due_on_launch(true, None, &progress, date(2026, 12, 2)),
-            None
-        );
-        assert_eq!(
-            chocolate_due_on_launch(false, NonZeroU16::new(3), &progress, date(2026, 12, 2)),
+            chocolate_due_on_launch(false, &progress, date(2026, 12, 2)),
             None
         );
     }
@@ -2791,30 +2816,85 @@ mod tests {
         let mut progress = Progress::default();
         progress.receive_advent_day(2026, 1);
         let today = date(2026, 12, 3);
-        assert_eq!(chocolutin_notes(true, &progress, today), vec![2]);
+        assert_eq!(first_chocolutin_note(true, &progress, today, None), Some(2));
+        assert_eq!(chocolate_due_on_launch(true, &progress, today), Some(3));
+        progress.receive_advent_day(2026, 3);
+        assert_eq!(first_chocolutin_note(true, &progress, today, None), Some(2));
+    }
+
+    #[test]
+    fn test_no_note_for_the_day_chocolutin_is_still_bringing_after_midnight() {
+        let mut progress = Progress::default();
+        progress.receive_advent_day(2026, 1);
+        progress.receive_advent_day(2026, 2);
+        let after_midnight = date(2026, 12, 4);
         assert_eq!(
-            chocolate_due_on_launch(false, None, &progress, today),
+            first_chocolutin_note(true, &progress, after_midnight, None),
             Some(3)
         );
-        progress.receive_advent_day(2026, 3);
-        assert_eq!(chocolutin_notes(true, &progress, today), vec![2]);
+        assert_eq!(
+            first_chocolutin_note(true, &progress, after_midnight, Some(3)),
+            None
+        );
+        for step in [
+            Overlay::ChocolutinIntroduction(3),
+            Overlay::ChocolutinSpeech(3),
+            Overlay::Chocolate(3),
+        ] {
+            assert_eq!(
+                first_chocolutin_note(true, &progress, after_midnight, step_day(Some(step))),
+                None
+            );
+        }
+        assert_eq!(
+            step_day(Some(Overlay::ChocolutinNote(date(2026, 12, 3)))),
+            None
+        );
     }
 
     #[test]
     fn test_reading_a_note_gives_its_chocolate_to_the_calendar() {
         let mut progress = Progress::default();
         let today = date(2026, 12, 5);
-        assert_eq!(chocolutin_notes(true, &progress, today), vec![1, 2, 3, 4]);
+        assert_eq!(first_chocolutin_note(true, &progress, today, None), Some(1));
+        progress.receive_advent_day(2026, 1);
+        assert_eq!(first_chocolutin_note(true, &progress, today, None), Some(2));
         progress.receive_advent_day(2026, 2);
-        assert_eq!(chocolutin_notes(true, &progress, today), vec![1, 3, 4]);
+        assert_eq!(first_chocolutin_note(true, &progress, today, None), Some(3));
         let cells = advent::cells(&progress.advent_days(2026), today);
         assert!(matches!(cells[1], advent::Cell::Received(_)));
-        assert!(matches!(cells[0], advent::Cell::Missed));
+        assert!(matches!(cells[2], advent::Cell::Missed));
     }
 
     #[test]
     fn test_chocolutin_leaves_no_note_in_simulations() {
-        assert!(chocolutin_notes(false, &Progress::default(), date(2026, 12, 5)).is_empty());
+        assert_eq!(
+            first_chocolutin_note(false, &Progress::default(), date(2026, 12, 5), None),
+            None
+        );
+    }
+
+    #[test]
+    fn test_mail_opens_the_oldest_note_then_the_mail_then_closes() {
+        let progress = Progress::default();
+        let today = date(2026, 12, 5);
+        let note = first_chocolutin_note(true, &progress, today, None);
+        let letter = postman_note::next_mail(None, 0, 3, 1, false);
+        assert_eq!(
+            mail_opening(note, letter),
+            Some(MailOpening::ChocolutinNote(1))
+        );
+        let after_note = postman_note::next_mail(Some(OpenMail::Note), 0, 3, 1, false);
+        assert_eq!(
+            mail_opening(None, after_note),
+            Some(MailOpening::Mail(MailStep::Letter(1)))
+        );
+        let nothing_left = postman_note::next_mail(Some(OpenMail::Note), 0, 3, 3, false);
+        assert_eq!(
+            mail_opening(None, nothing_left),
+            Some(MailOpening::Mail(MailStep::Close))
+        );
+        assert_eq!(mail_opening(None, None), None);
     }
 
     #[test]
@@ -2945,7 +3025,7 @@ mod tests {
         }
         assert!(!progress.advent_days(2026).contains(&3));
         assert_eq!(
-            chocolate_due_on_launch(false, None, &progress, date(2026, 12, 3)),
+            chocolate_due_on_launch(true, &progress, date(2026, 12, 3)),
             Some(3)
         );
     }
@@ -2972,7 +3052,7 @@ mod tests {
             assert_eq!(received_chocolate(Some(overlay)), None);
         }
         assert_eq!(
-            chocolate_due_on_launch(false, None, &progress, date(2026, 12, 1)),
+            chocolate_due_on_launch(true, &progress, date(2026, 12, 1)),
             Some(1)
         );
         assert_eq!(received_chocolate(Some(Overlay::Chocolate(1))), Some(1));

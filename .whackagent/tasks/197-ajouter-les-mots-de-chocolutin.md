@@ -1,6 +1,6 @@
 ---
 issue: 197
-status: to-test
+status: to-close
 wiki: [[mail]]
 note: "split de #196 (calendrier de l'Avent)"
 created: 2026-11-27
@@ -26,7 +26,6 @@ created: 2026-11-27
 
 ## Implementation
 
-stacked on: #196 (wa/196-ajouter-le-calendrier-de-lavent)
 
 - `src/advent/note.rs` (nouveau) : 8 textes en alternance, signature « — Chocolutin », titre « Mot de Chocolutin du 1er/2 décembre ».
 - `src/advent/mod.rs` : `missed_days(received, today)` = cases `Missed` du calendrier.
@@ -38,6 +37,16 @@ stacked on: #196 (wa/196-ajouter-le-calendrier-de-lavent)
 - Build : clippy OK, build OK, fmt OK ; tests 182 + 669 + 10 + 7 + 3 + 5, 0 échec.
 
 ## Review
+
+### Round validation — 2026-11-30
+
+- Rebase : sur `sprint/avent` après la fusion de #196 (PR #199), PR #200 rebasée sur `sprint/avent`.
+- Verifier round 1 (4 lenses ✓) : 7 mineurs — [correctness] chocolat en double si le jeu reste ouvert après minuit pendant la visite · [elegance] règle « plus rien à lire » dupliquée hors de `next_mail` · [elegance] `Vec` + horloge à chaque frame · [elegance] garde `is_real_date` sous deux formes · [style] ordre de `[c]` non testé · [style] assertion du 30 novembre mal placée · [style] pied de page dupliqué.
+- Autofix (implementer) : `first_chocolutin_note(…, coming_day)` ignore le jour en cours de livraison ; `postman_note::OpenMail` + `next_mail` gère un mot ouvert ; `missed_days` itérateur ; `is_real_date(is_forced, day)` calculé une fois ; `mail_opening` pur + test ; `test_no_missed_day_before_december` ; `NOTE_FOOTER` partagé.
+- Round 2 : 1 mineur [structure] import feature → `crate::views` ; autofix : `NOTE_FOOTER` dans `crate::overlay`.
+- Round 3 : clean. Tests 184 + 688 + 10 + 7 + 3 + 5, 0 échec ; clippy OK avec `-A clippy::double_must_use` (avertissement préexistant `src/weather/provider.rs:23`).
+- Changement de comportement : `[c]` sur un mot ouvert ouvre d'abord le mot du Facteur s'il attend, puis les Lettres.
+- Wiki : mail.md (Mots de Chocolutin), glossaire (Mot de Chocolutin).
 
 ## Verification
 

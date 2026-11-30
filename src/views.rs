@@ -2,7 +2,7 @@ use crate::animation::lore::Unlocks;
 use crate::animation::trophies::Trophy;
 use crate::badges::{self, Award};
 use crate::holiday::HolidayBox;
-use crate::overlay::{self, Frame, Line, View};
+use crate::overlay::{self, Frame, Line, NOTE_FOOTER, View};
 use crate::progress::Progress;
 use crate::release_notes::Section;
 use crate::settings::{AutoLocation, CitySearch, Row, SearchStatus, Settings};
@@ -37,7 +37,6 @@ const CITY_RESULTS_FOOTER: &str = "[↑] [↓] choisir  [Entrée] valider  [Echa
 const DIET_FOOTER: &str = "[1]…[8] cocher  [Entrée] valider  [Echap] retour";
 const LISTED_DIETS: usize = 2;
 const CLOSE_FOOTER: &str = "[Entrée] ou [Echap] fermer";
-const POSTMAN_NOTE_FOOTER: &str = "[c] suivante  [Echap] fermer";
 const SCROLL_HINT: &str = "[↑] [↓] défiler";
 const HELP_KEY_WIDTH: usize = 10;
 const NOTES_BULLET: &str = "- ";
@@ -125,7 +124,7 @@ pub fn postman_note_view(back_to_school: NaiveDate) -> View {
     View {
         title: String::new(),
         lines: full_box_note(back_to_school),
-        footer: POSTMAN_NOTE_FOOTER.to_string(),
+        footer: NOTE_FOOTER.to_string(),
         frame: Frame::Notice,
     }
 }

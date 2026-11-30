@@ -1,7 +1,7 @@
 use super::chocolates::DRAWING_WIDTH;
 use super::chocolutin::{INTRODUCTION, SIGNATURE};
 use super::{Cell, DAYS, chocolate, note};
-use crate::overlay::{Frame, Line, View};
+use crate::overlay::{Frame, Line, NOTE_FOOTER, View};
 use chrono::{Datelike, NaiveDate};
 
 pub const COLUMNS: usize = 6;
@@ -12,7 +12,6 @@ const CALENDAR_TITLE: &str = "Calendrier de l'Avent";
 const CALENDAR_FOOTER: &str = "[←] [→] [↑] [↓] choisir  [v] ou [Echap] fermer";
 const CARD_FOOTER: &str = "[Entrée] ou [Echap] fermer";
 pub const NEXT_FOOTER: &str = "[Entrée] suite";
-const NOTE_FOOTER: &str = "[c] suivante  [Echap] fermer";
 
 struct Border {
     corner: char,
