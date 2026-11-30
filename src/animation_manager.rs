@@ -592,8 +592,8 @@ impl AnimationManager {
         self.trophies
             .render(renderer, &layout, &river, conditions.is_day)?;
         if !self.sleigh.is_flying() {
-            self.reindeer
-                .render(renderer, &layout, &river, &self.trophies, conditions.is_day)?;
+            self.reindeer.update(&layout, &river, &mut rng);
+            self.reindeer.render(renderer, &layout, conditions.is_day)?;
         }
 
         if holiday.is_epiphany {

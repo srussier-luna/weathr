@@ -25,6 +25,8 @@ created: 2026-11-27
 - Relancer le 25 : pas de nouveau passage.
 - 26 décembre sans avoir ouvert le 25 : pas de renne.
 - Le renne reste au jardin les jours et mois suivants.
+- Le traîneau, grand et lisible (Père Noël + 3 rennes, pattes animées), traverse le ciel.
+- Le bébé renne est un Habitant qui se promène au jardin et broute (plus dans la rangée des Trophées).
 
 ## Implementation
 
@@ -43,6 +45,8 @@ stacked on: #203 (wa/203-ajouter-la-date-de-test, contient #196 et #197)
 ## Review
 
 ## Verification
+
+round 4: manual validation — not run by agent.
 
 round 3: manual validation — not run by agent.
 
@@ -67,4 +71,13 @@ round 1: build + tests only — date réelle non simulable. À tester : run: you
 - Changes : `santa_due_on_launch(is_real_date, …)` réutilise la garde de #196 ; `clock::now()` partout ; ordre au lancement le 25 : cartes de base, tour de Chocolutin (pas le 25), traîneau, renne, message du Père Noël, carte du nom.
 - Review : deferred. Verify : manual, run: yours.
 - Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 195 + 705 + 10 + 7 + 3 + 5, avec 199 + 710 + 10 + 7 + 3 + 5, 0 échec.
+
+### Round 4 — 2026-11-30
+
+- Asked : « le renne offert par le Père Noël est un habitant pas un trophée et le Père Noël est trop petit, affiche-le en gros, on doit distinguer le traîneau correctement, propose des dessins » · choix : option 3 avec 3 rennes, dans le style du dessin montré ; renne qui se promène au jardin · « ajoute aux règles du repo : utilise https://www.asciiart.eu/ pour trouver des idées de design ».
+- Triage : 2 ajustements (critères mis à jour) + 1 règle.
+- Règle : `.whackagent/conventions/generic.md` section « ASCII drawings » (idées sur asciiart.eu, inspiration seulement ; propositions dans un fichier/bloc à largeur fixe).
+- Changes (implementer) : `src/animation/santa.rs` grand traîneau 4 × 50 (traînée d'étoiles, Père Noël, 3 rennes, pattes animées, couleurs), 0,25 colonne/frame ; `src/animation/reindeer.rs` Habitant qui marche et broute comme Biscuit (7 × 3, nez rouge, miroir) ; `src/animation/trophies.rs` revenu à la base ; `src/animation_manager.rs`.
+- Review : deferred. Verify : manual, run: yours.
+- Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 199 + 709 + 10 + 7 + 3 + 5, avec 203 + 714 + 10 + 7 + 3 + 5, 0 échec.
 
