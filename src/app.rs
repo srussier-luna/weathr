@@ -600,10 +600,10 @@ fn santa_visit_overlay(
     (is_real_date && !is_santa_flying && awaits_reindeer_name).then_some(Overlay::SantaNote)
 }
 
-fn santa_note_after_key(code: KeyCode) -> Option<Overlay> {
+fn santa_note_after_key(code: KeyCode) -> Overlay {
     match code {
-        KeyCode::Enter | KeyCode::Esc => Some(Overlay::Reindeer),
-        _ => Some(Overlay::SantaNote),
+        KeyCode::Enter | KeyCode::Esc => Overlay::Reindeer,
+        _ => Overlay::SantaNote,
     }
 }
 
@@ -2563,7 +2563,7 @@ impl App {
                                 self.press_neighbours_note_key(key_event.code);
                             }
                             _ if matches!(self.overlay, Some(Overlay::SantaNote)) => {
-                                self.overlay = santa_note_after_key(key_event.code);
+                                self.overlay = Some(santa_note_after_key(key_event.code));
                             }
                             KeyCode::Char('c') | KeyCode::Char('C') => self.press_mail(),
                             KeyCode::Char('b') | KeyCode::Char('B') => self.toggle_badges(),
@@ -3201,16 +3201,10 @@ mod tests {
     #[test]
     fn test_santa_note_leads_to_the_naming_card_only() {
         for code in [KeyCode::Enter, KeyCode::Esc] {
-            assert!(matches!(
-                santa_note_after_key(code),
-                Some(Overlay::Reindeer)
-            ));
+            assert!(matches!(santa_note_after_key(code), Overlay::Reindeer));
         }
         for code in [KeyCode::Char('c'), KeyCode::Char('a'), KeyCode::Left] {
-            assert!(matches!(
-                santa_note_after_key(code),
-                Some(Overlay::SantaNote)
-            ));
+            assert!(matches!(santa_note_after_key(code), Overlay::SantaNote));
         }
     }
 

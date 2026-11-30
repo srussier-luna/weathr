@@ -1,6 +1,6 @@
 ---
 issue: 198
-status: to-test
+status: to-close
 wiki: [[animation]]
 note: "split de #196 (calendrier de l'Avent)"
 created: 2026-11-27
@@ -13,7 +13,7 @@ created: 2026-11-27
 - Seulement pour qui lance le jeu le 25. Pas de rattrapage le 26.
 - La carte demande au joueur de nommer le renne (champ texte). Nom vide → **Rudolf**.
 - Le bébé renne devient un **Habitant pour toujours**, toute l'année, comme Biscuit ou Minouche.
-- Placement dans le jardin sans chevaucher les autres Habitants ni les Trophées ; pas de place → pas dessiné.
+- Placement : Habitant qui se promène dans tout le jardin comme Biscuit (choix du joueur, tour 4) ; il passe devant les Trophées et la niche comme les autres Habitants ; pas de place → pas dessiné.
 - Indépendante de #196 : peut être codée en parallèle.
 - Lignes de glossaire au close : Père Noël, Traîneau, Bébé renne.
 
@@ -30,7 +30,6 @@ created: 2026-11-27
 
 ## Implementation
 
-stacked on: #203 (wa/203-ajouter-la-date-de-test, contient #196 et #197)
 
 - Nouveaux : `src/animation/santa.rs` (`Sleigh`, traverse le ciel une fois, gauche → droite, 21×3), `src/animation/reindeer.rs` (`Reindeer`, 3×3, nez rouge), `src/progress/reindeer.rs` (`is_santa_due`, `welcome_reindeer`, `has_reindeer`, `awaits_reindeer_name`, `name_reindeer`, `reindeer_name`).
 - Sauvegarde : `reindeer_arrived_on`, `reindeer_name` (`#[serde(default)]`, fin de `Progress`).
@@ -43,6 +42,14 @@ stacked on: #203 (wa/203-ajouter-la-date-de-test, contient #196 et #197)
 - Build : clippy OK, build OK, fmt OK ; tests 189 + 651 + 10 + 7 + 3 + 5, 0 échec (19 nouveaux).
 
 ## Review
+
+### Round validation — 2026-11-30
+
+- Rebase : sur `sprint/avent` après la fusion de #196, #197, #203 ; PR #202 rebasée sur `sprint/avent` ; module d'heure `real_time` repris.
+- Verifier round 1 (4 lenses ✓) : 3 mineurs — [correctness] renne qui piétine au bord si le terminal rétrécit pendant la marche · [correctness] décision « ne chevauche pas les Trophées » contredite par le renne qui se promène (choix du joueur au tour 4) · [elegance] `santa_note_after_key` renvoie `Option` toujours `Some`.
+- Autofix : cible de marche bornée au jardin + test `test_reindeer_still_arrives_after_the_garden_shrinks` ; `santa_note_after_key` renvoie `Overlay` ; décision « Placement » mise à jour (se promène comme Biscuit).
+- Round 2 : clean. Clippy OK avec et sans `dev-date` (`-A clippy::double_must_use`), tests sans 201 + 720, avec 205 + 725 (+ suites annexes), 0 échec.
+- Wiki : animation.md (Père Noël et bébé renne), glossaire (Père Noël, Traîneau, Bébé renne) ; règle « ASCII drawings » dans conventions/generic.md (tour 4).
 
 ## Verification
 

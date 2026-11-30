@@ -82,6 +82,7 @@ impl Reindeer {
                 self.activity = Activity::Walking(target);
             }
             Activity::Walking(target) => {
+                let target = target.clamp(range.start, range.end);
                 if (target - x).abs() <= WALK_SPEED {
                     self.x = Some(target);
                     self.activity = Activity::Grazing(rng.random_range(GRAZING_FRAMES));
@@ -216,6 +217,23 @@ mod tests {
             }
             assert!(has_walked && has_grazed, "{width}");
         }
+    }
+
+    #[test]
+    fn test_reindeer_still_arrives_after_the_garden_shrinks() {
+        let (wide, wide_river) = garden(200, 50);
+        let (narrow, narrow_river) = garden(80, 24);
+        let wide_end = roaming(&wide, &wide_river).unwrap().end;
+        let narrow_end = roaming(&narrow, &narrow_river).unwrap().end;
+        assert!(narrow_end < wide_end);
+        let mut reindeer = Reindeer::new();
+        reindeer.set_home(true);
+        reindeer.x = Some(wide_end - 1.0);
+        reindeer.activity = Activity::Walking(wide_end);
+        let mut rng = rand::rng();
+        reindeer.update(&narrow, &narrow_river, &mut rng);
+        assert!(matches!(reindeer.activity, Activity::Grazing(_)));
+        assert_eq!(reindeer.x, Some(narrow_end));
     }
 
     #[test]
