@@ -2,7 +2,7 @@
 
 ## 2026-11-30
 
-- Décembre arrive avec son calendrier de l'Avent : une case par jour jusqu'à Noël, et peut-être une visite le grand soir. Merci Aude pour l'idée !
+- Décembre arrive avec son calendrier de l'Avent : une case par jour jusqu'à Noël, et peut-être une visite le grand soir. Merci Aude et Ben pour les idées !
 - Une bouteille t'a filé sous le nez ? Pas de panique, elle t'attend sagement dans la mare.
 
 ## 2026-11-26
