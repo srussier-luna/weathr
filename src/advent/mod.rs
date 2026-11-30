@@ -74,8 +74,17 @@ pub fn cells(received: &BTreeSet<u32>, today: NaiveDate) -> Vec<Cell> {
     (1..=DAYS).map(|day| cell(day, received, today)).collect()
 }
 
-pub fn missed_days(received: &BTreeSet<u32>, today: NaiveDate) -> impl Iterator<Item = u32> {
-    (1..=DAYS).filter(move |&day| matches!(cell(day, received, today), Cell::Missed))
+pub fn missed_days(
+    received: &BTreeSet<u32>,
+    today: NaiveDate,
+    start: Option<NaiveDate>,
+) -> impl Iterator<Item = u32> {
+    (1..=DAYS).filter(move |&day| {
+        matches!(cell(day, received, today), Cell::Missed)
+            && start.is_none_or(|start| {
+                NaiveDate::from_ymd_opt(today.year(), 12, day).is_some_and(|date| date >= start)
+            })
+    })
 }
 
 pub fn is_complete(days: &BTreeSet<u32>) -> bool {
@@ -172,25 +181,40 @@ mod tests {
     #[test]
     fn test_days_missed_between_two_visits_are_the_only_ones_left() {
         let received = BTreeSet::from([1, 3]);
-        assert!(missed_days(&received, december(3)).eq([2]));
-        assert!(missed_days(&received, december(4)).eq([2]));
+        assert!(missed_days(&received, december(3), None).eq([2]));
+        assert!(missed_days(&received, december(4), None).eq([2]));
     }
 
     #[test]
-    fn test_first_launch_on_the_fifth_misses_the_first_four_days() {
-        assert!(missed_days(&BTreeSet::new(), december(5)).eq([1, 2, 3, 4]));
-        assert_eq!(missed_days(&BTreeSet::new(), december(1)).next(), None);
+    fn test_game_started_on_the_fifth_misses_no_day_before_its_start() {
+        assert_eq!(
+            missed_days(&BTreeSet::new(), december(5), Some(december(5))).next(),
+            None
+        );
+        assert!(missed_days(&BTreeSet::new(), december(8), Some(december(5))).eq([5, 6, 7]));
+        assert_eq!(
+            missed_days(&BTreeSet::new(), december(1), Some(december(1))).next(),
+            None
+        );
+    }
+
+    #[test]
+    fn test_older_game_away_from_the_first_misses_every_day_since() {
+        let november = NaiveDate::from_ymd_opt(2026, 11, 20);
+        assert!(missed_days(&BTreeSet::new(), december(5), november).eq([1, 2, 3, 4]));
+        assert!(missed_days(&BTreeSet::new(), december(5), None).eq([1, 2, 3, 4]));
     }
 
     #[test]
     fn test_after_christmas_unreceived_days_stay_missed_until_the_new_year() {
         let received: BTreeSet<u32> = (2..=23).collect();
-        assert!(missed_days(&received, december(26)).eq([1, 24]));
-        assert!(missed_days(&received, december(31)).eq([1, 24]));
+        assert!(missed_days(&received, december(26), None).eq([1, 24]));
+        assert!(missed_days(&received, december(31), None).eq([1, 24]));
         assert_eq!(
             missed_days(
                 &BTreeSet::new(),
-                NaiveDate::from_ymd_opt(2027, 1, 1).unwrap()
+                NaiveDate::from_ymd_opt(2027, 1, 1).unwrap(),
+                None
             )
             .next(),
             None
@@ -202,7 +226,8 @@ mod tests {
         assert_eq!(
             missed_days(
                 &BTreeSet::new(),
-                NaiveDate::from_ymd_opt(2026, 11, 30).unwrap()
+                NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+                None
             )
             .next(),
             None

@@ -21,6 +21,8 @@ created: 2026-11-27
 
 ## Acceptance criteria
 
+- (round 6) Une partie commencée le 5 décembre ne reçoit pas de mots pour les jours 1 à 4 ; une partie plus ancienne absente du 1er au 4 les reçoit.
+
 - (round 5) Après plusieurs jours d'absence, [c] montre dans l'ordre : chocolat du jour 1, courrier du jour 1, chocolat du jour 2, courrier du jour 2, … puis le courrier du jour ; ←/→ suivent ce même ordre ; Echap ferme sans ouvrir [l].
 
 - (round 4, remplace round 3) Les mots de Chocolutin font partie du courrier du jour : avec [c] on ne voit que ceux du jour (jours manqués depuis la dernière visite), ←/→ passent de l'un à l'autre (flèches jaunes, « [c] suivante  [<] [>] parcourir  [Echap] fermer »), Echap ferme sans ouvrir [l]. Les jours plus anciens se relisent dans l'onglet Avent.
@@ -58,6 +60,8 @@ created: 2026-11-27
 - Wiki : mail.md (onglet Avent), glossaire (Onglet Avent).
 
 ## Verification
+
+round 6: manual validation — not run by agent.
 
 round 5: manual validation — not run by agent.
 
@@ -106,4 +110,14 @@ round 1: manual validation — not run by agent.
 - Notes : le mot du Facteur garde sa place juste avant la Lettre suivante (hors des flèches) ; → sur un élément non lu le lit.
 - Review : à refaire au close. Verify : manual, run: yours.
 - Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 759 + 201, avec 764 + 205 (+ suites annexes), 0 échec.
+
+### Round 6 — 2026-11-30
+
+- Asked : « si quelqu'un commence le jeu le 5 décembre, il reçoit 5 chocolats des jours avant le début, c'est pas logique » · choix : A, rattrapage seulement depuis le début de la partie.
+- Triage : ajustement (change une décision de #197 ; critère ajouté).
+- Changes (implementer) : `advent::missed_days(received, today, start)` — jour D seulement si Dec D ≥ date de début ; `todays_notes` passe `progress.start_date()` ; tout le reste (signal du courrier, [c], flèches) en découle. Test #197 remplacé par deux tests (partie du 5 / partie plus ancienne).
+- Note : une très vieille sauvegarde reçoit une date de début au chargement ; « sans limite » ne vaut qu'en mémoire/tests.
+- Wiki : mail.md (règle de rattrapage, ordre de [c]).
+- Review : à refaire au close. Verify : manual, run: yours.
+- Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 761 + 201, avec 766 + 205 (+ suites annexes), 0 échec.
 

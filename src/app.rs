@@ -543,9 +543,13 @@ fn todays_notes(
     coming_day: Option<u32>,
 ) -> TodaysNotes {
     let days = if is_real_date {
-        advent::missed_days(&progress.advent_days(today.year()), today)
-            .filter(|&day| Some(day) != coming_day)
-            .collect()
+        advent::missed_days(
+            &progress.advent_days(today.year()),
+            today,
+            progress.start_date(),
+        )
+        .filter(|&day| Some(day) != coming_day)
+        .collect()
     } else {
         Vec::new()
     };
@@ -3260,6 +3264,35 @@ mod tests {
         assert_eq!(todays_notes(true, &progress, today, None).days, [3, 4]);
         assert_eq!(todays_notes(true, &progress, today, Some(4)).days, [3]);
         assert!(todays_notes(false, &progress, today, None).days.is_empty());
+    }
+
+    #[test]
+    fn test_game_started_in_december_gets_no_note_before_its_start() {
+        let mut progress = Progress::default();
+        progress.started_on = Some("2026-12-05".to_string());
+        let today = date(2026, 12, 5);
+        assert!(
+            todays_notes(true, &progress, today, Some(5))
+                .days
+                .is_empty()
+        );
+        assert_eq!(first_chocolutin_note(true, &progress, today, Some(5)), None);
+        assert_eq!(chocolate_due_on_launch(true, &progress, today), Some(5));
+        assert!(matches!(
+            advent::cells(&progress.advent_days(2026), today)[0],
+            advent::Cell::Missed
+        ));
+
+        progress.started_on = Some("2026-11-20".to_string());
+        assert_eq!(
+            todays_notes(true, &progress, today, Some(5)).days,
+            [1, 2, 3, 4]
+        );
+        progress.started_on = None;
+        assert_eq!(
+            first_chocolutin_note(true, &progress, today, Some(5)),
+            Some(1)
+        );
     }
 
     #[test]
