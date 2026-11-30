@@ -1,7 +1,6 @@
 mod journal;
 mod reindeer;
 
-use crate::advent::{self, Delivery};
 use crate::real_time;
 use chrono::{Datelike, NaiveDate, NaiveDateTime};
 use journal::Journal;
@@ -28,6 +27,26 @@ fn delivered_recipes<'de, D: Deserializer<'de>>(
         .into_iter()
         .filter_map(|(day, recipe)| Some((day, recipe?)))
         .collect())
+}
+
+fn notes_of_the_last_advent<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeSet<u32>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Notes {
+        Days(BTreeSet<u32>),
+        ByYear(BTreeMap<String, BTreeSet<u32>>),
+    }
+    Ok(match Notes::deserialize(deserializer)? {
+        Notes::Days(days) => days,
+        Notes::ByYear(years) => years
+            .into_iter()
+            .filter_map(|(year, days)| Some((year.parse::<i32>().ok()?, days)))
+            .max_by_key(|&(year, _)| year)
+            .map(|(_, days)| days)
+            .unwrap_or_default(),
+    })
 }
 
 fn parse_date(date: &str) -> Option<NaiveDate> {
@@ -150,8 +169,12 @@ pub struct Progress {
     pub chocolutin_introduced: bool,
     #[serde(default)]
     chocolutin_visits: BTreeSet<u32>,
+    #[serde(default, deserialize_with = "notes_of_the_last_advent")]
+    chocolutin_notes_read: BTreeSet<u32>,
     #[serde(default)]
-    chocolutin_notes_read: BTreeMap<i32, BTreeSet<u32>>,
+    today_notes_on: Option<String>,
+    #[serde(default)]
+    today_notes: Vec<u32>,
     #[serde(default, skip_serializing)]
     format: u32,
     #[serde(skip)]
@@ -264,6 +287,16 @@ impl Progress {
         self.today_letters_start = start;
     }
 
+    pub fn today_notes(&self) -> Option<(NaiveDate, Vec<u32>)> {
+        let on = parse_date(self.today_notes_on.as_deref()?)?;
+        Some((on, self.today_notes.clone()))
+    }
+
+    pub fn set_today_notes(&mut self, on: NaiveDate, days: &[u32]) {
+        self.today_notes_on = Some(on.format(DATE_FORMAT).to_string());
+        self.today_notes = days.to_vec();
+    }
+
     pub fn save(&self) {
         let _ = self.try_save();
     }
@@ -354,6 +387,7 @@ impl Progress {
             self.advent_year = Some(year);
             self.advent_days.clear();
             self.chocolutin_visits.clear();
+            self.chocolutin_notes_read.clear();
         }
         self.advent_days.insert(day)
     }
@@ -372,22 +406,15 @@ impl Progress {
     }
 
     pub fn mark_chocolutin_note_read(&mut self, date: NaiveDate) -> bool {
-        self.chocolutin_notes_read
-            .entry(date.year())
-            .or_default()
-            .insert(date.day())
+        self.advent_year == Some(date.year()) && self.chocolutin_notes_read.insert(date.day())
     }
 
-    pub fn advent_deliveries(&self) -> Vec<Delivery> {
-        let Some(year) = self.advent_year else {
-            return Vec::new();
-        };
-        let notes = self
-            .chocolutin_notes_read
-            .get(&year)
-            .cloned()
-            .unwrap_or_default();
-        advent::deliveries(year, &self.advent_days, &notes)
+    pub fn advent_year(&self) -> Option<i32> {
+        self.advent_year
+    }
+
+    pub fn chocolutin_notes_read(&self) -> &BTreeSet<u32> {
+        &self.chocolutin_notes_read
     }
 
     pub fn previous_mail_hour(&self) -> Option<(NaiveDate, u32)> {
@@ -515,43 +542,13 @@ mod tests {
     }
 
     #[test]
-    fn test_save_without_advent_days_has_no_delivery() {
-        let progress: Progress =
-            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":4}"#).unwrap();
-        assert!(progress.advent_deliveries().is_empty());
-    }
-
-    #[test]
-    fn test_deliveries_list_newest_first_tell_the_notes_and_survive_a_restart() {
+    fn test_today_notes_survive_a_restart() {
         let mut progress = Progress::default();
-        progress.receive_chocolutin_visit(2026, 1);
-        for day in [2, 5] {
-            progress.receive_advent_day(2026, day);
-        }
-        assert!(progress.mark_chocolutin_note_read(december(2026, 2)));
-        assert!(!progress.mark_chocolutin_note_read(december(2026, 2)));
+        assert_eq!(progress.today_notes(), None);
+        progress.set_today_notes(december(2026, 5), &[2, 3]);
         let saved = serde_json::to_string(&progress).unwrap();
         let loaded: Progress = serde_json::from_str(&saved).unwrap();
-        assert_eq!(
-            loaded.advent_deliveries(),
-            vec![
-                Delivery::InPerson(december(2026, 5)),
-                Delivery::Note(december(2026, 2)),
-                Delivery::InPerson(december(2026, 1)),
-            ]
-        );
-    }
-
-    #[test]
-    fn test_deliveries_show_the_latest_advent_only() {
-        let mut progress = Progress::default();
-        progress.receive_advent_day(2026, 2);
-        progress.mark_chocolutin_note_read(december(2026, 2));
-        progress.receive_advent_day(2027, 3);
-        assert_eq!(
-            progress.advent_deliveries(),
-            vec![Delivery::InPerson(december(2027, 3))]
-        );
+        assert_eq!(loaded.today_notes(), Some((december(2026, 5), vec![2, 3])));
     }
 
     fn december(year: i32, day: u32) -> NaiveDate {

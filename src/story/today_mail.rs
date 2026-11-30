@@ -1,9 +1,40 @@
-use chrono::NaiveDate;
+use super::{StoryClock, Timeline};
+use chrono::{Datelike, NaiveDate};
+use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MailItem {
     ChocolutinNote(NaiveDate),
     Letter(usize),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TodaysNotes {
+    pub on: NaiveDate,
+    pub days: Vec<u32>,
+}
+
+impl TodaysNotes {
+    pub fn on_day(
+        saved: Option<Self>,
+        today: NaiveDate,
+        missed: impl FnOnce() -> Vec<u32>,
+    ) -> Self {
+        match saved {
+            Some(saved) if saved.on == today => saved,
+            _ => Self {
+                on: today,
+                days: missed(),
+            },
+        }
+    }
+
+    pub fn dates(&self) -> Vec<NaiveDate> {
+        self.days
+            .iter()
+            .filter_map(|&day| NaiveDate::from_ymd_opt(self.on.year(), 12, day))
+            .collect()
+    }
 }
 
 pub struct TodayMail(Vec<MailItem>);
@@ -36,14 +67,21 @@ impl TodayMail {
         open.and_then(|item| self.beside(item, 1))
             .or_else(|| self.0.iter().copied().find(|&item| !is_read(item)))
     }
+}
 
-    pub fn has_unread_after(&self, item: MailItem, is_read: impl Fn(MailItem) -> bool) -> bool {
-        self.0
-            .iter()
-            .skip_while(|&&listed| listed != item)
-            .skip(1)
-            .any(|&listed| !is_read(listed))
-    }
+pub fn today_mail(
+    notes: &TodaysNotes,
+    timeline: &Timeline,
+    clock: &StoryClock,
+    letters: Range<usize>,
+) -> TodayMail {
+    TodayMail::new(
+        &notes.dates(),
+        letters.filter_map(|index| {
+            let (day, _) = timeline.mail_at(index)?;
+            Some((clock.date_of(day), index))
+        }),
+    )
 }
 
 #[cfg(test)]
@@ -117,12 +155,19 @@ mod tests {
     }
 
     #[test]
-    fn test_unread_after_counts_notes_and_letters() {
-        let mail = absence();
-        let read_until_letter_one =
-            |item| matches!(item, MailItem::Letter(index) if index <= 1) || item == note(2);
-        assert!(mail.has_unread_after(MailItem::Letter(1), read_until_letter_one));
-        assert!(!mail.has_unread_after(MailItem::Letter(5), |_| false));
-        assert!(!mail.has_unread_after(MailItem::Letter(9), |_| false));
+    fn test_relaunch_the_same_day_keeps_the_notes_even_once_read() {
+        let morning = TodaysNotes::on_day(None, december(5), || vec![2, 3]);
+        let relaunch = TodaysNotes::on_day(Some(morning.clone()), december(5), Vec::new);
+        let tomorrow = TodaysNotes::on_day(Some(morning.clone()), december(6), || vec![4]);
+
+        assert_eq!(relaunch, morning);
+        assert_eq!(relaunch.dates(), [december(2), december(3)]);
+        assert_eq!(
+            tomorrow,
+            TodaysNotes {
+                on: december(6),
+                days: vec![4]
+            }
+        );
     }
 }

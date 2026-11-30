@@ -1,4 +1,4 @@
-use crate::advent::Delivery;
+use crate::advent;
 use crate::animation::lore::Unlocks;
 use crate::animation::trophies::Trophy;
 use crate::badges::{self, Award};
@@ -60,9 +60,9 @@ pub fn index_view(
     rows: usize,
     context: &ReadContext,
 ) -> View {
-    let advent = context.progress.advent_deliveries();
+    let advent = advent::deliveries_in(context.progress);
     let shown = tabs::entries_in(read_entries, tab);
-    let count = tabs::count_in(read_entries, &advent, tab);
+    let count = tabs::count_in(read_entries, advent.len(), tab);
     let row = |position: usize| match tab {
         Tab::Advent => advent[position].title(),
         _ => {
@@ -77,7 +77,7 @@ pub fn index_view(
     };
     let mut lines = Vec::new();
     if count > 0 {
-        lines.push(Line::Preformatted(tab_bar(read_entries, &advent, tab)));
+        lines.push(Line::Preformatted(tab_bar(read_entries, advent.len(), tab)));
         lines.push(Line::Blank);
     }
     let rows = rows.saturating_sub(lines.len()).max(1);
@@ -99,8 +99,8 @@ pub fn index_view(
     }
 }
 
-fn tab_bar(read_entries: &[(usize, Entry)], advent: &[Delivery], current: Tab) -> String {
-    tabs::visible_tabs(read_entries, advent)
+fn tab_bar(read_entries: &[(usize, Entry)], advent_count: usize, current: Tab) -> String {
+    tabs::visible_tabs(read_entries, advent_count)
         .into_iter()
         .map(|tab| {
             if tab == current {

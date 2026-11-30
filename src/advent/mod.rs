@@ -3,6 +3,8 @@ pub mod chocolutin;
 pub mod note;
 pub mod view;
 
+use crate::progress::Progress;
+use crate::story::today_mail::TodaysNotes;
 use chocolates::{CHOCOLATES, Chocolate};
 use chrono::{Datelike, NaiveDate};
 use std::collections::BTreeSet;
@@ -44,6 +46,54 @@ pub fn deliveries(year: i32, received: &BTreeSet<u32>, notes: &BTreeSet<u32>) ->
             })
         })
         .collect()
+}
+
+pub fn deliveries_in(progress: &Progress) -> Vec<Delivery> {
+    let Some(year) = progress.advent_year() else {
+        return Vec::new();
+    };
+    deliveries(
+        year,
+        &progress.advent_days(year),
+        progress.chocolutin_notes_read(),
+    )
+}
+
+pub fn missed_notes(
+    is_real_date: bool,
+    progress: &Progress,
+    today: NaiveDate,
+    coming_day: Option<u32>,
+) -> Vec<u32> {
+    if !is_real_date {
+        return Vec::new();
+    }
+    missed_days(
+        &progress.advent_days(today.year()),
+        today,
+        progress.start_date(),
+    )
+    .filter(|&day| Some(day) != coming_day)
+    .collect()
+}
+
+pub fn settle_todays_notes(
+    progress: &mut Progress,
+    is_real_date: bool,
+    today: NaiveDate,
+    coming_day: Option<u32>,
+) -> (TodaysNotes, bool) {
+    let saved = progress
+        .today_notes()
+        .map(|(on, days)| TodaysNotes { on, days });
+    let notes = TodaysNotes::on_day(saved.clone(), today, || {
+        missed_notes(is_real_date, progress, today, coming_day)
+    });
+    let is_new = !notes.days.is_empty() && saved.as_ref() != Some(&notes);
+    if is_new {
+        progress.set_today_notes(notes.on, &notes.days);
+    }
+    (notes, is_new)
 }
 
 pub fn is_advent(date: NaiveDate) -> bool {
@@ -250,5 +300,66 @@ mod tests {
             opening_day(NaiveDate::from_ymd_opt(2026, 11, 28).unwrap()),
             1
         );
+    }
+
+    #[test]
+    fn test_save_without_advent_days_has_no_delivery() {
+        let progress: Progress =
+            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":4}"#).unwrap();
+        assert!(deliveries_in(&progress).is_empty());
+    }
+
+    #[test]
+    fn test_deliveries_list_newest_first_tell_the_notes_and_survive_a_restart() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        for day in [2, 5] {
+            progress.receive_advent_day(2026, day);
+        }
+        assert!(progress.mark_chocolutin_note_read(december_of(2026, 2)));
+        assert!(!progress.mark_chocolutin_note_read(december_of(2026, 2)));
+        let saved = serde_json::to_string(&progress).unwrap();
+        let loaded: Progress = serde_json::from_str(&saved).unwrap();
+        assert_eq!(
+            deliveries_in(&loaded),
+            vec![
+                Delivery::InPerson(december_of(2026, 5)),
+                Delivery::Note(december_of(2026, 2)),
+                Delivery::InPerson(december_of(2026, 1)),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_deliveries_show_the_latest_advent_only() {
+        let mut progress = Progress::default();
+        progress.receive_advent_day(2026, 2);
+        progress.mark_chocolutin_note_read(december_of(2026, 2));
+        progress.receive_advent_day(2027, 3);
+        assert_eq!(
+            deliveries_in(&progress),
+            vec![Delivery::InPerson(december_of(2027, 3))]
+        );
+        assert!(!progress.mark_chocolutin_note_read(december_of(2026, 4)));
+    }
+
+    #[test]
+    fn test_old_save_with_notes_per_year_keeps_the_last_advent() {
+        let progress: Progress = serde_json::from_str(
+            r#"{"started_on":"2026-09-01","advent_year":2026,"advent_days":[1,2,3],"chocolutin_notes_read":{"2025":[4],"2026":[2,3]}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            deliveries_in(&progress),
+            vec![
+                Delivery::Note(december_of(2026, 3)),
+                Delivery::Note(december_of(2026, 2)),
+                Delivery::InPerson(december_of(2026, 1)),
+            ]
+        );
+    }
+
+    fn december_of(year: i32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, 12, day).unwrap()
     }
 }

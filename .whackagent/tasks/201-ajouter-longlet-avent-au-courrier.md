@@ -1,6 +1,6 @@
 ---
 issue: 201
-status: to-test
+status: to-close
 wiki: [[mail]]
 note: "dans L ajoute un onglet calendrier de l'avent — suite de l'écart de #197 (mots lus via [c], pas relisibles dans [l])"
 created: 2026-11-27
@@ -50,6 +50,13 @@ created: 2026-11-27
 - Build : clippy OK (avec et sans dev-date), build OK, fmt OK ; tests sans 185 + 696, avec 189 + 701 (+ suites annexes), 0 échec.
 
 ## Review
+
+### Round validation (après tours 2–6) — 2026-11-30
+
+- Verifier round 3 : 1 majeur [correctness] lot des mots du jour perdu à la relance alors que les Lettres du jour sont sauvegardées · 4 mineurs [correctness] flèches jaunes Lettre/mot à règles différentes · [structure] cycle tabs ↔ advent · [elegance] `chocolutin_notes_read` par année inutile · [structure] logique du courrier dans app.rs.
+- Autofix 1 : `today_notes_on` + `today_notes` sauvegardés (`TodaysNotes::on_day`) ; une règle de flèches `today_mail().beside(item, ±1)` ; tabs prennent `advent_count` ; `chocolutin_notes_read` en `BTreeSet` remis à zéro avec `advent_days` (ancien format par année accepté au chargement) ; `TodaysNotes`/`today_mail` dans story/today_mail.rs.
+- Round 4 : 1 mineur [structure] import progress → advent (boucle). Autofix 2 : `advent::deliveries_in`, `missed_notes`, `settle_todays_notes` côté advent ; progress n'importe plus advent.
+- Round 5 : clean. Clippy OK avec et sans `dev-date`, tests 0 échec (un test réseau météo instable, passé au 2e essai).
 
 ### Round validation — 2026-11-30
 
