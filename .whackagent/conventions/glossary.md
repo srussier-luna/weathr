@@ -40,6 +40,9 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Papillote | phrase du chocolat | | `Chocolate.wrapper` | blague ou anecdote sur le Père Noël jointe au chocolat |
 | Mot de Chocolutin | mot, note | | `ChocolutinNote` | mot daté laissé pour un jour de l'Avent manqué, donne son chocolat → [[mail]] |
 | Date de test | --today | | `real_time::set_today`, feature `dev-date` | lancer le jeu à une date choisie, réservé aux tests → [[architecture]] |
+| Père Noël | | | `Sleigh`, `SantaNote` | passe en traîneau le 25 décembre et laisse un message → [[animation]] |
+| Traîneau | | | `Sleigh` | traîneau du Père Noël et 3 rennes qui traverse le ciel le 25 → [[animation]] |
+| Bébé renne | renne, Rudolf | | `Reindeer` | Habitant offert le 25, nommé par le joueur (Rudolf par défaut) → [[animation]] |
 | Boussole | | | `compass` | Badge Commun : Ville trouvée par CoreLocationCLI → [[weather]] |
 | Ville visitée | | | `visited_cities` | ville détectée par la position auto ; compte pour Voyageur et Baroudeur |
 | Ville de Sam | | | `sam_cities` | ville d'une Carte postale où la position auto est passée (10 km) |
