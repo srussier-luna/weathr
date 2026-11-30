@@ -51,6 +51,8 @@ created: 2026-11-27
 
 ## Verification
 
+round 10: manual validation — not run by agent.
+
 round 9: manual validation — not run by agent.
 
 round 8: manual validation — not run by agent.
@@ -137,6 +139,14 @@ round 1: build + tests only — date réelle non simulable (27/11), Chocolutin n
 - Asked : « le ventre de Chocolutin est transparent quand il part ».
 - Triage : défaut visuel, inline.
 - Changes (inline) : `src/animation/chocolutin.rs` — ligne du corps pleine `/████\` (vert) : le plateau vide `[  ]` au départ laisse voir le corps, plus le décor.
+- Review : deferred. Verify : manual, run: yours.
+- Build : clippy OK, fmt OK, tests 184 + 673 (+ suites annexes), 0 échec.
+
+### Round 10 — 2026-11-30
+
+- Asked : « pourquoi avoir mis un carré vert, je veux les ## qu'il a en arrivant ».
+- Triage : défaut (le tour 9 a mal corrigé), inline.
+- Changes (inline) : `src/animation/chocolutin.rs` — corps revenu à `/    \`, plateau `[##]` gardé au départ comme à l'arrivée (plus de plateau vide).
 - Review : deferred. Verify : manual, run: yours.
 - Build : clippy OK, fmt OK, tests 184 + 673 (+ suites annexes), 0 échec.
 
