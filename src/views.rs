@@ -2,7 +2,7 @@ use crate::animation::lore::Unlocks;
 use crate::animation::trophies::Trophy;
 use crate::badges::{self, Award};
 use crate::holiday::HolidayBox;
-use crate::overlay::{self, Frame, Line, View};
+use crate::overlay::{self, Frame, Line, NOTE_FOOTER, View};
 use crate::progress::Progress;
 use crate::release_notes::Section;
 use crate::settings::{AutoLocation, CitySearch, Row, SearchStatus, Settings};
@@ -13,7 +13,7 @@ use crate::story::content::neighbours_note::{self, NeighboursNote};
 use crate::story::content::recipes::{Diet, RECIPES, diet_labels};
 use crate::story::content::tabs::{self, Tab};
 use crate::story::content::{
-    self, MONTHS, ReadContext, diet_checklist, postcard_lines, postcard_title, text,
+    self, MONTHS, ReadContext, day_and_month, diet_checklist, postcard_lines, postcard_title, text,
 };
 use crate::story::punishment::Punishment;
 use crate::weather::units::{precipitation_symbol, temperature_symbol, wind_speed_symbol};
@@ -37,7 +37,6 @@ const CITY_RESULTS_FOOTER: &str = "[↑] [↓] choisir  [Entrée] valider  [Echa
 const DIET_FOOTER: &str = "[1]…[8] cocher  [Entrée] valider  [Echap] retour";
 const LISTED_DIETS: usize = 2;
 const CLOSE_FOOTER: &str = "[Entrée] ou [Echap] fermer";
-const POSTMAN_NOTE_FOOTER: &str = "[c] suivante  [Echap] fermer";
 const SCROLL_HINT: &str = "[↑] [↓] défiler";
 const HELP_KEY_WIDTH: usize = 10;
 const NOTES_BULLET: &str = "- ";
@@ -109,14 +108,6 @@ fn tab_bar(read_entries: &[(usize, Entry)], current: Tab) -> String {
         .join("  ")
 }
 
-fn day_and_month(date: NaiveDate) -> String {
-    let day = match date.day() {
-        1 => "1er".to_string(),
-        day => day.to_string(),
-    };
-    format!("{day} {}", MONTHS[date.month0() as usize])
-}
-
 fn full_box_note(back_to_school: NaiveDate) -> Vec<Line> {
     vec![
         text(FULL_BOX_NOTE),
@@ -133,7 +124,7 @@ pub fn postman_note_view(back_to_school: NaiveDate) -> View {
     View {
         title: String::new(),
         lines: full_box_note(back_to_school),
-        footer: POSTMAN_NOTE_FOOTER.to_string(),
+        footer: NOTE_FOOTER.to_string(),
         frame: Frame::Notice,
     }
 }

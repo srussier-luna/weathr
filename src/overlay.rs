@@ -28,6 +28,7 @@ const MAX_BUBBLE_WIDTH: u16 = 40;
 const BUBBLE_GAP: &str = ". .";
 const BUBBLE_TAIL: &str = "V";
 const TAIL_ROWS_ABOVE_SPEAKER: u16 = 2;
+pub const NOTE_FOOTER: &str = "[c] suivante  [Echap] fermer";
 const CHEVRON_STEP_MILLIS: i64 = 500;
 const CHEVRON_GAP: u16 = 1;
 
