@@ -38,7 +38,7 @@ Static French content: correspondents' letters + days, `CITIES` (40 Cartes posta
 
 - **Carte postale**: from Sam travelling; `remote_weather` adds today's weather there.
 - **Gazette**: weekly — home weather of its Monday → Sunday (past days real, rest forecast), rumour, ad, week's Énigme, last week's answer. Weather lines: max/min, Plus beau jour (sunny day, else snow day, else least rain; then warmest, earliest; never an alert day), Pluie (rain + showers ≥ 1 mm, snow excluded) or « Semaine ensoleillée / nuageuse, sans pluie. », Neige, ⚠ Alerte météo (orage, canicule ≥ 35 °C, grand froid ≤ −10 °C, vent fort ≥ 70 km/h; raw values vs rounded text). Old saves keep « Ta semaine : … ». Not fetched → « Les prévisions ne sont pas encore arrivées. ». Key `e` opens text input; solved weeks go in `riddles_solved`.
-- **Bouteille**: drifts down river once 3 archives read; `r` picks up + opens. **Objet**: appears in garden by day once unlocked.
+- **Bouteille**: drifts down river once 3 archives read; `r` picks up + opens. Missed one (#207, `src/animation/finds.rs`, `Bottle::{Drifting, InPond}`) floats in the Mare (`river.pond_row(3)`, centre) until `r`; while it waits the next one's countdown is paused (27000..81000 frames after a take). Session only, nothing saved; frozen river or no Bouteille left clears it. **Objet**: appears in garden by day once unlocked.
 
 ## Calendrier de l'Avent — `src/advent/` (#196)
 
