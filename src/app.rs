@@ -1,4 +1,4 @@
-use crate::advent::{self, chocolutin, view as advent_view};
+use crate::advent::{self, Delivery, chocolutin, view as advent_view};
 use crate::animation::lore::{Choices, Unlocks};
 use crate::animation::neighbours_party::Neighbour;
 use crate::animation::trophies::Trophy;
@@ -33,6 +33,7 @@ use crate::story::postman_note::{self, MailStep, OpenMail};
 use crate::story::reach::{launch_reach, settle};
 use crate::story::sources::{self, Recipes};
 use crate::story::today_letters::TodayLetters;
+use crate::story::today_mail::{self, MailItem, TodayMail, TodaysNotes};
 use crate::story::{Entry, StoryClock, Thing, Timeline, pause, punishment};
 use crate::travel;
 use crate::updater;
@@ -196,7 +197,22 @@ fn next_overlay(overlay: Option<Overlay>, pending_badges: &mut VecDeque<Award>) 
 }
 
 fn is_reread(overlay: Option<Overlay>) -> bool {
-    matches!(overlay, Some(Overlay::Letter { from: Some(_), .. }))
+    matches!(
+        overlay,
+        Some(Overlay::Letter { from: Some(_), .. } | Overlay::RereadAdventDay(_))
+    )
+}
+
+fn read_chocolutin_note(progress: &mut Progress, date: NaiveDate) -> bool {
+    let received = progress.receive_advent_day(date.year(), date.day());
+    let noted = progress.mark_chocolutin_note_read(date);
+    received || noted
+}
+
+fn day_beside(advent: &[Delivery], selected: usize, step: isize) -> Option<usize> {
+    selected
+        .checked_add_signed(step)
+        .filter(|&beside| beside < advent.len())
 }
 
 fn closed_overlay(overlay: Option<Overlay>) -> Option<Overlay> {
@@ -208,6 +224,10 @@ fn closed_overlay(overlay: Option<Overlay>) -> Option<Overlay> {
             from: Some((tab, selected)),
             ..
         }) => Some(Overlay::Index { tab, selected }),
+        Some(Overlay::RereadAdventDay(selected)) => Some(Overlay::Index {
+            tab: Tab::Advent,
+            selected,
+        }),
         _ => None,
     }
 }
@@ -507,23 +527,32 @@ fn first_chocolutin_note(
     today: NaiveDate,
     coming_day: Option<u32>,
 ) -> Option<u32> {
-    if !is_real_date {
-        return None;
+    advent::missed_notes(is_real_date, progress, today, coming_day)
+        .first()
+        .copied()
+}
+
+fn index_opening(read: &[(usize, Entry)], advent: &[Delivery], tab: Tab) -> Overlay {
+    let selected = match tab {
+        Tab::Advent => 0,
+        _ => tabs::count_in(read, advent.len(), tab).saturating_sub(1),
+    };
+    Overlay::Index { tab, selected }
+}
+
+fn is_mail_read(progress: &Progress, item: MailItem) -> bool {
+    match item {
+        MailItem::ChocolutinNote(date) => progress.advent_days(date.year()).contains(&date.day()),
+        MailItem::Letter(index) => index < progress.letters_read,
     }
-    advent::missed_days(&progress.advent_days(today.year()), today)
-        .find(|&day| Some(day) != coming_day)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MailOpening {
-    ChocolutinNote(u32),
-    Mail(MailStep),
-}
-
-fn mail_opening(chocolutin_note: Option<u32>, mail: Option<MailStep>) -> Option<MailOpening> {
-    chocolutin_note
-        .map(MailOpening::ChocolutinNote)
-        .or(mail.map(MailOpening::Mail))
+fn open_mail_item(overlay: Option<Overlay>) -> Option<MailItem> {
+    match overlay {
+        Some(Overlay::Letter { index, from: None }) => Some(MailItem::Letter(index)),
+        Some(Overlay::ChocolutinNote(date)) => Some(MailItem::ChocolutinNote(date)),
+        _ => None,
+    }
 }
 
 fn toggled_calendar(
@@ -785,6 +814,7 @@ enum Overlay {
     NoteBadge(Award),
     Notes(usize),
     PostmanNote,
+    RereadAdventDay(usize),
     Settings(usize),
     Welcome(Step),
     SantaNote,
@@ -846,6 +876,7 @@ pub struct App {
     pending_holiday_box: Option<&'static HolidayBox>,
     chocolate_day: Option<u32>,
     chocolutin_step: Option<Overlay>,
+    todays_notes: TodaysNotes,
     is_real_date: bool,
     session_start: Instant,
     star_watch: StarWatch,
@@ -990,6 +1021,15 @@ impl App {
         let is_real_date = is_real_date(is_forced, simulation.day);
         let chocolate_day =
             chocolate_due_on_launch(is_real_date, &progress, real_time::now().date_naive());
+        let (todays_notes, is_new_lot) = advent::settle_todays_notes(
+            &mut progress,
+            is_real_date,
+            real_time::now().date_naive(),
+            chocolate_day,
+        );
+        if is_new_lot {
+            progress.save();
+        }
         let is_santa_due =
             santa_due_on_launch(is_real_date, &progress, real_time::now().date_naive());
         let has_backup = opening.recovery.is_some();
@@ -1026,6 +1066,7 @@ impl App {
             pending_holiday_box,
             chocolate_day,
             chocolutin_step: None,
+            todays_notes,
             is_real_date,
             session_start: Instant::now(),
             star_watch: StarWatch::default(),
@@ -1248,13 +1289,49 @@ impl App {
         )
     }
 
-    fn open_chocolutin_note(&mut self, day: u32) {
-        let year = real_time::now().date_naive().year();
-        let Some(date) = NaiveDate::from_ymd_opt(year, 12, day) else {
-            return;
-        };
+    fn refresh_todays_notes(&mut self) {
+        let today = real_time::now().date_naive();
+        if self.todays_notes.on != today {
+            let (notes, is_new_lot) = advent::settle_todays_notes(
+                &mut self.progress,
+                self.is_real_date,
+                today,
+                self.chocolate_day.or(step_day(self.chocolutin_step)),
+            );
+            self.todays_notes = notes;
+            if is_new_lot {
+                self.progress.save();
+            }
+        }
+    }
+
+    fn today_mail(&self) -> TodayMail {
+        today_mail::today_mail(
+            &self.todays_notes,
+            &self.timeline,
+            &self.clock,
+            self.today_letters().letters(self.available_letters()),
+        )
+    }
+
+    fn open_mail(&mut self, item: MailItem) {
+        match item {
+            MailItem::ChocolutinNote(date) => self.open_chocolutin_note(date),
+            MailItem::Letter(index) => self.open_letter(index),
+        }
+    }
+
+    fn browse_mail(&mut self, step: isize) {
+        let beside =
+            open_mail_item(self.overlay).and_then(|item| self.today_mail().beside(item, step));
+        if let Some(item) = beside {
+            self.open_mail(item);
+        }
+    }
+
+    fn open_chocolutin_note(&mut self, date: NaiveDate) {
         self.overlay = Some(Overlay::ChocolutinNote(date));
-        if self.progress.receive_advent_day(year, day) {
+        if read_chocolutin_note(&mut self.progress, date) {
             self.progress.save();
         }
     }
@@ -1531,6 +1608,7 @@ impl App {
         if is_reread(self.overlay) {
             return;
         }
+        self.refresh_todays_notes();
         let is_note_waiting = postman_note::is_postman_note_waiting(
             self.is_box_full(),
             self.progress.postman_note_day,
@@ -1541,18 +1619,29 @@ impl App {
             Some(Overlay::ChocolutinNote(_)) => Some(OpenMail::Note),
             _ => None,
         };
-        let mail = postman_note::next_mail(
+        let next = self
+            .today_mail()
+            .next(open_mail_item(self.overlay), |item| {
+                is_mail_read(&self.progress, item)
+            });
+        if let Some(item) = next {
+            if matches!(item, MailItem::Letter(_)) && is_note_waiting {
+                self.open_postman_note();
+            } else {
+                self.open_mail(item);
+            }
+            return;
+        }
+        match postman_note::next_mail(
             open_mail,
             self.today_letters().start,
             self.available_letters(),
             self.progress.letters_read,
             is_note_waiting,
-        );
-        match mail_opening(self.first_chocolutin_note(), mail) {
-            Some(MailOpening::ChocolutinNote(day)) => self.open_chocolutin_note(day),
-            Some(MailOpening::Mail(MailStep::PostmanNote)) => self.open_postman_note(),
-            Some(MailOpening::Mail(MailStep::Letter(index))) => self.open_letter(index),
-            Some(MailOpening::Mail(MailStep::Close)) => self.overlay = None,
+        ) {
+            Some(MailStep::PostmanNote) => self.open_postman_note(),
+            Some(MailStep::Letter(index)) => self.open_letter(index),
+            Some(MailStep::Close) => self.overlay = None,
             None => {}
         }
     }
@@ -1576,14 +1665,7 @@ impl App {
                     self.open_letter_from(index, Some((tab, selected)));
                 }
             }
-            Some(Overlay::Letter { index, from: None }) => {
-                if let Some(target) =
-                    self.today_letters()
-                        .browse(index, step, self.available_letters())
-                {
-                    self.open_letter(target);
-                }
-            }
+            Some(Overlay::Letter { from: None, .. }) => self.browse_mail(step),
             _ => {}
         }
     }
@@ -1664,15 +1746,14 @@ impl App {
                             tabs::entry_beside(read, tab, selected, 1).is_some(),
                         )
                     }
-                    None => (
-                        false,
-                        self.today_letters().contains(index)
-                            && postman_note::has_unread_after(
-                                index,
-                                self.available_letters(),
-                                self.progress.letters_read,
-                            ),
-                    ),
+                    None => {
+                        let mail = self.today_mail();
+                        let item = MailItem::Letter(index);
+                        (
+                            mail.beside(item, -1).is_some(),
+                            mail.beside(item, 1).is_some(),
+                        )
+                    }
                 };
                 return overlay::render_with_chevrons(renderer, &view, has_previous, has_next);
             }
@@ -1709,10 +1790,36 @@ impl App {
                     self.animations.chocolutin_head(width, height),
                 );
             }
-            Some(Overlay::ChocolutinNote(date)) => match advent_view::note_view(date) {
-                Some(view) => view,
-                None => return Ok(()),
-            },
+            Some(Overlay::ChocolutinNote(date)) => {
+                let mail = self.today_mail();
+                let item = MailItem::ChocolutinNote(date);
+                let has_previous = mail.beside(item, -1).is_some();
+                let has_next = mail.beside(item, 1).is_some();
+                let view = if has_previous || has_next {
+                    advent_view::browsable_note_view(date)
+                } else {
+                    advent_view::note_view(date)
+                };
+                let Some(view) = view else {
+                    return Ok(());
+                };
+                return overlay::render_with_chevrons(renderer, &view, has_previous, has_next);
+            }
+            Some(Overlay::RereadAdventDay(selected)) => {
+                let advent = advent::deliveries_in(&self.progress);
+                let Some(view) = advent
+                    .get(selected)
+                    .and_then(|&delivery| advent_view::reread_view(delivery))
+                else {
+                    return Ok(());
+                };
+                return overlay::render_with_chevrons(
+                    renderer,
+                    &view,
+                    day_beside(&advent, selected, -1).is_some(),
+                    day_beside(&advent, selected, 1).is_some(),
+                );
+            }
             Some(Overlay::NeighboursNote) => match self.neighbours_note {
                 Some(note) => views::neighbours_note_view(note),
                 None => return Ok(()),
@@ -1749,7 +1856,11 @@ impl App {
                         &self.read_context(),
                     )
                 };
-                let (has_previous, has_next) = tabs::has_neighbours(self.read_entries(), tab);
+                let (has_previous, has_next) = tabs::has_neighbours(
+                    self.read_entries(),
+                    advent::deliveries_in(&self.progress).len(),
+                    tab,
+                );
                 return overlay::render_with_chevrons(renderer, &view, has_previous, has_next);
             }
             Some(Overlay::Help) => views::help_view(
@@ -2012,21 +2123,31 @@ impl App {
     fn toggle_index(&mut self) {
         self.overlay = match self.overlay {
             Some(Overlay::Index { .. }) => None,
-            _ => Some(self.index_on(tabs::opening_tab(self.read_entries()))),
+            _ => Some(self.index_on(tabs::opening_tab(
+                self.read_entries(),
+                advent::deliveries_in(&self.progress).len(),
+            ))),
         };
     }
 
     fn index_on(&self, tab: Tab) -> Overlay {
-        Overlay::Index {
+        index_opening(
+            self.read_entries(),
+            &advent::deliveries_in(&self.progress),
             tab,
-            selected: self.last_in_tab(tab),
-        }
+        )
+    }
+
+    fn count_in_tab(&self, tab: Tab) -> usize {
+        tabs::count_in(
+            self.read_entries(),
+            advent::deliveries_in(&self.progress).len(),
+            tab,
+        )
     }
 
     fn last_in_tab(&self, tab: Tab) -> usize {
-        tabs::entries_in(self.read_entries(), tab)
-            .len()
-            .saturating_sub(1)
+        self.count_in_tab(tab).saturating_sub(1)
     }
 
     fn select_in_index(&mut self, step: isize) {
@@ -2042,7 +2163,12 @@ impl App {
 
     fn switch_tab(&mut self, step: isize) {
         if let Some(Overlay::Index { tab, .. }) = self.overlay {
-            let tab = tabs::switch_tab(self.read_entries(), tab, step);
+            let tab = tabs::switch_tab(
+                self.read_entries(),
+                advent::deliveries_in(&self.progress).len(),
+                tab,
+                step,
+            );
             self.overlay = Some(self.index_on(tab));
         }
     }
@@ -2088,10 +2214,19 @@ impl App {
     }
 
     fn reread_selected(&mut self) {
-        if let Some(Overlay::Index { tab, selected }) = self.overlay
-            && let Some(&index) = tabs::entries_in(self.read_entries(), tab).get(selected)
-        {
-            self.open_letter_from(index, Some((tab, selected)));
+        match self.overlay {
+            Some(Overlay::Index {
+                tab: Tab::Advent,
+                selected,
+            }) if selected < self.count_in_tab(Tab::Advent) => {
+                self.overlay = Some(Overlay::RereadAdventDay(selected));
+            }
+            Some(Overlay::Index { tab, selected }) => {
+                if let Some(&index) = tabs::entries_in(self.read_entries(), tab).get(selected) {
+                    self.open_letter_from(index, Some((tab, selected)));
+                }
+            }
+            _ => {}
         }
     }
 
@@ -2378,6 +2513,14 @@ impl App {
                 });
             }
             Some(Overlay::Letter { .. }) => self.browse_letters(step),
+            Some(Overlay::ChocolutinNote(_)) => self.browse_mail(step),
+            Some(Overlay::RereadAdventDay(selected)) => {
+                if let Some(beside) =
+                    day_beside(&advent::deliveries_in(&self.progress), selected, step)
+                {
+                    self.overlay = Some(Overlay::RereadAdventDay(beside));
+                }
+            }
             Some(Overlay::Index { .. }) => self.switch_tab(step),
             Some(Overlay::Settings(_)) => self.change_setting(step),
             Some(Overlay::Calendar(selected)) => {
@@ -2965,34 +3108,301 @@ mod tests {
     }
 
     #[test]
+    fn test_reading_a_note_lists_it_in_the_advent_tab() {
+        let mut progress = Progress::default();
+        assert!(advent::deliveries_in(&progress).is_empty());
+        assert!(read_chocolutin_note(&mut progress, date(2026, 12, 2)));
+        assert_eq!(
+            advent::deliveries_in(&progress),
+            vec![Delivery::Note(date(2026, 12, 2))]
+        );
+        assert_eq!(progress.advent_days(2026), BTreeSet::from([2]));
+        assert!(!read_chocolutin_note(&mut progress, date(2026, 12, 2)));
+    }
+
+    #[test]
+    fn test_first_visit_of_chocolutin_lists_its_day_in_the_advent_tab() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        let advent = advent::deliveries_in(&progress);
+        assert_eq!(advent, vec![Delivery::InPerson(date(2026, 12, 1))]);
+        assert_eq!(tabs::opening_tab(&[], advent.len()), Tab::Advent);
+    }
+
+    #[test]
+    fn test_chocolate_received_in_person_is_not_a_note() {
+        let mut progress = Progress::default();
+        progress.receive_advent_day(2026, 3);
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        assert_eq!(
+            advent::deliveries_in(&progress),
+            vec![
+                Delivery::InPerson(date(2026, 12, 3)),
+                Delivery::Note(date(2026, 12, 2))
+            ]
+        );
+    }
+
+    #[test]
+    fn test_received_days_stay_in_the_advent_tab_in_january() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        read_chocolutin_note(&mut progress, date(2026, 12, 4));
+        assert!(progress.advent_days(2027).is_empty());
+        assert_eq!(
+            advent::deliveries_in(&progress),
+            vec![
+                Delivery::Note(date(2026, 12, 4)),
+                Delivery::Note(date(2026, 12, 2)),
+                Delivery::InPerson(date(2026, 12, 1))
+            ]
+        );
+    }
+
+    #[test]
+    fn test_advent_tab_opens_on_the_newest_day() {
+        let mut progress = Progress::default();
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        progress.receive_chocolutin_visit(2026, 4);
+        let advent = advent::deliveries_in(&progress);
+        let read = [(1, Entry::Main(0)), (2, Entry::Main(1))];
+
+        let opened = index_opening(&[], &advent, tabs::opening_tab(&[], advent.len()));
+        let switched = index_opening(
+            &read,
+            &advent,
+            tabs::switch_tab(&read, advent.len(), Tab::Letters, 1),
+        );
+
+        for overlay in [opened, switched] {
+            let Overlay::Index {
+                tab: Tab::Advent,
+                selected,
+            } = overlay
+            else {
+                panic!("expected the Advent tab");
+            };
+            assert_eq!(advent[selected], Delivery::InPerson(date(2026, 12, 4)));
+        }
+        assert!(matches!(
+            index_opening(&read, &advent, Tab::Letters),
+            Overlay::Index {
+                tab: Tab::Letters,
+                selected: 1
+            }
+        ));
+    }
+
+    #[test]
+    fn test_arrows_move_between_reread_days_inside_the_tab() {
+        let advent = [
+            Delivery::InPerson(date(2026, 12, 4)),
+            Delivery::Note(date(2026, 12, 2)),
+        ];
+        assert_eq!(day_beside(&advent, 0, 1), Some(1));
+        assert_eq!(day_beside(&advent, 1, -1), Some(0));
+        assert_eq!(day_beside(&advent, 1, 1), None);
+        assert_eq!(day_beside(&advent, 0, -1), None);
+    }
+
+    #[test]
+    fn test_rereading_a_day_gives_nothing_and_changes_no_save() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        let before = serde_json::to_string(&progress).unwrap();
+        for delivery in advent::deliveries_in(&progress) {
+            assert!(advent_view::reread_view(delivery).is_some());
+        }
+        assert_eq!(serde_json::to_string(&progress).unwrap(), before);
+        assert!(!read_chocolutin_note(&mut progress, date(2026, 12, 2)));
+        assert!(!progress.receive_chocolutin_visit(2026, 1));
+    }
+
+    #[test]
+    fn test_todays_notes_are_the_days_missed_as_of_today_only() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        let today = date(2026, 12, 5);
+
+        assert_eq!(advent::missed_notes(true, &progress, today, None), [3, 4]);
+        assert_eq!(advent::missed_notes(true, &progress, today, Some(4)), [3]);
+        assert!(advent::missed_notes(false, &progress, today, None).is_empty());
+    }
+
+    #[test]
+    fn test_relaunch_the_same_day_keeps_the_notes_lot_even_once_read() {
+        let mut progress = Progress::default();
+        progress.started_on = Some("2026-11-20".to_string());
+        let today = date(2026, 12, 5);
+        let (morning, is_new) = advent::settle_todays_notes(&mut progress, true, today, Some(5));
+        assert!(is_new);
+        assert_eq!(morning.days, [1, 2, 3, 4]);
+        read_chocolutin_note(&mut progress, date(2026, 12, 1));
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+
+        let saved = serde_json::to_string(&progress).unwrap();
+        let mut relaunched: Progress = serde_json::from_str(&saved).unwrap();
+        let (relaunch, is_new) = advent::settle_todays_notes(&mut relaunched, true, today, Some(5));
+        assert!(!is_new);
+        assert_eq!(relaunch, morning);
+
+        let (tomorrow, is_new) =
+            advent::settle_todays_notes(&mut relaunched, true, date(2026, 12, 6), Some(6));
+        assert!(is_new);
+        assert_eq!(tomorrow.days, [3, 4, 5]);
+    }
+
+    #[test]
+    fn test_game_started_in_december_gets_no_note_before_its_start() {
+        let mut progress = Progress::default();
+        progress.started_on = Some("2026-12-05".to_string());
+        let today = date(2026, 12, 5);
+        assert!(advent::missed_notes(true, &progress, today, Some(5)).is_empty());
+        assert_eq!(first_chocolutin_note(true, &progress, today, Some(5)), None);
+        assert_eq!(chocolate_due_on_launch(true, &progress, today), Some(5));
+        assert!(matches!(
+            advent::cells(&progress.advent_days(2026), today)[0],
+            advent::Cell::Missed
+        ));
+
+        progress.started_on = Some("2026-11-20".to_string());
+        assert_eq!(
+            advent::missed_notes(true, &progress, today, Some(5)),
+            [1, 2, 3, 4]
+        );
+        progress.started_on = None;
+        assert_eq!(
+            first_chocolutin_note(true, &progress, today, Some(5)),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn test_absence_mail_gives_each_day_note_then_its_letters_in_date_order() {
+        let clock = StoryClock::new(date(2026, 11, 28), 9);
+        let today = clock.day_of(date(2026, 12, 5));
+        let timeline =
+            Timeline::for_village(letters::defaults().len(), &clock, today, Recipes::default());
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        let (notes, _) =
+            advent::settle_todays_notes(&mut progress, true, date(2026, 12, 5), Some(5));
+        let available = timeline.delivered_by(today);
+        let mail = today_mail::today_mail(&notes, &timeline, &clock, 0..available);
+        let letter_date = |index| clock.date_of(timeline.mail_at(index).unwrap().0);
+
+        let mut walked = Vec::new();
+        let mut open = None;
+        while let Some(item) = mail.next(open, |item| walked.contains(&item)) {
+            walked.push(item);
+            open = Some(item);
+        }
+        let dated: Vec<(NaiveDate, bool)> = walked
+            .iter()
+            .map(|&item| match item {
+                MailItem::ChocolutinNote(date) => (date, false),
+                MailItem::Letter(index) => (letter_date(index), true),
+            })
+            .collect();
+        let mut sorted = dated.clone();
+        sorted.sort();
+        assert_eq!(dated, sorted);
+        assert_eq!(walked.len(), 3 + available);
+        for day in 2..=4 {
+            let at = walked
+                .iter()
+                .position(|&item| item == MailItem::ChocolutinNote(date(2026, 12, day)))
+                .unwrap();
+            assert!(dated[..at].iter().all(|&(date, _)| date < dated[at].0));
+            assert!(
+                dated[at + 1..]
+                    .iter()
+                    .all(|&(after, is_letter)| is_letter || after > dated[at].0)
+            );
+        }
+        let letters: Vec<usize> = walked
+            .iter()
+            .filter_map(|&item| match item {
+                MailItem::Letter(index) => Some(index),
+                MailItem::ChocolutinNote(_) => None,
+            })
+            .collect();
+        assert_eq!(letters, (0..available).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn test_mail_read_state_follows_the_save_without_changing_it() {
+        let mut progress = Progress::default();
+        progress.letters_read = 2;
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        let before = serde_json::to_string(&progress).unwrap();
+
+        assert!(is_mail_read(&progress, MailItem::Letter(1)));
+        assert!(!is_mail_read(&progress, MailItem::Letter(2)));
+        assert!(is_mail_read(
+            &progress,
+            MailItem::ChocolutinNote(date(2026, 12, 2))
+        ));
+        assert!(!is_mail_read(
+            &progress,
+            MailItem::ChocolutinNote(date(2026, 12, 3))
+        ));
+        assert!(!read_chocolutin_note(&mut progress, date(2026, 12, 2)));
+        assert_eq!(serde_json::to_string(&progress).unwrap(), before);
+    }
+
+    #[test]
+    fn test_arrows_and_mail_key_start_from_the_open_mail_only() {
+        let note = date(2026, 12, 2);
+        assert_eq!(
+            open_mail_item(Some(Overlay::ChocolutinNote(note))),
+            Some(MailItem::ChocolutinNote(note))
+        );
+        assert_eq!(
+            open_mail_item(Some(Overlay::Letter {
+                index: 3,
+                from: None
+            })),
+            Some(MailItem::Letter(3))
+        );
+        assert_eq!(
+            open_mail_item(Some(Overlay::Letter {
+                index: 3,
+                from: Some((Tab::Letters, 0))
+            })),
+            None
+        );
+        assert_eq!(open_mail_item(Some(Overlay::RereadAdventDay(0))), None);
+    }
+
+    #[test]
+    fn test_escape_on_a_mail_note_closes_without_opening_the_courrier() {
+        assert!(closed_overlay(Some(Overlay::ChocolutinNote(date(2026, 12, 2)))).is_none());
+    }
+
+    #[test]
+    fn test_reread_day_ignores_the_mail_key_and_goes_back_to_the_advent_tab() {
+        let reread = Some(Overlay::RereadAdventDay(1));
+        assert!(is_reread(reread));
+        assert!(!is_reread(Some(Overlay::ChocolutinNote(date(2026, 12, 2)))));
+        assert!(matches!(
+            closed_overlay(reread),
+            Some(Overlay::Index {
+                tab: Tab::Advent,
+                selected: 1
+            })
+        ));
+    }
+
+    #[test]
     fn test_chocolutin_leaves_no_note_in_simulations() {
         assert_eq!(
             first_chocolutin_note(false, &Progress::default(), date(2026, 12, 5), None),
             None
         );
-    }
-
-    #[test]
-    fn test_mail_opens_the_oldest_note_then_the_mail_then_closes() {
-        let progress = Progress::default();
-        let today = date(2026, 12, 5);
-        let note = first_chocolutin_note(true, &progress, today, None);
-        let letter = postman_note::next_mail(None, 0, 3, 1, false);
-        assert_eq!(
-            mail_opening(note, letter),
-            Some(MailOpening::ChocolutinNote(1))
-        );
-        let after_note = postman_note::next_mail(Some(OpenMail::Note), 0, 3, 1, false);
-        assert_eq!(
-            mail_opening(None, after_note),
-            Some(MailOpening::Mail(MailStep::Letter(1)))
-        );
-        let nothing_left = postman_note::next_mail(Some(OpenMail::Note), 0, 3, 3, false);
-        assert_eq!(
-            mail_opening(None, nothing_left),
-            Some(MailOpening::Mail(MailStep::Close))
-        );
-        assert_eq!(mail_opening(None, None), None);
     }
 
     #[test]

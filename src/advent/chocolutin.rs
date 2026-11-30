@@ -1,3 +1,6 @@
+use crate::story::content::day_and_month;
+use chrono::NaiveDate;
+
 pub const SIGNATURE: &str = "— Chocolutin";
 
 pub const INTRODUCTION: &str = "Hop, me voilà\u{202F}! Moi, c'est Chocolutin, de l'atelier du Père Noël. Il m'a choisi spécialement pour t'apporter un chocolat chaque jour jusqu'au 24. Il a même dit que l'atelier serait tout calme sans moi. Il est gentil, il veut que je prenne l'air.";
@@ -31,6 +34,10 @@ pub const SPEECHES: [&str; 24] = [
 
 pub fn speech(day: u32) -> Option<&'static str> {
     SPEECHES.get(super::day_index(day)?).copied()
+}
+
+pub fn visit_title(date: NaiveDate) -> String {
+    format!("Chocolutin, {}", day_and_month(date))
 }
 
 #[cfg(test)]
