@@ -471,6 +471,10 @@ fn received_chocolate(overlay: Option<Overlay>) -> Option<u32> {
     }
 }
 
+fn chocolutin_friend(progress: &Progress, year: i32) -> Option<&'static str> {
+    advent::is_complete(&progress.chocolutin_visits(year)).then_some(badges::CHOCOLUTIN_FRIEND)
+}
+
 fn is_real_date(is_forced: bool, day: Option<NonZeroU16>) -> bool {
     !is_forced && day.is_none()
 }
@@ -1095,7 +1099,8 @@ impl App {
         self.animations.set_story_frozen(
             self.clock.is_frozen() || self.is_box_full() || self.is_mail_banned(),
         );
-        let (earned, total) = badges::collection_progress(&self.progress.badges);
+        let (earned, total) =
+            badges::collection_progress(&self.progress.badges, self.state.holiday.is_december);
         self.state
             .set_progress_summary(is_mail_waiting, earned, total);
         self.state
@@ -1211,12 +1216,16 @@ impl App {
             ChocolutinMove::Leave => self.animations.chocolutin_leave(),
             ChocolutinMove::Wait => {}
         }
-        if let Some(day) = received_chocolate(self.overlay)
-            && self
-                .progress
-                .receive_advent_day(real_time::now().date_naive().year(), day)
-        {
-            self.progress.save();
+        if let Some(day) = received_chocolate(self.overlay) {
+            let year = real_time::now().date_naive().year();
+            if self.progress.receive_chocolutin_visit(year, day) {
+                self.progress.save();
+                self.award(
+                    chocolutin_friend(&self.progress, year)
+                        .into_iter()
+                        .collect(),
+                );
+            }
         }
     }
 
@@ -1767,6 +1776,7 @@ impl App {
                     &self.revealed_badges,
                     self.progress.streak,
                     self.progress.sam_cities.len(),
+                    self.state.holiday.is_december,
                 );
             }
             Some(Overlay::Welcome(step)) => return self.render_welcome(renderer, step),
@@ -3144,6 +3154,55 @@ mod tests {
             Some(1)
         );
         assert_eq!(received_chocolate(Some(Overlay::Chocolate(1))), Some(1));
+    }
+
+    #[test]
+    fn test_chocolutin_friend_is_earned_after_twenty_four_visits() {
+        let mut progress = Progress::default();
+        for day in 1..24 {
+            progress.receive_chocolutin_visit(2026, day);
+            assert_eq!(chocolutin_friend(&progress, 2026), None);
+        }
+        progress.receive_chocolutin_visit(2026, 24);
+        assert_eq!(
+            chocolutin_friend(&progress, 2026),
+            Some(badges::CHOCOLUTIN_FRIEND)
+        );
+        let mut earned = BTreeSet::new();
+        let awards = earn(
+            &mut earned,
+            chocolutin_friend(&progress, 2026).into_iter().collect(),
+        );
+        assert_eq!(awards.len(), 1);
+        assert_eq!(awards[0].badge.name, "Ami de Chocolutin");
+    }
+
+    #[test]
+    fn test_day_filled_by_a_chocolutin_note_keeps_the_badge_away() {
+        let mut progress = Progress::default();
+        for day in (1..=24).filter(|&day| day != 3) {
+            progress.receive_chocolutin_visit(2026, day);
+        }
+        progress.receive_advent_day(2026, 3);
+        assert!(advent::is_complete(&progress.advent_days(2026)));
+        assert_eq!(chocolutin_friend(&progress, 2026), None);
+    }
+
+    #[test]
+    fn test_chocolutin_friend_can_be_earned_the_year_after_a_missed_day() {
+        let mut progress = Progress::default();
+        for day in 2..=24 {
+            progress.receive_chocolutin_visit(2026, day);
+        }
+        progress.receive_advent_day(2026, 1);
+        assert_eq!(chocolutin_friend(&progress, 2026), None);
+        for day in 1..=24 {
+            progress.receive_chocolutin_visit(2027, day);
+        }
+        assert_eq!(
+            chocolutin_friend(&progress, 2027),
+            Some(badges::CHOCOLUTIN_FRIEND)
+        );
     }
 
     #[test]

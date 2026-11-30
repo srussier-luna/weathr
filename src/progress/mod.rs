@@ -147,6 +147,8 @@ pub struct Progress {
     advent_days: BTreeSet<u32>,
     #[serde(default)]
     pub chocolutin_introduced: bool,
+    #[serde(default)]
+    chocolutin_visits: BTreeSet<u32>,
     #[serde(default, skip_serializing)]
     format: u32,
     #[serde(skip)]
@@ -348,8 +350,22 @@ impl Progress {
         if self.advent_year != Some(year) {
             self.advent_year = Some(year);
             self.advent_days.clear();
+            self.chocolutin_visits.clear();
         }
         self.advent_days.insert(day)
+    }
+
+    pub fn chocolutin_visits(&self, year: i32) -> BTreeSet<u32> {
+        if self.advent_year == Some(year) {
+            self.chocolutin_visits.clone()
+        } else {
+            BTreeSet::new()
+        }
+    }
+
+    pub fn receive_chocolutin_visit(&mut self, year: i32, day: u32) -> bool {
+        let is_new_day = self.receive_advent_day(year, day);
+        self.chocolutin_visits.insert(day) || is_new_day
     }
 
     pub fn previous_mail_hour(&self) -> Option<(NaiveDate, u32)> {
@@ -427,6 +443,42 @@ mod tests {
             serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":4}"#).unwrap();
         assert!(progress.advent_days(2026).is_empty());
         assert!(!progress.chocolutin_introduced);
+    }
+
+    #[test]
+    fn test_save_without_chocolutin_visits_loads_with_no_visit() {
+        let progress: Progress = serde_json::from_str(
+            r#"{"started_on":"2026-09-01","advent_year":2026,"advent_days":[1,2],"chocolutin_introduced":true}"#,
+        )
+        .unwrap();
+        assert_eq!(progress.advent_days(2026), BTreeSet::from([1, 2]));
+        assert!(progress.chocolutin_visits(2026).is_empty());
+    }
+
+    #[test]
+    fn test_chocolutin_visit_fills_its_day_and_survives_a_restart() {
+        let mut progress = Progress::default();
+        assert!(progress.receive_chocolutin_visit(2026, 1));
+        assert!(!progress.receive_chocolutin_visit(2026, 1));
+        assert!(progress.receive_advent_day(2026, 2));
+        let saved = serde_json::to_string(&progress).unwrap();
+        let loaded: Progress = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.advent_days(2026), BTreeSet::from([1, 2]));
+        assert_eq!(loaded.chocolutin_visits(2026), BTreeSet::from([1]));
+    }
+
+    #[test]
+    fn test_next_year_forgets_the_chocolutin_visits() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        progress.receive_chocolutin_visit(2026, 2);
+        assert!(progress.chocolutin_visits(2027).is_empty());
+
+        assert!(progress.receive_advent_day(2027, 1));
+        assert!(progress.chocolutin_visits(2027).is_empty());
+        assert!(progress.receive_chocolutin_visit(2027, 2));
+        assert_eq!(progress.chocolutin_visits(2027), BTreeSet::from([2]));
+        assert!(progress.chocolutin_visits(2026).is_empty());
     }
 
     #[test]

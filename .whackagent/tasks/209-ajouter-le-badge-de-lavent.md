@@ -1,6 +1,6 @@
 ---
 issue: 209
-status: todo
+status: to-close
 wiki: [[mail]], [[animation]]
 note: "ajouter des badges lié au calendrier de l'avent"
 created: 2026-11-30
@@ -37,8 +37,30 @@ created: 2026-11-30
 
 ## Implementation
 
+- Badge `streak_advent` (`CHOCOLUTIN_FRIEND`), « Ami de Chocolutin », rangée Fidélité après `streak_365`, indice « accueilli Chocolutin 24 jours » ; champ `only_in_december` (constructeur `december_only`).
+- Visibilité : `badges::is_shown(badge, earned, is_december)` ; `collection` et `collection_progress` prennent `is_december` (source `state.holiday.is_december`, comme `[v]`). Non obtenu → seulement en décembre, total compris.
+- Album : un Badge `only_in_december` sort de la grille, sur sa propre ligne repliée sous la rangée (comme Sur les traces de Sam), indice visible même non obtenu ; la grille Fidélité garde ses colonnes.
+- Sauvegarde : `chocolutin_visits` (`#[serde(default)]`), même `advent_year` et même remise à zéro que `advent_days` ; `receive_chocolutin_visit(year, day)` remplit aussi la case.
+- Visite en personne enregistrée seulement dans `bring_chocolate` (carte ouverte par Chocolutin) ; ni Mot de Chocolutin ni Calendrier.
+- Attribution : `advent::is_complete(days)` (1 à 24) puis `App::award` (jamais en `--day`/démo).
+- Modifiés : `src/badges.rs`, `src/progress/mod.rs`, `src/advent/mod.rs`, `src/app.rs`, `src/overlay.rs`.
+- Build OK, fmt OK, tests 703 + autres suites, 0 échec. Clippy : seul `double_must_use` déjà présent (`src/weather/provider.rs`, hors tâche).
+
 ## Review
 
+### Round validation — 2026-11-30
+
+- Verifier (4 lenses ✓), round 1 : 1 majeur, 3 mineurs.
+  - [correctness] majeur : l'indice dans la case élargit la grille Fidélité (3 colonnes → 1) et déborde du cadre en largeur étroite.
+  - [style] indice à l'impératif, hors du modèle maison (participe passé en minuscule).
+  - [elegance] `is_shown` testait l'id du Badge.
+  - [style] test qui ne faisait que recopier la constante.
+- Choix du joueur sur le majeur : indice sur sa propre ligne sous la grille.
+- Autofix (implementer) : ligne à part via `wrap_cell` + test de largeur à 50 ; indice « accueilli Chocolutin 24 jours » ; `Badge.only_in_december` ; test supprimé.
+- Round 2 : clean. Build, fmt, clippy (hors `double_must_use` préexistant) OK, tests 703 + autres suites, 0 échec.
+
 ## Verification
+
+round 1: manual validation — not run by agent.
 
 ## Feedback
