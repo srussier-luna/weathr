@@ -21,7 +21,7 @@ created: 2026-11-27
 
 ## Acceptance criteria
 
-- (round 3) Un mot ouvert avec [c] se parcourt avec [<] [>] vers les autres jours reçus, comme les Lettres (flèches jaunes, pied de page « [c] suivante  [<] [>] parcourir  [Echap] fermer »).
+- (round 4, remplace round 3) Les mots de Chocolutin font partie du courrier du jour : avec [c] on ne voit que ceux du jour (jours manqués depuis la dernière visite), ←/→ passent de l'un à l'autre (flèches jaunes, « [c] suivante  [<] [>] parcourir  [Echap] fermer »), Echap ferme sans ouvrir [l]. Les jours plus anciens se relisent dans l'onglet Avent.
 
 - (round 2) Après le premier passage de Chocolutin, [l] montre l'onglet Avent avec ce jour ; chaque jour reçu (en personne ou par mot) y est listé, le plus récent en haut ; l'ouvrir montre sa phrase (ou son mot) et son chocolat. Remplace « avant tout mot lu : pas d'onglet » et « un chocolat reçu en personne n'apparaît pas ».
 
@@ -57,6 +57,8 @@ created: 2026-11-27
 
 ## Verification
 
+round 4: manual validation — not run by agent.
+
 round 3: manual validation — not run by agent.
 
 round 2: manual validation — not run by agent.
@@ -82,4 +84,13 @@ round 1: manual validation — not run by agent.
 - Inline (PM) : pied de page dans l'ordre des Lettres « [c] suivante  [<] [>] parcourir  [Echap] fermer ».
 - Review : à refaire au close. Verify : manual, run: yours.
 - Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 755 + 201, avec 760 + 205 (+ suites annexes), 0 échec.
+
+### Round 4 — 2026-11-30
+
+- Asked : « je lis c, j'ai tous les mots y compris ceux lus un jour précédent ; je fais Echap, ça ouvre L alors que je n'ai jamais cliqué sur L ; … les chocolats doivent être dans le courrier du jour et le fermer ne doit pas ouvrir L ».
+- Triage : défaut du tour 3 + ajustement (critère remplacé).
+- Changes (implementer, src/app.rs) : `TodaysNotes` (jours manqués à la date du jour, en session, sans champ de sauvegarde ; recalculé au changement de jour) ; ←/→ sur un mot [c] restent dans ce lot et dans `ChocolutinNote` ; Echap sur un mot [c] ferme vers la scène ; `browse_from_note` du tour 3 retiré ; `first_chocolutin_note` réutilise le lot.
+- Note : → sur un mot du jour pas encore lu le lit (et donne son chocolat), comme pour les Lettres ; revenir sur un mot déjà lu ne donne rien.
+- Review : à refaire au close. Verify : manual, run: yours.
+- Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 756 + 201, avec 761 + 205 (+ suites annexes), 0 échec.
 
