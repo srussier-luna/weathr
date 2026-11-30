@@ -1,6 +1,6 @@
 ---
 issue: 188
-status: to-test
+status: to-close
 wiki: [[updater]]
 note: "ajouter un protocole d'installation dans le read me"
 created: 2026-11-30
@@ -45,6 +45,18 @@ created: 2026-11-30
 - Preuve : `bash -n` OK, `cargo build` OK ; 9 scénarios en bac à sable (HOME temporaire, faux git/cargo/curl/rustup, bash 3.2) tous ✅. Pas testé : vrai réseau, vrai rustup, vraie machine Linux. shellcheck absent.
 
 ## Review
+
+### Round validation — 2026-11-30
+
+- Verifier (4 lenses ✓), round 1 : 1 majeur, 6 mineurs.
+  - [correctness] majeur : `|` dans la ligne du glossaire cassait le tableau.
+  - [correctness] build interrompu ou `cp` raté → `~/.weathr` restait, relance refusée à vie.
+  - [correctness] message d'échec de build sans action ; Mac bash lit `~/.bash_profile` ; `CARGO_HOME` ignoré.
+  - [elegance] `return 1` + `|| true` désactivait `set -e`.
+  - [style] case du glossaire trop longue.
+- Autofix (implementer) : ligne de glossaire reformulée ; `trap` EXIT (nettoyage) + `trap 'exit 130' INT TERM`, retirés après la copie ; message « Vérifie qu'un compilateur C est installé… » ; `${CARGO_HOME:-$HOME/.cargo}/env` ; `add_to_path` sans signal d'erreur.
+- Round 2 : 2 mineurs — créer `~/.bash_profile` masquait `~/.profile` (où rustup écrit) ; README pas aligné. Corrigé : `login_profile` (premier présent parmi `.bash_profile`, `.bash_login`, `.profile`, sinon `.bash_profile`), README l.40.
+- Round 3 : clean. `bash -n` OK, scénarios en bac à sable tous ✅ (dont SIGINT/SIGTERM, profils Mac bash).
 
 ## Verification
 

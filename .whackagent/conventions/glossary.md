@@ -41,7 +41,7 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Mot de Chocolutin | mot, note | | `ChocolutinNote` | mot daté laissé pour un jour de l'Avent manqué, donne son chocolat → [[mail]] |
 | Onglet Avent | | | `Tab::Advent`, `advent::Delivery` | onglet du Courrier [l] : chaque jour reçu de Chocolutin (en personne ou par mot) → [[mail]] |
 | Date de test | --today | | `real_time::set_today`, feature `dev-date` | lancer le jeu à une date choisie, réservé aux tests → [[architecture]] |
-| Script d'installation | install.sh | | `install.sh` | une commande `curl … | bash` qui installe Rust, clone, compile et copie weathr ; refuse si déjà installé → [[updater]] |
+| Script d'installation | install.sh | | `install.sh` | une commande qui installe Rust, compile et copie weathr → [[updater]] |
 | Père Noël | | | `Sleigh`, `SantaNote` | passe en traîneau le 25 décembre et laisse un message → [[animation]] |
 | Traîneau | | | `Sleigh` | traîneau du Père Noël et 3 rennes qui traverse le ciel le 25 → [[animation]] |
 | Bébé renne | renne, Rudolf | | `Reindeer` | Habitant offert le 25, nommé par le joueur (Rudolf par défaut) → [[animation]] |

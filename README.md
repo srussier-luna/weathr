@@ -37,7 +37,7 @@ Ouvre ensuite un nouveau terminal et lance `weathr`.
 1. **git** : s'il manque, le script s'arrête et donne la commande à lancer (`xcode-select --install` sur Mac, le paquet `git` sur Linux).
 2. **Rust** : s'il manque, le script l'installe tout seul avec [rustup](https://rustup.rs).
 3. **weathr** : le script clone le dépôt dans `~/.weathr`, compile, puis copie le binaire dans `~/.local/bin`.
-4. **PATH** : si `~/.local/bin` n'y est pas, le script l'ajoute à `~/.zshrc` ou `~/.bashrc`, une seule fois.
+4. **PATH** : si `~/.local/bin` n'y est pas, le script l'ajoute une seule fois au profil de ton terminal (`~/.zshrc` en zsh, `~/.bashrc` en bash sur Linux, et en bash sur Mac le premier présent parmi `~/.bash_profile`, `~/.bash_login` et `~/.profile`, sinon `~/.bash_profile`).
 
 Si `~/.weathr` existe déjà, le script ne touche à rien : weathr se met à jour tout seul.
 

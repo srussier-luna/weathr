@@ -32,13 +32,30 @@ require_rust() {
     fi
     say "Installation de Rust…"
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-    . "$HOME/.cargo/env"
+    . "${CARGO_HOME:-$HOME/.cargo}/env"
+}
+
+login_profile() {
+    local profile
+    for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+        if [ -f "$profile" ]; then
+            printf '%s\n' "$profile"
+            return
+        fi
+    done
+    printf '%s\n' "$HOME/.bash_profile"
 }
 
 shell_profile() {
     case "$(basename "${SHELL:-}")" in
         zsh) printf '%s\n' "$HOME/.zshrc" ;;
-        *) printf '%s\n' "$HOME/.bashrc" ;;
+        *)
+            if [ "$(uname -s)" = "Darwin" ]; then
+                login_profile
+            else
+                printf '%s\n' "$HOME/.bashrc"
+            fi
+            ;;
     esac
 }
 
@@ -46,7 +63,7 @@ add_to_path() {
     local profile
     profile="$(shell_profile)"
     if [ -f "$profile" ] && grep -qxF "$path_line" "$profile"; then
-        return 1
+        return
     fi
     printf '\n%s\n' "$path_line" >>"$profile"
     say "~/.local/bin ajouté au PATH dans ${profile/#$HOME/~}."
@@ -60,6 +77,9 @@ main() {
         exit 0
     fi
 
+    trap 'rm -rf "$source_dir"' EXIT
+    trap 'exit 130' INT TERM
+
     require_rust
 
     say "Téléchargement de weathr…"
@@ -67,17 +87,17 @@ main() {
 
     say "Compilation, ça prend quelques minutes…"
     if ! cargo build --release --manifest-path "$source_dir/Cargo.toml"; then
-        rm -rf "$source_dir"
-        fail "La compilation a échoué. Relance l'installation."
+        fail "La compilation a échoué. Vérifie qu'un compilateur C est installé (paquet build-essential sur Linux), puis relance l'installation."
     fi
 
     mkdir -p "$bin_dir"
     cp "$source_dir/target/release/weathr" "$bin_dir/weathr"
+    trap - INT TERM EXIT
 
     case ":$PATH:" in
         *":$bin_dir:"*) say "C'est installé. Lance weathr." ;;
         *)
-            add_to_path || true
+            add_to_path
             say "Ouvre un nouveau terminal, puis lance weathr."
             ;;
     esac
