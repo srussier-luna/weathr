@@ -62,10 +62,7 @@ pub fn index_view(
 ) -> View {
     let notes = context.progress.read_chocolutin_notes();
     let shown = tabs::entries_in(read_entries, tab);
-    let count = match tab {
-        Tab::Advent => notes.len(),
-        _ => shown.len(),
-    };
+    let count = tabs::count_in(read_entries, &notes, tab);
     let row = |position: usize| match tab {
         Tab::Advent => note::title(notes[position]),
         _ => {

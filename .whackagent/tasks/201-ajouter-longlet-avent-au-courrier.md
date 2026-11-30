@@ -1,6 +1,6 @@
 ---
 issue: 201
-status: to-test
+status: to-close
 wiki: [[mail]]
 note: "dans L ajoute un onglet calendrier de l'avent — suite de l'écart de #197 (mots lus via [c], pas relisibles dans [l])"
 created: 2026-11-27
@@ -31,7 +31,6 @@ created: 2026-11-27
 
 ## Implementation
 
-stacked on: #203 (wa/203-ajouter-la-date-de-test, contient #196 et #197)
 
 - Sauvegarde : `chocolutin_notes_read: BTreeMap<i32, BTreeSet<u32>>` (`#[serde(default)]`), `mark_chocolutin_note_read(date)`, `read_chocolutin_notes()` (dernière année avec des mots lus, du plus récent au plus ancien). Écrit seulement à la lecture via `[c]`.
 - `src/story/content/tabs.rs` : `Tab::Advent` « Avent », dernier onglet, hors timeline ; `visible_tabs`, `opening_tab`, `switch_tab`, `has_neighbours` prennent la liste des mots.
@@ -43,6 +42,14 @@ stacked on: #203 (wa/203-ajouter-la-date-de-test, contient #196 et #197)
 - Build : clippy OK (avec et sans dev-date), build OK, fmt OK ; tests sans 185 + 696, avec 189 + 701 (+ suites annexes), 0 échec.
 
 ## Review
+
+### Round validation — 2026-11-30
+
+- Rebase : sur `sprint/avent` après la fusion de #196, #197, #203, #198 ; PR #205 rebasée sur `sprint/avent`.
+- Verifier round 1 (4 lenses ✓) : 1 majeur [correctness] l'onglet Avent s'ouvrait sur le mot le plus ancien · 2 mineurs [structure] comptage d'un onglet répété 3 fois · [elegance] garde morte dans `Tab::holds`.
+- Autofix (implementer) : `index_opening` (Avent → 0, le plus récent) + test `test_advent_tab_opens_on_the_newest_note` ; `tabs::count_in` partagé ; garde retirée.
+- Round 2 : clean. Clippy OK avec et sans `dev-date`, tests 0 échec.
+- Wiki : mail.md (onglet Avent), glossaire (Onglet Avent).
 
 ## Verification
 

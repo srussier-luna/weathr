@@ -34,9 +34,6 @@ impl Tab {
     }
 
     fn holds(self, entry: Entry) -> bool {
-        if self == Tab::Advent {
-            return false;
-        }
         let tab = match series(entry) {
             Some(Series::Letter) => Tab::Letters,
             Some(Series::Postcard) => Tab::Postcards,
@@ -63,6 +60,13 @@ pub fn entries_in(read: &[(usize, Entry)], tab: Tab) -> Vec<usize> {
         .filter(|&(_, &(_, entry))| tab.holds(entry))
         .map(|(index, _)| index)
         .collect()
+}
+
+pub fn count_in(read: &[(usize, Entry)], notes: &[NaiveDate], tab: Tab) -> usize {
+    match tab {
+        Tab::Advent => notes.len(),
+        _ => entries_in(read, tab).len(),
+    }
 }
 
 pub fn entry_beside(
@@ -223,5 +227,15 @@ mod tests {
     fn test_advent_tab_holds_no_timeline_entry() {
         assert!(entries_in(&read(), Tab::Advent).is_empty());
         assert_eq!(entries_in(&read(), Tab::Letters), vec![0, 2, 4]);
+    }
+
+    #[test]
+    fn test_advent_tab_counts_its_notes_and_timeline_tabs_their_entries() {
+        let read = read();
+
+        assert_eq!(count_in(&read, &notes(), Tab::Advent), 1);
+        assert_eq!(count_in(&read, &[], Tab::Advent), 0);
+        assert_eq!(count_in(&read, &notes(), Tab::Letters), 3);
+        assert_eq!(count_in(&read, &notes(), Tab::Postcards), 0);
     }
 }

@@ -533,6 +533,14 @@ fn first_chocolutin_note(
         .find(|&day| Some(day) != coming_day)
 }
 
+fn index_opening(read: &[(usize, Entry)], notes: &[NaiveDate], tab: Tab) -> Overlay {
+    let selected = match tab {
+        Tab::Advent => 0,
+        _ => tabs::count_in(read, notes, tab).saturating_sub(1),
+    };
+    Overlay::Index { tab, selected }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MailOpening {
     ChocolutinNote(u32),
@@ -2059,18 +2067,23 @@ impl App {
     }
 
     fn index_on(&self, tab: Tab) -> Overlay {
-        Overlay::Index {
+        index_opening(
+            self.read_entries(),
+            &self.progress.read_chocolutin_notes(),
             tab,
-            selected: self.last_in_tab(tab),
-        }
+        )
+    }
+
+    fn count_in_tab(&self, tab: Tab) -> usize {
+        tabs::count_in(
+            self.read_entries(),
+            &self.progress.read_chocolutin_notes(),
+            tab,
+        )
     }
 
     fn last_in_tab(&self, tab: Tab) -> usize {
-        let count = match tab {
-            Tab::Advent => self.progress.read_chocolutin_notes().len(),
-            _ => tabs::entries_in(self.read_entries(), tab).len(),
-        };
-        count.saturating_sub(1)
+        self.count_in_tab(tab).saturating_sub(1)
     }
 
     fn select_in_index(&mut self, step: isize) {
@@ -2141,7 +2154,7 @@ impl App {
             Some(Overlay::Index {
                 tab: Tab::Advent,
                 selected,
-            }) if selected < self.progress.read_chocolutin_notes().len() => {
+            }) if selected < self.count_in_tab(Tab::Advent) => {
                 self.overlay = Some(Overlay::RereadChocolutinNote(selected));
             }
             Some(Overlay::Index { tab, selected }) => {
@@ -3057,6 +3070,40 @@ mod tests {
             progress.read_chocolutin_notes(),
             vec![date(2026, 12, 4), date(2026, 12, 2)]
         );
+    }
+
+    #[test]
+    fn test_advent_tab_opens_on_the_newest_note() {
+        let mut progress = Progress::default();
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        read_chocolutin_note(&mut progress, date(2026, 12, 4));
+        let notes = progress.read_chocolutin_notes();
+        let read = [(1, Entry::Main(0)), (2, Entry::Main(1))];
+
+        let opened = index_opening(&[], &notes, tabs::opening_tab(&[], &notes));
+        let switched = index_opening(
+            &read,
+            &notes,
+            tabs::switch_tab(&read, &notes, Tab::Letters, 1),
+        );
+
+        for overlay in [opened, switched] {
+            let Overlay::Index {
+                tab: Tab::Advent,
+                selected,
+            } = overlay
+            else {
+                panic!("expected the Advent tab");
+            };
+            assert_eq!(notes[selected], date(2026, 12, 4));
+        }
+        assert!(matches!(
+            index_opening(&read, &notes, Tab::Letters),
+            Overlay::Index {
+                tab: Tab::Letters,
+                selected: 1
+            }
+        ));
     }
 
     #[test]
