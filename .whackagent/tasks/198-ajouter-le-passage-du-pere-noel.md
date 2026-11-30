@@ -46,6 +46,8 @@ stacked on: #203 (wa/203-ajouter-la-date-de-test, contient #196 et #197)
 
 ## Verification
 
+round 5: manual validation — not run by agent.
+
 round 4: manual validation — not run by agent.
 
 round 3: manual validation — not run by agent.
@@ -80,4 +82,12 @@ round 1: build + tests only — date réelle non simulable. À tester : run: you
 - Changes (implementer) : `src/animation/santa.rs` grand traîneau 4 × 50 (traînée d'étoiles, Père Noël, 3 rennes, pattes animées, couleurs), 0,25 colonne/frame ; `src/animation/reindeer.rs` Habitant qui marche et broute comme Biscuit (7 × 3, nez rouge, miroir) ; `src/animation/trophies.rs` revenu à la base ; `src/animation_manager.rs`.
 - Review : deferred. Verify : manual, run: yours.
 - Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 199 + 709 + 10 + 7 + 3 + 5, avec 203 + 714 + 10 + 7 + 3 + 5, 0 échec.
+
+### Round 5 — 2026-11-30
+
+- Asked : « utilise exactement les mêmes rennes que sur le modèle, leur corps est plus long et on voit mieux leurs pattes » · « on dirait que le Père Noël a un bec, change son visage ».
+- Triage : 2 ajustements visuels.
+- Changes (implementer) : `src/animation/santa.rs` — traîneau 5 × 47 repris du modèle du joueur caractère pour caractère (Père Noël `\O/` au-dessus de `(~)`, 3 rennes `/=_____`, pattes `//\\  >\/> || \>`), traînée d'étoiles devant ; 2e position de pattes en vol ; test « rennes = modèle ».
+- Review : deferred. Verify : manual, run: yours.
+- Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 200 + 710 + 10 + 7 + 3 + 5, avec 204 + 715 + 10 + 7 + 3 + 5, 0 échec.
 

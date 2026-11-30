@@ -3,22 +3,22 @@ use crate::render::TerminalRenderer;
 use crossterm::style::Color;
 use std::io;
 
-const SLEIGH: [&str; 4] = [
-    r" *  .  *   __      _                {}   \}   {/  ",
-    r"   .    * |  \__ ('>  _____________/=___/=___/=*  ",
-    r"  *   .   \     \(~)_/                            ",
-    r"     .  *  \========/               ``   ``   ``  ",
+const SLEIGH: [&str; 5] = [
+    r" *  .  *   __        _   __                    ",
+    r"   .    *  | \__ `\O/  `--  {}     \}     {/   ",
+    r"  *   .    \     \_(~)/_______/=_____/=_____/=*",
+    r"     .  *   \=======/                          ",
+    r"  .    *   ----`---`---    `` ``  ```` `` ``   ",
 ];
-const LEG_POSES: [&str; 3] = [r">\/>", "||", r"\>"];
-const LEG_SLOTS: [u16; 3] = [36, 41, 46];
-const LEG_ROW: u16 = 2;
-const LEG_FRAMES: u32 = 6;
-const WIDTH: u16 = 50;
+const LEGS: [&str; 2] = [r"//\\  >\/> || \>", r">\/>  //\\ \> ||"];
+const LEGS_X: u16 = 27;
+const LEG_ROW: u16 = 3;
+const STRIDE_FRAMES: u32 = 6;
+const WIDTH: u16 = 47;
 const TRAIL_END: u16 = 10;
-const SANTA: [(u16, u16); 3] = [(0, 19), (1, 17), (2, 17)];
-const SANTA_WIDTH: u16 = 3;
-const REINS: (u16, u16) = (22, 35);
-const TEAM_START: u16 = 35;
+const SANTA: [(u16, u16, u16); 2] = [(1, 17, 4), (2, 19, 3)];
+const REINS: (u16, u16) = (23, 30);
+const TEAM_STARTS: [u16; 5] = [WIDTH, 28, 30, LEGS_X, LEGS_X];
 const SPEED: f32 = 0.25;
 const ALTITUDE: u16 = CloudBank::TOP + 1;
 const FUR: Color = Color::Rgb {
@@ -73,16 +73,11 @@ impl Sleigh {
             return Vec::new();
         };
         let x = x as i32;
-        let pose = (self.frame / LEG_FRAMES) as usize;
-        let legs = LEG_SLOTS
-            .iter()
+        let stride = LEGS[(self.frame / STRIDE_FRAMES) as usize % LEGS.len()];
+        let legs = stride
+            .chars()
             .enumerate()
-            .flat_map(move |(index, &slot)| {
-                let pose = LEG_POSES[(index + pose) % LEG_POSES.len()];
-                pose.chars()
-                    .enumerate()
-                    .map(move |(offset, ch)| (LEG_ROW, slot + offset as u16, ch))
-            });
+            .map(|(offset, ch)| (LEG_ROW, LEGS_X + offset as u16, ch));
         SLEIGH
             .iter()
             .enumerate()
@@ -99,16 +94,17 @@ impl Sleigh {
 }
 
 fn color(row: u16, col: u16, ch: char) -> Color {
-    let is_santa = SANTA
-        .iter()
-        .any(|&(santa_row, start)| row == santa_row && (start..start + SANTA_WIDTH).contains(&col));
+    let is_santa = SANTA.iter().any(|&(santa_row, start, width)| {
+        row == santa_row && (start..start + width).contains(&col)
+    });
+    let is_team = col >= TEAM_STARTS[row as usize];
     if col < TRAIL_END {
         Color::Grey
-    } else if is_santa || (ch == '*' && col >= TEAM_START) {
+    } else if is_santa || (ch == '*' && is_team) {
         Color::Red
-    } else if col >= TEAM_START {
+    } else if is_team {
         FUR
-    } else if row == 1 && (REINS.0..REINS.1).contains(&col) {
+    } else if row == 2 && (REINS.0..REINS.1).contains(&col) {
         Color::Grey
     } else {
         WOOD
@@ -129,15 +125,31 @@ mod tests {
     }
 
     #[test]
-    fn test_legs_fit_under_each_reindeer() {
+    fn test_leg_frames_fit_under_the_reindeer() {
         let row: Vec<char> = SLEIGH[LEG_ROW as usize].chars().collect();
-        for slot in LEG_SLOTS {
-            for pose in LEG_POSES {
-                let end = slot + pose.chars().count() as u16;
-                assert!(end <= WIDTH);
-                assert!(row[slot as usize..end as usize].iter().all(|&ch| ch == ' '));
-            }
+        let width = LEGS[0].chars().count();
+        for stride in LEGS {
+            assert_eq!(stride.chars().count(), width);
+            let end = LEGS_X as usize + width;
+            assert!(end <= WIDTH as usize);
+            assert!(row[LEGS_X as usize..end].iter().all(|&ch| ch == ' '));
         }
+    }
+
+    #[test]
+    fn test_reindeer_match_the_model() {
+        let team = |row: usize, from: usize| -> String {
+            SLEIGH[row]
+                .chars()
+                .skip(from)
+                .collect::<String>()
+                .trim_end()
+                .to_string()
+        };
+        assert_eq!(team(1, 28), r"{}     \}     {/");
+        assert_eq!(team(2, 23), "_______/=_____/=_____/=*");
+        assert_eq!(LEGS[0], r"//\\  >\/> || \>");
+        assert_eq!(team(4, 27), "`` ``  ```` `` ``");
     }
 
     #[test]
@@ -153,7 +165,7 @@ mod tests {
                 .collect()
         };
         let before = legs(&sleigh);
-        for _ in 0..LEG_FRAMES {
+        for _ in 0..STRIDE_FRAMES {
             sleigh.update(200);
         }
         assert_ne!(legs(&sleigh), before);
@@ -161,11 +173,16 @@ mod tests {
 
     #[test]
     fn test_santa_and_noses_are_red() {
-        assert_eq!(color(1, 18, '\''), Color::Red);
-        assert_eq!(color(2, 18, '~'), Color::Red);
-        assert_eq!(color(1, 47, '*'), Color::Red);
+        assert_eq!(color(1, 19, 'O'), Color::Red);
+        assert_eq!(color(2, 20, '~'), Color::Red);
+        assert_eq!(color(2, 46, '*'), Color::Red);
         assert_eq!(color(0, 1, '*'), Color::Grey);
-        assert_eq!(color(0, 36, '{'), FUR);
+        assert_eq!(color(1, 28, '{'), FUR);
+        assert_eq!(color(2, 31, '='), FUR);
+        assert_eq!(color(3, 27, '/'), FUR);
+        assert_eq!(color(2, 25, '_'), Color::Grey);
+        assert_eq!(color(3, 13, '='), WOOD);
+        assert_eq!(color(4, 11, '-'), WOOD);
     }
 
     #[test]
