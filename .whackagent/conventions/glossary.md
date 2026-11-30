@@ -28,7 +28,7 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Énigme | devinette | | `Riddle` | question de la Gazette, réponse touche `e` |
 | Question | choix | | `Choice` | question [1]/[2] d'une Lettre du village ; réponse modifiable dans l'Album → [[mail]] |
 | Écho | | | `echoes` | phrase d'une Lettre suivante qui rappelle la réponse à une Question |
-| Bouteille | message à la mer | | `bottle` | message dérivant sur la rivière |
+| Bouteille | message à la mer | | `bottle` | message dérivant sur la rivière ; ratée, attend dans la Mare jusqu'à `[r]` → [[animation]] |
 | Badge | succès | | `Badge` | récompense : météo, fête, fidélité, commun, rare, épique, secret, contribution → [[mail]] |
 | Commun | commune | | `BadgeKind::Common` | rangée des Badges les plus faciles à gagner → [[mail]] |
 | Épique | epic | | `BadgeKind::Epic` | rangée des Badges « tout collectionner » : Lettres, objets, Énigmes, Recettes → [[mail]] |
