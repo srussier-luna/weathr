@@ -1,4 +1,4 @@
-use crate::clock;
+use crate::real_time;
 use crate::render::TerminalRenderer;
 use crate::scene::tree::Tree;
 use chrono::Timelike;
@@ -276,7 +276,7 @@ impl House {
         } else {
             Color::DarkMagenta
         };
-        let now = clock::now();
+        let now = real_time::now();
         let minutes_since_evening =
             (now.hour() * 60 + now.minute() + 24 * 60 - EVENING_START_MINUTES) % (24 * 60);
         let grass_color = if is_day {

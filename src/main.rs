@@ -6,7 +6,6 @@ mod app_state;
 mod backup;
 mod badges;
 mod cache;
-mod clock;
 mod config;
 mod demo;
 mod diagnostic;
@@ -18,6 +17,7 @@ mod overlay;
 mod progress;
 mod prompt;
 mod rain_alert;
+mod real_time;
 mod release_notes;
 mod remote_weather;
 mod render;
@@ -232,7 +232,7 @@ async fn main() -> io::Result<()> {
 
     #[cfg(feature = "dev-date")]
     if let Some(today) = cli.today {
-        clock::set_today(today);
+        real_time::set_today(today);
     }
 
     if let Some(shell) = cli.completions {

@@ -90,3 +90,8 @@ Under `dirs::config_dir()/weathr/` (macOS: `~/Library/Application Support/weathr
 - `update_check` — date of last update prompt.
 
 Under `dirs::cache_dir()/weathr/`: `weather.json` (5 min), `location.json`, `geocode.json` (24 h). See [[weather]].
+
+## Real time — `src/real_time.rs` (#203)
+
+Single entry point for « now »: every time read goes through `real_time::now()` (named apart from `story::clock` / `StoryClock`); `clippy.toml` forbids chrono `Local::now` / `Utc::now` elsewhere. Test-only date: cargo feature `dev-date` adds a hidden `--today AAAA-MM-JJ` (`real_time::set_today`, whole-day offset, real time of day kept; the date moves on past midnight). Player builds (updater `cargo build --release`) don't have the feature: `--today` is an unknown argument. `--today` counts as a real date (not a simulation). `weathr-test` (local script, outside the repo) adds `--features dev-date` when the tested branch declares it.
+

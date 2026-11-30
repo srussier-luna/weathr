@@ -1,5 +1,5 @@
 use crate::animation::duck::{PUDDLE_WIDTH, puddle_x};
-use crate::clock;
+use crate::real_time;
 use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
 use crate::scene::mountains::Mountains;
@@ -187,7 +187,7 @@ impl River {
     }
 
     fn flow_shift() -> usize {
-        (clock::now().timestamp_millis() / FLOW_STEP_MILLIS) as usize % FLOWING.len()
+        (real_time::now().timestamp_millis() / FLOW_STEP_MILLIS) as usize % FLOWING.len()
     }
 }
 

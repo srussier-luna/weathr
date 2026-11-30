@@ -1,4 +1,4 @@
-use crate::clock;
+use crate::real_time;
 use chrono::{Datelike, Days, NaiveDate, Weekday};
 
 const NEW_YEAR_WINDOW_DAYS: i64 = 7;
@@ -62,7 +62,7 @@ pub struct Holiday {
 
 impl Holiday {
     pub fn today() -> Self {
-        Self::on(clock::now().date_naive())
+        Self::on(real_time::now().date_naive())
     }
 
     pub fn on(date: NaiveDate) -> Self {

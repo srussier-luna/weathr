@@ -1,6 +1,6 @@
 use crate::badges::{self, BADGES, Badge, BadgeKind, KINDS, SAM_TRAIL};
-use crate::clock;
 use crate::hud::PINK;
+use crate::real_time;
 use crate::render::TerminalRenderer;
 use crossterm::style::Color;
 use std::collections::BTreeSet;
@@ -311,7 +311,7 @@ pub fn render_view(renderer: &mut TerminalRenderer, view: &View) -> io::Result<(
 }
 
 pub fn blink_tick() -> usize {
-    (clock::now().timestamp_millis() / CHEVRON_STEP_MILLIS) as usize
+    (real_time::now().timestamp_millis() / CHEVRON_STEP_MILLIS) as usize
 }
 
 pub fn is_blink_lit() -> bool {

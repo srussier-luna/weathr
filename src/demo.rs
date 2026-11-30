@@ -1,5 +1,5 @@
-use crate::clock;
 use crate::holiday::{Holiday, MeteorShower};
+use crate::real_time;
 use crate::weather::WeatherCondition;
 use chrono::Datelike;
 use std::time::{Duration, Instant};
@@ -59,7 +59,7 @@ impl Demo {
             scene(
                 WeatherCondition::Clear,
                 false,
-                Holiday::new_year(clock::now().year() + 1),
+                Holiday::new_year(real_time::now().year() + 1),
             ),
             scene(WeatherCondition::Clear, true, Holiday::easter()),
             scene(WeatherCondition::Clear, true, Holiday::neighbours_party()),

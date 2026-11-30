@@ -1,6 +1,6 @@
 ---
 issue: 203
-status: to-test
+status: to-close
 wiki: [[architecture]], [[updater]]
 note: "pour tester le sprint Avent avant le 1er décembre : la vraie date ne se simule pas (--holiday / --day désactivent Chocolutin, les mots et le Père Noël)"
 created: 2026-11-27
@@ -29,9 +29,8 @@ created: 2026-11-27
 
 ## Implementation
 
-stacked on: #197 (wa/197-ajouter-les-mots-de-chocolutin, contient #196)
 
-- `src/clock.rs` (nouveau) : `now()` unique ; sous `dev-date`, `set_today(NaiveDate)` fixe un décalage en jours (`OnceLock`), l'heure locale est gardée (même à travers un changement d'heure).
+- `src/clock.rs` (nouveau, renommé `src/real_time.rs` à la validation) : `now()` unique ; sous `dev-date`, `set_today(NaiveDate)` fixe un décalage en jours (`OnceLock`), l'heure locale est gardée (même à travers un changement d'heure).
 - `clippy.toml` (nouveau) : `disallowed-methods` sur `chrono::Local::now` et `chrono::Utc::now` (« use clock::now »).
 - `Cargo.toml` : `[features] dev-date = []`.
 - `src/main.rs` : champ `today` caché (`hide = true`), seulement avec `dev-date` ; `clock::set_today` juste après la lecture des options.
@@ -43,6 +42,14 @@ stacked on: #197 (wa/197-ajouter-les-mots-de-chocolutin, contient #196)
 - Preuves CLI : build `dev-date` `--today 2026-13-01` → erreur, sortie 2 ; `--today 2026-12-01 --version` → OK ; `--help` sans `--today`. Build joueur `--today` → « unexpected argument », sortie 2.
 
 ## Review
+
+### Round validation — 2026-11-30
+
+- Rebase : sur `sprint/avent` après la fusion de #196 (PR #199) et #197 (PR #200) ; PR #204 rebasée sur `sprint/avent`.
+- Verifier round 1 (4 lenses ✓) : 1 mineur [structure] — `crate::clock` se confond avec `story::clock` / `StoryClock` (ex. `clock.change_mail_hour(hour, clock::now()…)`).
+- Autofix (implementer) : module renommé `real_time` (`src/real_time.rs`, `real_time::now()`, `real_time::set_today`), raison clippy.toml « use real_time::now », 13 fichiers d'appel.
+- Round 2 : clean. Clippy OK avec et sans `dev-date` (`-A clippy::double_must_use`, avertissement préexistant), tests 0 échec dans les deux configurations.
+- Wiki : architecture.md (section Real time), glossaire (Date de test).
 
 ## Verification
 

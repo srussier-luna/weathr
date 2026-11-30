@@ -1,10 +1,10 @@
 pub mod animation;
 pub mod cache;
-pub mod clock;
 pub mod config;
 pub mod error;
 pub mod geolocation;
 pub mod holiday;
+pub mod real_time;
 pub mod render;
 pub mod scene;
 pub mod weather;
