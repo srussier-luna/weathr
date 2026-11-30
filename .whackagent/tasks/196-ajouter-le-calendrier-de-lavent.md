@@ -24,6 +24,8 @@ created: 2026-11-27
 
 ## Acceptance criteria
 
+- Pendant la visite (présentation, bulle, carte), une autre fenêtre (Badges, Aide, Calendrier, Courrier…) s'ouvre par-dessus sans l'annuler ; en la fermant, on retrouve Chocolutin et la même étape ouverte. Seuls Entrée ou Echap sur l'étape la font avancer.
+
 - 1er passage : Chocolutin entre par la gauche comme le Facteur et s'arrête devant la porte ; une lettre de présentation s'affiche dans le cadre de Chocolutin, puis la carte du chocolat n° 1 (phrase du jour, dessin, nom).
 - Chaque jour du 1er au 24, Chocolutin arrive devant la porte et dit sa phrase (2–3 phrases : ses maladresses, l'atelier de chocolat qu'il regrette) dans une bulle au-dessus de lui, qui reste jusqu'à Entrée ; puis la carte du chocolat s'ouvre, sans sa phrase (dessin, n°, nom, papillote : blague ou anecdote sur le Père Noël).
 - Chocolutin a le dessin bonnet plein + pompon (5 lignes) et sautille à chaque pas en marchant ; il est au sol devant la porte.
@@ -48,6 +50,8 @@ created: 2026-11-27
 ## Review
 
 ## Verification
+
+round 8: manual validation — not run by agent.
 
 round 7: manual validation — not run by agent.
 
@@ -117,4 +121,12 @@ round 1: build + tests only — date réelle non simulable (27/11), Chocolutin n
 - Changes (implementer) : `Overlay::ChocolutinSpeech(day)` — bulle de scène au-dessus de sa tête (placement de la bulle de Bienvenue extrait en `bubble_at`), « [Entrée] suite », Entrée ou Echap → carte ; ordre présentation (1er passage) → bulle → carte ; jour enregistré à l'ouverture de la carte ; carte sans discours. Fichiers : src/overlay.rs, src/animation/chocolutin.rs, src/animation_manager.rs, src/advent/view.rs, src/app.rs.
 - Review : deferred. Verify : manual, run: yours.
 - Build : clippy OK, fmt OK, tests 184 + 671 + 10 + 7 + 3 + 5, 0 échec.
+
+### Round 8 — 2026-11-30
+
+- Asked : « non, une autre touche ne la ferme pas : si b, on garde la bulle cachée derrière le menu Badges, et à l'Echap du menu Badges on retourne sur l'écran avec Chocolutin et sa bulle ouverte ».
+- Triage : ajustement (critère ajouté).
+- Changes (implementer) : `src/app.rs` — étape de Chocolutin en attente (présentation, bulle, carte) mémorisée et rouverte dès qu'aucune fenêtre n'est ouverte ; seuls Entrée/Echap sur l'étape avancent ; Chocolutin reste à la porte tant qu'une étape attend ; jour reçu à l'ouverture de la carte ; une carte de Badge gagnée entre-temps passe avant.
+- Review : deferred. Verify : manual, run: yours.
+- Build : clippy OK, fmt OK, tests 184 + 673 + 10 + 7 + 3 + 5, 0 échec.
 

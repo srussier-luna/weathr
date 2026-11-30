@@ -405,24 +405,47 @@ enum ChocolutinMove {
     Leave,
 }
 
+fn is_chocolutin_step(overlay: Option<Overlay>) -> bool {
+    matches!(
+        overlay,
+        Some(
+            Overlay::Chocolate(_)
+                | Overlay::ChocolutinIntroduction(_)
+                | Overlay::ChocolutinSpeech(_)
+        )
+    )
+}
+
+fn step_after_key(
+    previous: Option<Overlay>,
+    current: Option<Overlay>,
+    code: KeyCode,
+    pending: Option<Overlay>,
+) -> Option<Overlay> {
+    if is_chocolutin_step(previous) && matches!(code, KeyCode::Enter | KeyCode::Esc) {
+        current.filter(|overlay| is_chocolutin_step(Some(*overlay)))
+    } else {
+        pending
+    }
+}
+
+fn resumed_step(overlay: Option<Overlay>, pending: Option<Overlay>) -> Option<Overlay> {
+    if is_chocolutin_step(overlay) {
+        overlay
+    } else {
+        pending
+    }
+}
+
 fn chocolutin_move(
     chocolate_day: Option<u32>,
     overlay: Option<Overlay>,
+    pending_step: Option<Overlay>,
     is_visiting: bool,
     has_arrived: bool,
 ) -> ChocolutinMove {
     match chocolate_day {
-        None if matches!(
-            overlay,
-            Some(
-                Overlay::Chocolate(_)
-                    | Overlay::ChocolutinIntroduction(_)
-                    | Overlay::ChocolutinSpeech(_)
-            )
-        ) =>
-        {
-            ChocolutinMove::Wait
-        }
+        None if pending_step.is_some() => ChocolutinMove::Wait,
         None => ChocolutinMove::Leave,
         Some(_) if overlay.is_some() => ChocolutinMove::Wait,
         Some(_) if !is_visiting => ChocolutinMove::Visit,
@@ -755,6 +778,7 @@ pub struct App {
     revealed_badges: BTreeSet<String>,
     pending_holiday_box: Option<&'static HolidayBox>,
     chocolate_day: Option<u32>,
+    chocolutin_step: Option<Overlay>,
     session_start: Instant,
     star_watch: StarWatch,
     rain_receiver: Option<mpsc::Receiver<Option<RainAlert>>>,
@@ -931,6 +955,7 @@ impl App {
             revealed_badges: BTreeSet::new(),
             pending_holiday_box,
             chocolate_day,
+            chocolutin_step: None,
             session_start: Instant::now(),
             star_watch: StarWatch::default(),
             rain_receiver,
@@ -1102,9 +1127,12 @@ impl App {
     }
 
     fn bring_chocolate(&mut self) {
+        self.chocolutin_step = resumed_step(self.overlay, self.chocolutin_step);
+        self.overlay = self.overlay.or(self.chocolutin_step);
         match chocolutin_move(
             self.chocolate_day,
             self.overlay,
+            self.chocolutin_step,
             self.animations.is_chocolutin_visiting(),
             self.animations.has_chocolutin_arrived(),
         ) {
@@ -1125,6 +1153,7 @@ impl App {
     fn give_chocolate(&mut self, day: u32) {
         self.chocolate_day = None;
         self.overlay = Some(chocolate_overlay(day, self.progress.chocolutin_introduced));
+        self.chocolutin_step = self.overlay;
         if !self.progress.chocolutin_introduced {
             self.progress.chocolutin_introduced = true;
             self.progress.save();
@@ -2398,6 +2427,12 @@ impl App {
                             KeyCode::Right => self.browse(1),
                             _ => {}
                         }
+                        self.chocolutin_step = step_after_key(
+                            previous,
+                            self.overlay,
+                            key_event.code,
+                            self.chocolutin_step,
+                        );
                         requeue_replaced_badge(previous, self.overlay, &mut self.pending_badges);
                         self.mark_notes_seen_when_left(previous);
                     }
@@ -2713,43 +2748,55 @@ mod tests {
     fn test_chocolutin_waits_for_the_launch_cards_then_gives_the_chocolate() {
         let holiday_box = Holiday::christmas().holiday_box().map(Overlay::HolidayBox);
         assert_eq!(
-            chocolutin_move(Some(24), holiday_box, false, false),
+            chocolutin_move(Some(24), holiday_box, None, false, false),
             ChocolutinMove::Wait
         );
         assert_eq!(
-            chocolutin_move(Some(24), Some(Overlay::Notes(0)), false, false),
+            chocolutin_move(Some(24), Some(Overlay::Notes(0)), None, false, false),
             ChocolutinMove::Wait
         );
         assert_eq!(
-            chocolutin_move(Some(24), None, false, false),
+            chocolutin_move(Some(24), None, None, false, false),
             ChocolutinMove::Visit
         );
         assert_eq!(
-            chocolutin_move(Some(24), None, true, false),
+            chocolutin_move(Some(24), None, None, true, false),
             ChocolutinMove::Wait
         );
         assert_eq!(
-            chocolutin_move(Some(24), holiday_box, true, true),
+            chocolutin_move(Some(24), holiday_box, None, true, true),
             ChocolutinMove::Wait
         );
         assert_eq!(
-            chocolutin_move(Some(24), None, true, true),
+            chocolutin_move(Some(24), None, None, true, true),
             ChocolutinMove::Give(24)
         );
         assert_eq!(
-            chocolutin_move(None, Some(Overlay::Chocolate(24)), true, true),
+            chocolutin_move(
+                None,
+                Some(Overlay::Badges),
+                Some(Overlay::Chocolate(24)),
+                true,
+                true
+            ),
             ChocolutinMove::Wait
         );
         assert_eq!(
-            chocolutin_move(None, Some(Overlay::ChocolutinIntroduction(24)), true, true),
+            chocolutin_move(
+                None,
+                Some(Overlay::ChocolutinIntroduction(24)),
+                Some(Overlay::ChocolutinIntroduction(24)),
+                true,
+                true
+            ),
             ChocolutinMove::Wait
         );
         assert_eq!(
-            chocolutin_move(None, Some(Overlay::ChocolutinSpeech(24)), true, true),
+            chocolutin_move(None, None, Some(Overlay::ChocolutinSpeech(24)), true, true),
             ChocolutinMove::Wait
         );
         assert_eq!(
-            chocolutin_move(None, None, true, true),
+            chocolutin_move(None, Some(Overlay::Badges), None, true, true),
             ChocolutinMove::Leave
         );
     }
@@ -2769,6 +2816,49 @@ mod tests {
             Overlay::ChocolutinSpeech(4)
         ));
         assert!(closed_overlay(Some(Overlay::Chocolate(4))).is_none());
+    }
+
+    fn open_then_close(step: Overlay, code: KeyCode, opened: Overlay) -> Option<Overlay> {
+        let pending = step_after_key(Some(step), Some(opened), code, Some(step));
+        assert!(
+            matches!(resumed_step(Some(opened), pending), Some(kept) if is_chocolutin_step(Some(kept)))
+        );
+        let pending = step_after_key(Some(opened), None, KeyCode::Esc, pending);
+        resumed_step(None, pending)
+    }
+
+    #[test]
+    fn test_other_windows_keep_chocolutin_step_waiting_underneath() {
+        for step in [
+            Overlay::ChocolutinIntroduction(2),
+            Overlay::ChocolutinSpeech(2),
+            Overlay::Chocolate(2),
+        ] {
+            for (code, opened) in [
+                (KeyCode::Char('b'), Overlay::Badges),
+                (KeyCode::Char('h'), Overlay::Help),
+                (KeyCode::Char('v'), Overlay::Calendar(2)),
+                (KeyCode::Char('s'), Overlay::Settings(0)),
+            ] {
+                let back = open_then_close(step, code, opened);
+                assert_eq!(
+                    std::mem::discriminant(&back.unwrap()),
+                    std::mem::discriminant(&step)
+                );
+                assert_eq!(received_chocolate(Some(opened)), None);
+            }
+        }
+    }
+
+    #[test]
+    fn test_only_enter_or_escape_on_the_step_moves_it_forward() {
+        let speech = Some(Overlay::ChocolutinSpeech(2));
+        let card = closed_overlay(speech);
+        let pending = step_after_key(speech, card, KeyCode::Enter, speech);
+        assert!(matches!(pending, Some(Overlay::Chocolate(2))));
+        let pending = step_after_key(card, None, KeyCode::Esc, pending);
+        assert!(pending.is_none());
+        assert!(resumed_step(None, pending).is_none());
     }
 
     #[test]
