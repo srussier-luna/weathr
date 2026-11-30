@@ -367,12 +367,22 @@ pub fn render_bubble(
     speaker: Option<(u16, u16)>,
 ) -> io::Result<()> {
     let (width, height) = renderer.get_size();
+    let (rows, x, y) = bubble_at(text, footer, (width, height), speaker);
+    draw_rows(renderer, &rows, x, y)
+}
+
+fn bubble_at(
+    text: &str,
+    footer: &str,
+    (width, height): (u16, u16),
+    speaker: Option<(u16, u16)>,
+) -> (Vec<Vec<Piece>>, u16, u16) {
     let box_width = MAX_BUBBLE_WIDTH.min(width.saturating_sub(4));
     let Some((speaker_x, speaker_y)) = speaker else {
         let rows = bubble_rows(text, footer, box_width, None);
         let x = width.saturating_sub(box_width) / 2;
         let y = height.saturating_sub(rows.len() as u16 + 1).max(2);
-        return draw_rows(renderer, &rows, x, y);
+        return (rows, x, y);
     };
     let x = speaker_x
         .saturating_sub(box_width / 2)
@@ -383,7 +393,7 @@ pub fn render_bubble(
     let rows = bubble_rows(text, footer, box_width, Some(tail));
     let tail_y = speaker_y.saturating_sub(TAIL_ROWS_ABOVE_SPEAKER);
     let y = (tail_y + 1).saturating_sub(rows.len() as u16).max(2);
-    draw_rows(renderer, &rows, x, y)
+    (rows, x, y)
 }
 
 fn bubble_rows(text: &str, footer: &str, box_width: u16, tail: Option<u16>) -> Vec<Vec<Piece>> {
@@ -1158,6 +1168,24 @@ mod tests {
         assert_eq!(gift[0], "+=====}@{======+");
         assert_eq!(gift[1], "[ Hop.         ]");
         assert_eq!(gift.last().unwrap(), "+==============+");
+    }
+
+    #[test]
+    fn test_bubble_stays_inside_narrow_screens() {
+        let text = "Tiens, c'est pour toi, tout juste démoulé. C'est une très bonne journée.";
+        for width in [24, 40, 80] {
+            for speaker_x in [0, width / 2, width - 1] {
+                let (rows, x, y) =
+                    bubble_at(text, "[Entrée] suite", (width, 30), Some((speaker_x, 25)));
+                assert!(y >= 2);
+                for row in &rows {
+                    for (column, piece, _) in row {
+                        let end = x + column + piece.chars().count() as u16;
+                        assert!(end <= width, "{width} {speaker_x}: {piece}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

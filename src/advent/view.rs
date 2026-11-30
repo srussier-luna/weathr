@@ -1,5 +1,5 @@
 use super::chocolates::DRAWING_WIDTH;
-use super::chocolutin::{INTRODUCTION, SIGNATURE, speech};
+use super::chocolutin::{INTRODUCTION, SIGNATURE};
 use super::{Cell, DAYS, chocolate};
 use crate::overlay::{Frame, Line, View};
 
@@ -10,7 +10,7 @@ const GRID_INDENT: &str = "   ";
 const CALENDAR_TITLE: &str = "Calendrier de l'Avent";
 const CALENDAR_FOOTER: &str = "[←] [→] [↑] [↓] choisir  [v] ou [Echap] fermer";
 const CARD_FOOTER: &str = "[Entrée] ou [Echap] fermer";
-const INTRODUCTION_FOOTER: &str = "[Entrée] suite";
+pub const NEXT_FOOTER: &str = "[Entrée] suite";
 
 struct Border {
     corner: char,
@@ -125,15 +125,9 @@ pub fn chocolate_lines(day: u32) -> Option<Vec<Line>> {
 }
 
 pub fn chocolate_card_view(day: u32) -> Option<View> {
-    let mut lines = vec![
-        Line::Text(speech(day)?.to_string()),
-        Line::Text(SIGNATURE.to_string()),
-        Line::Blank,
-    ];
-    lines.extend(chocolate_lines(day)?);
     Some(View {
         title: String::new(),
-        lines,
+        lines: chocolate_lines(day)?,
         footer: CARD_FOOTER.to_string(),
         frame: Frame::Gift,
     })
@@ -147,7 +141,7 @@ pub fn introduction_view() -> View {
             Line::Blank,
             Line::Text(SIGNATURE.to_string()),
         ],
-        footer: INTRODUCTION_FOOTER.to_string(),
+        footer: NEXT_FOOTER.to_string(),
         frame: Frame::Gift,
     }
 }
@@ -218,7 +212,7 @@ mod tests {
     }
 
     #[test]
-    fn test_chocolate_card_shows_the_speech_then_the_chocolate_and_its_wrapper() {
+    fn test_chocolate_card_shows_the_chocolate_and_its_wrapper_without_the_speech() {
         let view = chocolate_card_view(1).unwrap();
         let texts: Vec<&str> = view
             .lines
@@ -228,8 +222,8 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert!(matches!(&view.lines[0], Line::Text(text) if text == SPEECHES[0]));
-        assert!(matches!(&view.lines[1], Line::Text(text) if text == SIGNATURE));
+        assert!(!view.lines.iter().any(|line| matches!(line, Line::Text(_))));
+        assert!(!texts.contains(&SPEECHES[0]));
         assert_eq!(texts[..3], CHOCOLATES[0].drawing);
         assert_eq!(
             texts[3..],

@@ -73,6 +73,13 @@ impl Chocolutin {
         matches!(self.trip, Trip::Staying)
     }
 
+    pub fn head(&self, layout: &GardenLayout) -> Option<(u16, u16)> {
+        self.has_arrived().then_some((
+            self.x as u16 + FACE_CENTER,
+            layout.horizon_y.saturating_sub(SPRITE_ROWS - 1),
+        ))
+    }
+
     fn stop_x(layout: &GardenLayout) -> f32 {
         f32::from(
             (layout.house_x + layout.house.door_x() + DOOR_CENTER).saturating_sub(FACE_CENTER),
@@ -162,9 +169,17 @@ mod tests {
         chocolutin.update(&layout);
         assert!(!chocolutin.has_arrived());
 
+        assert_eq!(chocolutin.head(&layout), None);
         walk(&mut chocolutin, &layout);
         assert!(chocolutin.has_arrived());
         assert_eq!(chocolutin.x, Chocolutin::stop_x(&layout));
+        assert_eq!(
+            chocolutin.head(&layout),
+            Some((
+                layout.house_x + layout.house.door_x() + DOOR_CENTER,
+                layout.horizon_y - 4
+            ))
+        );
     }
 
     #[test]

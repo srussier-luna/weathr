@@ -302,6 +302,11 @@ impl AnimationManager {
         self.chocolutin.is_visiting()
     }
 
+    pub fn chocolutin_head(&self, term_width: u16, term_height: u16) -> Option<(u16, u16)> {
+        self.chocolutin
+            .head(&self.garden_layout(term_width, term_height))
+    }
+
     pub fn has_chocolutin_arrived(&self) -> bool {
         self.chocolutin.has_arrived()
     }

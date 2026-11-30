@@ -1,4 +1,4 @@
-use crate::advent::{self, view as advent_view};
+use crate::advent::{self, chocolutin, view as advent_view};
 use crate::animation::lore::{Choices, Unlocks};
 use crate::animation::neighbours_party::Neighbour;
 use crate::animation::trophies::Trophy;
@@ -200,7 +200,8 @@ fn is_reread(overlay: Option<Overlay>) -> bool {
 fn closed_overlay(overlay: Option<Overlay>) -> Option<Overlay> {
     match overlay {
         Some(Overlay::NoteBadge(_)) => Some(Overlay::PostmanNote),
-        Some(Overlay::ChocolutinIntroduction(day)) => Some(Overlay::Chocolate(day)),
+        Some(Overlay::ChocolutinIntroduction(day)) => Some(Overlay::ChocolutinSpeech(day)),
+        Some(Overlay::ChocolutinSpeech(day)) => Some(Overlay::Chocolate(day)),
         Some(Overlay::Letter {
             from: Some((tab, selected)),
             ..
@@ -413,7 +414,11 @@ fn chocolutin_move(
     match chocolate_day {
         None if matches!(
             overlay,
-            Some(Overlay::Chocolate(_) | Overlay::ChocolutinIntroduction(_))
+            Some(
+                Overlay::Chocolate(_)
+                    | Overlay::ChocolutinIntroduction(_)
+                    | Overlay::ChocolutinSpeech(_)
+            )
         ) =>
         {
             ChocolutinMove::Wait
@@ -428,9 +433,16 @@ fn chocolutin_move(
 
 fn chocolate_overlay(day: u32, is_introduced: bool) -> Overlay {
     if is_introduced {
-        Overlay::Chocolate(day)
+        Overlay::ChocolutinSpeech(day)
     } else {
         Overlay::ChocolutinIntroduction(day)
+    }
+}
+
+fn received_chocolate(overlay: Option<Overlay>) -> Option<u32> {
+    match overlay {
+        Some(Overlay::Chocolate(day)) => Some(day),
+        _ => None,
     }
 }
 
@@ -673,6 +685,7 @@ enum Overlay {
     Calendar(u32),
     Chocolate(u32),
     ChocolutinIntroduction(u32),
+    ChocolutinSpeech(u32),
     Help,
     HolidayBox(&'static HolidayBox),
     Index {
@@ -1100,15 +1113,22 @@ impl App {
             ChocolutinMove::Leave => self.animations.chocolutin_leave(),
             ChocolutinMove::Wait => {}
         }
+        if let Some(day) = received_chocolate(self.overlay)
+            && self
+                .progress
+                .receive_advent_day(Local::now().date_naive().year(), day)
+        {
+            self.progress.save();
+        }
     }
 
     fn give_chocolate(&mut self, day: u32) {
         self.chocolate_day = None;
         self.overlay = Some(chocolate_overlay(day, self.progress.chocolutin_introduced));
-        self.progress.chocolutin_introduced = true;
-        self.progress
-            .receive_advent_day(Local::now().date_naive().year(), day);
-        self.progress.save();
+        if !self.progress.chocolutin_introduced {
+            self.progress.chocolutin_introduced = true;
+            self.progress.save();
+        }
     }
 
     fn advent_cells(&self) -> Vec<advent::Cell> {
@@ -1501,6 +1521,18 @@ impl App {
                 None => return Ok(()),
             },
             Some(Overlay::ChocolutinIntroduction(_)) => advent_view::introduction_view(),
+            Some(Overlay::ChocolutinSpeech(day)) => {
+                let Some(speech) = chocolutin::speech(day) else {
+                    return Ok(());
+                };
+                let (width, height) = renderer.get_size();
+                return overlay::render_bubble(
+                    renderer,
+                    speech,
+                    advent_view::NEXT_FOOTER,
+                    self.animations.chocolutin_head(width, height),
+                );
+            }
             Some(Overlay::NeighboursNote) => match self.neighbours_note {
                 Some(note) => views::neighbours_note_view(note),
                 None => return Ok(()),
@@ -1887,7 +1919,8 @@ impl App {
                 | Overlay::Notes(_)
                 | Overlay::PostmanNote
                 | Overlay::Chocolate(_)
-                | Overlay::ChocolutinIntroduction(_),
+                | Overlay::ChocolutinIntroduction(_)
+                | Overlay::ChocolutinSpeech(_),
             ) => self.overlay = closed_overlay(self.overlay),
             Some(Overlay::Settings(_)) => self.change_setting(1),
             Some(Overlay::Letter { .. }) if self.is_diet_letter_waiting() => self.send_diets(),
@@ -2712,21 +2745,47 @@ mod tests {
             ChocolutinMove::Wait
         );
         assert_eq!(
+            chocolutin_move(None, Some(Overlay::ChocolutinSpeech(24)), true, true),
+            ChocolutinMove::Wait
+        );
+        assert_eq!(
             chocolutin_move(None, None, true, true),
             ChocolutinMove::Leave
         );
     }
 
     #[test]
-    fn test_chocolutin_introduces_himself_once_before_the_chocolate() {
+    fn test_chocolutin_introduces_himself_once_then_speaks_before_the_chocolate() {
         let first = chocolate_overlay(3, false);
         assert!(matches!(first, Overlay::ChocolutinIntroduction(3)));
+        let speech = closed_overlay(Some(first));
+        assert!(matches!(speech, Some(Overlay::ChocolutinSpeech(3))));
         assert!(matches!(
-            closed_overlay(Some(first)),
+            closed_overlay(speech),
             Some(Overlay::Chocolate(3))
         ));
-        assert!(matches!(chocolate_overlay(4, true), Overlay::Chocolate(4)));
+        assert!(matches!(
+            chocolate_overlay(4, true),
+            Overlay::ChocolutinSpeech(4)
+        ));
         assert!(closed_overlay(Some(Overlay::Chocolate(4))).is_none());
+    }
+
+    #[test]
+    fn test_quitting_during_the_speech_brings_chocolutin_back() {
+        let mut progress = Progress::default();
+        progress.chocolutin_introduced = true;
+        for overlay in [
+            Overlay::ChocolutinIntroduction(1),
+            Overlay::ChocolutinSpeech(1),
+        ] {
+            assert_eq!(received_chocolate(Some(overlay)), None);
+        }
+        assert_eq!(
+            chocolate_due_on_launch(false, None, &progress, date(2026, 12, 1)),
+            Some(1)
+        );
+        assert_eq!(received_chocolate(Some(Overlay::Chocolate(1))), Some(1));
     }
 
     #[test]

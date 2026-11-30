@@ -25,7 +25,7 @@ created: 2026-11-27
 ## Acceptance criteria
 
 - 1er passage : Chocolutin entre par la gauche comme le Facteur et s'arrête devant la porte ; une lettre de présentation s'affiche dans le cadre de Chocolutin, puis la carte du chocolat n° 1 (phrase du jour, dessin, nom).
-- Passages suivants : pas de présentation. Chaque jour, la carte montre ce que dit Chocolutin (2–3 phrases : ses maladresses, l'atelier de chocolat qu'il regrette) puis le chocolat avec sa phrase de papillote (blague ou anecdote sur le Père Noël), différente de ce qu'il dit.
+- Chaque jour du 1er au 24, Chocolutin arrive devant la porte et dit sa phrase (2–3 phrases : ses maladresses, l'atelier de chocolat qu'il regrette) dans une bulle au-dessus de lui, qui reste jusqu'à Entrée ; puis la carte du chocolat s'ouvre, sans sa phrase (dessin, n°, nom, papillote : blague ou anecdote sur le Père Noël).
 - Chocolutin a le dessin bonnet plein + pompon (5 lignes) et sautille à chaque pas en marchant ; il est au sol devant la porte.
 - Relancer le même jour : Chocolutin ne revient pas, pas de carte.
 - 30 novembre ou 26 décembre : Chocolutin ne vient pas.
@@ -48,6 +48,8 @@ created: 2026-11-27
 ## Review
 
 ## Verification
+
+round 7: manual validation — not run by agent.
 
 round 6: manual validation — not run by agent.
 
@@ -107,4 +109,12 @@ round 1: build + tests only — date réelle non simulable (27/11), Chocolutin n
 - Wiki : fiche Chocolutin — Voix « simplet et bienheureux », Ne dit jamais : plainte, doute de soi, ironie.
 - Review : deferred. Verify : manual, run: yours.
 - Build : clippy OK, fmt OK, tests 184 + 669 + 10 + 7 + 3 + 5, 0 échec.
+
+### Round 7 — 2026-11-30
+
+- Asked : « pourquoi je ne vois pas Chocolutin passer dire bonjour ? … il doit passer tous les jours dire sa petite phrase, aujourd'hui sa phrase est dans l'encadré du chocolat » · choix : bulle au-dessus de lui, du 1er au 24 · « la bulle reste jusqu'à Entrée ».
+- Triage : ajustement (critère mis à jour).
+- Changes (implementer) : `Overlay::ChocolutinSpeech(day)` — bulle de scène au-dessus de sa tête (placement de la bulle de Bienvenue extrait en `bubble_at`), « [Entrée] suite », Entrée ou Echap → carte ; ordre présentation (1er passage) → bulle → carte ; jour enregistré à l'ouverture de la carte ; carte sans discours. Fichiers : src/overlay.rs, src/animation/chocolutin.rs, src/animation_manager.rs, src/advent/view.rs, src/app.rs.
+- Review : deferred. Verify : manual, run: yours.
+- Build : clippy OK, fmt OK, tests 184 + 671 + 10 + 7 + 3 + 5, 0 échec.
 
