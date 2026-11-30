@@ -39,7 +39,7 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Chocolat | | | `Chocolate` | cadeau du jour de Chocolutin : nom, dessin, papillote → [[mail]] |
 | Papillote | phrase du chocolat | | `Chocolate.wrapper` | blague ou anecdote sur le Père Noël jointe au chocolat |
 | Mot de Chocolutin | mot, note | | `ChocolutinNote` | mot daté laissé pour un jour de l'Avent manqué, donne son chocolat → [[mail]] |
-| Onglet Avent | | | `Tab::Advent` | onglet du Courrier [l] pour relire les mots de Chocolutin lus → [[mail]] |
+| Onglet Avent | | | `Tab::Advent`, `advent::Delivery` | onglet du Courrier [l] : chaque jour reçu de Chocolutin (en personne ou par mot) → [[mail]] |
 | Date de test | --today | | `real_time::set_today`, feature `dev-date` | lancer le jeu à une date choisie, réservé aux tests → [[architecture]] |
 | Père Noël | | | `Sleigh`, `SantaNote` | passe en traîneau le 25 décembre et laisse un message → [[animation]] |
 | Traîneau | | | `Sleigh` | traîneau du Père Noël et 3 rennes qui traverse le ciel le 25 → [[animation]] |

@@ -1,4 +1,4 @@
-use crate::advent::note;
+use crate::advent::Delivery;
 use crate::animation::lore::Unlocks;
 use crate::animation::trophies::Trophy;
 use crate::badges::{self, Award};
@@ -60,11 +60,11 @@ pub fn index_view(
     rows: usize,
     context: &ReadContext,
 ) -> View {
-    let notes = context.progress.read_chocolutin_notes();
+    let advent = context.progress.advent_deliveries();
     let shown = tabs::entries_in(read_entries, tab);
-    let count = tabs::count_in(read_entries, &notes, tab);
+    let count = tabs::count_in(read_entries, &advent, tab);
     let row = |position: usize| match tab {
-        Tab::Advent => note::title(notes[position]),
+        Tab::Advent => advent[position].title(),
         _ => {
             let (day, entry) = read_entries[shown[position]];
             format!(
@@ -77,7 +77,7 @@ pub fn index_view(
     };
     let mut lines = Vec::new();
     if count > 0 {
-        lines.push(Line::Preformatted(tab_bar(read_entries, &notes, tab)));
+        lines.push(Line::Preformatted(tab_bar(read_entries, &advent, tab)));
         lines.push(Line::Blank);
     }
     let rows = rows.saturating_sub(lines.len()).max(1);
@@ -99,8 +99,8 @@ pub fn index_view(
     }
 }
 
-fn tab_bar(read_entries: &[(usize, Entry)], notes: &[NaiveDate], current: Tab) -> String {
-    tabs::visible_tabs(read_entries, notes)
+fn tab_bar(read_entries: &[(usize, Entry)], advent: &[Delivery], current: Tab) -> String {
+    tabs::visible_tabs(read_entries, advent)
         .into_iter()
         .map(|tab| {
             if tab == current {
@@ -790,17 +790,21 @@ mod tests {
         view.lines
             .iter()
             .filter_map(|line| match line {
-                Line::Preformatted(row) if row.contains("Mot de Chocolutin") => Some(row.clone()),
+                Line::Preformatted(row) if row.contains("Chocolutin") => Some(row.clone()),
                 _ => None,
             })
             .collect()
     }
 
     #[test]
-    fn test_advent_tab_lists_read_notes_newest_first() {
+    fn test_advent_tab_lists_received_days_newest_first() {
         let mut save = SavedGame::load();
-        save.progress.mark_chocolutin_note_read(day(12, 2));
-        save.progress.mark_chocolutin_note_read(day(12, 5));
+        save.progress.receive_chocolutin_visit(2026, 1);
+        for received in [2, 5] {
+            save.progress.receive_advent_day(2026, received);
+            save.progress.mark_chocolutin_note_read(day(12, received));
+        }
+        save.progress.receive_chocolutin_visit(2026, 6);
         let read = save.timeline.first_mail(10);
         let view = index_view(read, Tab::Advent, 0, 200, &save.context(12));
 
@@ -808,19 +812,21 @@ mod tests {
         assert_eq!(
             advent_tab_rows(&view),
             [
-                "> Mot de Chocolutin du 5 décembre",
-                "  Mot de Chocolutin du 2 décembre"
+                "> Chocolutin, 6 décembre",
+                "  Mot de Chocolutin du 5 décembre",
+                "  Mot de Chocolutin du 2 décembre",
+                "  Chocolutin, 1er décembre"
             ]
         );
     }
 
     #[test]
-    fn test_read_notes_leave_the_timeline_tabs_unchanged() {
+    fn test_received_days_leave_the_timeline_tabs_unchanged() {
         let mut save = SavedGame::load();
         let read = save.timeline.first_mail(10);
         let before = render(&index_view(read, Tab::Letters, 0, 200, &save.context(12)));
         assert!(!before.contains("Avent"));
-        save.progress.mark_chocolutin_note_read(day(12, 2));
+        save.progress.receive_chocolutin_visit(2026, 2);
         let read = save.timeline.first_mail(10);
         let after = render(&index_view(read, Tab::Letters, 0, 200, &save.context(12)));
 

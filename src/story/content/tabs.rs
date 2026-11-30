@@ -1,6 +1,6 @@
 use super::{Series, series};
+use crate::advent::Delivery;
 use crate::story::Entry;
-use chrono::NaiveDate;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -45,10 +45,10 @@ impl Tab {
     }
 }
 
-pub fn visible_tabs(read: &[(usize, Entry)], notes: &[NaiveDate]) -> Vec<Tab> {
+pub fn visible_tabs(read: &[(usize, Entry)], advent: &[Delivery]) -> Vec<Tab> {
     TABS.into_iter()
         .filter(|&tab| match tab {
-            Tab::Advent => !notes.is_empty(),
+            Tab::Advent => !advent.is_empty(),
             _ => read.iter().any(|&(_, entry)| tab.holds(entry)),
         })
         .collect()
@@ -62,9 +62,9 @@ pub fn entries_in(read: &[(usize, Entry)], tab: Tab) -> Vec<usize> {
         .collect()
 }
 
-pub fn count_in(read: &[(usize, Entry)], notes: &[NaiveDate], tab: Tab) -> usize {
+pub fn count_in(read: &[(usize, Entry)], advent: &[Delivery], tab: Tab) -> usize {
     match tab {
-        Tab::Advent => notes.len(),
+        Tab::Advent => advent.len(),
         _ => entries_in(read, tab).len(),
     }
 }
@@ -81,23 +81,23 @@ pub fn entry_beside(
         .map(|&index| (beside, index))
 }
 
-pub fn opening_tab(read: &[(usize, Entry)], notes: &[NaiveDate]) -> Tab {
-    visible_tabs(read, notes)
+pub fn opening_tab(read: &[(usize, Entry)], advent: &[Delivery]) -> Tab {
+    visible_tabs(read, advent)
         .first()
         .copied()
         .unwrap_or(Tab::Letters)
 }
 
-pub fn switch_tab(read: &[(usize, Entry)], notes: &[NaiveDate], tab: Tab, step: isize) -> Tab {
-    let visible = visible_tabs(read, notes);
+pub fn switch_tab(read: &[(usize, Entry)], advent: &[Delivery], tab: Tab, step: isize) -> Tab {
+    let visible = visible_tabs(read, advent);
     match visible.iter().position(|&shown| shown == tab) {
         Some(position) => visible[position.saturating_add_signed(step).min(visible.len() - 1)],
-        None => opening_tab(read, notes),
+        None => opening_tab(read, advent),
     }
 }
 
-pub fn has_neighbours(read: &[(usize, Entry)], notes: &[NaiveDate], tab: Tab) -> (bool, bool) {
-    let visible = visible_tabs(read, notes);
+pub fn has_neighbours(read: &[(usize, Entry)], advent: &[Delivery], tab: Tab) -> (bool, bool) {
+    let visible = visible_tabs(read, advent);
     match visible.iter().position(|&shown| shown == tab) {
         Some(position) => (position > 0, position + 1 < visible.len()),
         None => (false, false),
@@ -107,6 +107,7 @@ pub fn has_neighbours(read: &[(usize, Entry)], notes: &[NaiveDate], tab: Tab) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::NaiveDate;
 
     fn read() -> Vec<(usize, Entry)> {
         vec![
@@ -197,15 +198,17 @@ mod tests {
         assert_eq!(has_neighbours(&[], &[], Tab::Letters), (false, false));
     }
 
-    fn notes() -> Vec<NaiveDate> {
-        vec![NaiveDate::from_ymd_opt(2026, 12, 2).unwrap()]
+    fn advent() -> Vec<Delivery> {
+        vec![Delivery::InPerson(
+            NaiveDate::from_ymd_opt(2026, 12, 2).unwrap(),
+        )]
     }
 
     #[test]
-    fn test_advent_tab_shows_last_once_a_note_is_read() {
+    fn test_advent_tab_shows_last_once_a_day_is_received() {
         assert!(!visible_tabs(&read(), &[]).contains(&Tab::Advent));
         assert_eq!(
-            visible_tabs(&read(), &notes()),
+            visible_tabs(&read(), &advent()),
             vec![Tab::Letters, Tab::Recipes, Tab::Gazettes, Tab::Advent]
         );
         assert_eq!(Tab::Advent.label(), "Avent");
@@ -214,13 +217,13 @@ mod tests {
     #[test]
     fn test_tab_switch_reaches_the_advent_tab() {
         let read = read();
-        let notes = notes();
+        let advent = advent();
 
-        assert_eq!(switch_tab(&read, &notes, Tab::Gazettes, 1), Tab::Advent);
-        assert_eq!(switch_tab(&read, &notes, Tab::Advent, 1), Tab::Advent);
-        assert_eq!(switch_tab(&read, &notes, Tab::Advent, -1), Tab::Gazettes);
-        assert_eq!(has_neighbours(&read, &notes, Tab::Gazettes), (true, true));
-        assert_eq!(has_neighbours(&read, &notes, Tab::Advent), (true, false));
+        assert_eq!(switch_tab(&read, &advent, Tab::Gazettes, 1), Tab::Advent);
+        assert_eq!(switch_tab(&read, &advent, Tab::Advent, 1), Tab::Advent);
+        assert_eq!(switch_tab(&read, &advent, Tab::Advent, -1), Tab::Gazettes);
+        assert_eq!(has_neighbours(&read, &advent, Tab::Gazettes), (true, true));
+        assert_eq!(has_neighbours(&read, &advent, Tab::Advent), (true, false));
     }
 
     #[test]
@@ -230,12 +233,12 @@ mod tests {
     }
 
     #[test]
-    fn test_advent_tab_counts_its_notes_and_timeline_tabs_their_entries() {
+    fn test_advent_tab_counts_its_days_and_timeline_tabs_their_entries() {
         let read = read();
 
-        assert_eq!(count_in(&read, &notes(), Tab::Advent), 1);
+        assert_eq!(count_in(&read, &advent(), Tab::Advent), 1);
         assert_eq!(count_in(&read, &[], Tab::Advent), 0);
-        assert_eq!(count_in(&read, &notes(), Tab::Letters), 3);
-        assert_eq!(count_in(&read, &notes(), Tab::Postcards), 0);
+        assert_eq!(count_in(&read, &advent(), Tab::Letters), 3);
+        assert_eq!(count_in(&read, &advent(), Tab::Postcards), 0);
     }
 }

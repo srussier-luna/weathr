@@ -16,6 +16,36 @@ pub enum Cell {
     Closed(u32),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    InPerson(NaiveDate),
+    Note(NaiveDate),
+}
+
+impl Delivery {
+    pub fn title(self) -> String {
+        match self {
+            Delivery::InPerson(date) => chocolutin::visit_title(date),
+            Delivery::Note(date) => note::title(date),
+        }
+    }
+}
+
+pub fn deliveries(year: i32, received: &BTreeSet<u32>, notes: &BTreeSet<u32>) -> Vec<Delivery> {
+    received
+        .iter()
+        .rev()
+        .filter_map(|&day| {
+            let date = NaiveDate::from_ymd_opt(year, 12, day)?;
+            Some(if notes.contains(&day) {
+                Delivery::Note(date)
+            } else {
+                Delivery::InPerson(date)
+            })
+        })
+        .collect()
+}
+
 pub fn is_advent(date: NaiveDate) -> bool {
     date.month() == 12 && date.day() <= DAYS
 }
@@ -76,6 +106,24 @@ mod tests {
         assert!(!is_advent(december(25)));
         assert!(!is_advent(december(31)));
         assert!(!is_advent(NaiveDate::from_ymd_opt(2027, 1, 1).unwrap()));
+    }
+
+    #[test]
+    fn test_deliveries_list_received_days_newest_first_and_tell_the_notes() {
+        let received = BTreeSet::from([1, 2, 5]);
+        let deliveries = deliveries(2026, &received, &BTreeSet::from([2]));
+        assert_eq!(
+            deliveries,
+            [
+                Delivery::InPerson(december(5)),
+                Delivery::Note(december(2)),
+                Delivery::InPerson(december(1)),
+            ]
+        );
+        assert_eq!(deliveries[0].title(), "Chocolutin, 5 décembre");
+        assert_eq!(deliveries[1].title(), "Mot de Chocolutin du 2 décembre");
+        assert_eq!(deliveries[2].title(), "Chocolutin, 1er décembre");
+        assert!(super::deliveries(2026, &BTreeSet::new(), &BTreeSet::new()).is_empty());
     }
 
     #[test]

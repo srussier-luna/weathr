@@ -1,6 +1,6 @@
 use super::chocolates::DRAWING_WIDTH;
-use super::chocolutin::{INTRODUCTION, SIGNATURE};
-use super::{Cell, DAYS, chocolate, note};
+use super::chocolutin::{INTRODUCTION, SIGNATURE, speech, visit_title};
+use super::{Cell, DAYS, Delivery, chocolate, note};
 use crate::overlay::{Frame, Line, NOTE_FOOTER, View};
 use crate::story::content::REREAD_LETTER_FOOTER;
 use chrono::{Datelike, NaiveDate};
@@ -148,26 +148,46 @@ pub fn introduction_view() -> View {
     }
 }
 
-pub fn note_view(date: NaiveDate) -> Option<View> {
+fn signed_gift(title: String, text: &str, day: u32, footer: &str) -> Option<View> {
     let mut lines = vec![
-        Line::Text(note::text(date).to_string()),
+        Line::Text(text.to_string()),
         Line::Text(SIGNATURE.to_string()),
         Line::Blank,
     ];
-    lines.extend(chocolate_lines(date.day())?);
+    lines.extend(chocolate_lines(day)?);
     Some(View {
-        title: note::title(date),
+        title,
         lines,
-        footer: NOTE_FOOTER.to_string(),
+        footer: footer.to_string(),
         frame: Frame::Gift,
     })
 }
 
-pub fn reread_note_view(date: NaiveDate) -> Option<View> {
+pub fn note_view(date: NaiveDate) -> Option<View> {
+    signed_gift(note::title(date), note::text(date), date.day(), NOTE_FOOTER)
+}
+
+fn reread_note_view(date: NaiveDate) -> Option<View> {
     note_view(date).map(|view| View {
         footer: REREAD_LETTER_FOOTER.to_string(),
         ..view
     })
+}
+
+fn reread_visit_view(date: NaiveDate) -> Option<View> {
+    signed_gift(
+        visit_title(date),
+        speech(date.day())?,
+        date.day(),
+        REREAD_LETTER_FOOTER,
+    )
+}
+
+pub fn reread_view(delivery: Delivery) -> Option<View> {
+    match delivery {
+        Delivery::InPerson(date) => reread_visit_view(date),
+        Delivery::Note(date) => reread_note_view(date),
+    }
 }
 
 #[cfg(test)]
@@ -303,5 +323,34 @@ mod tests {
         assert_eq!(reread.footer, REREAD_LETTER_FOOTER);
         assert!(!reread.footer.contains("[c]"));
         assert!(reread_note_view(december(25)).is_none());
+        assert_eq!(
+            reread_view(Delivery::Note(december(2))).unwrap().title,
+            note.title
+        );
+    }
+
+    #[test]
+    fn test_reread_visit_shows_his_speech_signed_with_the_chocolate_of_the_day() {
+        let view = reread_view(Delivery::InPerson(december(1))).unwrap();
+        assert_eq!(view.title, "Chocolutin, 1er décembre");
+        assert!(matches!(&view.lines[0], Line::Text(text) if text == SPEECHES[0]));
+        assert!(matches!(&view.lines[1], Line::Text(signature) if signature == SIGNATURE));
+        assert!(matches!(view.lines[2], Line::Blank));
+        let centered: Vec<&str> = view
+            .lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Centered(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(centered[..3], CHOCOLATES[0].drawing);
+        assert_eq!(
+            centered[3..],
+            ["Chocolat n°1", CHOCOLATES[0].name, CHOCOLATES[0].wrapper]
+        );
+        assert_eq!(view.frame, Frame::Gift);
+        assert_eq!(view.footer, REREAD_LETTER_FOOTER);
+        assert!(reread_view(Delivery::InPerson(december(25))).is_none());
     }
 }

@@ -1,6 +1,6 @@
 ---
 issue: 201
-status: to-close
+status: to-test
 wiki: [[mail]]
 note: "dans L ajoute un onglet calendrier de l'avent — suite de l'écart de #197 (mots lus via [c], pas relisibles dans [l])"
 created: 2026-11-27
@@ -20,6 +20,8 @@ created: 2026-11-27
 - Ligne de glossaire au close : Onglet Avent.
 
 ## Acceptance criteria
+
+- (round 2) Après le premier passage de Chocolutin, [l] montre l'onglet Avent avec ce jour ; chaque jour reçu (en personne ou par mot) y est listé, le plus récent en haut ; l'ouvrir montre sa phrase (ou son mot) et son chocolat. Remplace « avant tout mot lu : pas d'onglet » et « un chocolat reçu en personne n'apparaît pas ».
 
 - Avant tout mot lu : pas d'onglet Avent dans `[l]`.
 - Lire le mot du 2 décembre via `[c]` → `[l]` montre l'onglet Avent avec « Mot de Chocolutin du 2 décembre ».
@@ -53,6 +55,18 @@ created: 2026-11-27
 
 ## Verification
 
+round 2: manual validation — not run by agent.
+
 round 1: manual validation — not run by agent.
 
 ## Feedback
+
+### Round 2 — 2026-11-30
+
+- Asked : « quand je fais L je n'ai aucun onglet Avent même après 3 jours » · choix : l'onglet montre « tout ce que dit Chocolutin ».
+- Triage : ajustement (critères mis à jour).
+- Changes (implementer) : `advent::Delivery` (en personne / par mot) + `advent::deliveries` dérivés des jours reçus, sans nouveau champ ; `Progress::advent_deliveries()` remplace `read_chocolutin_notes` ; `Overlay::RereadAdventDay` (ex-`RereadChocolutinNote`) ; carte « en personne » = phrase du jour + « — Chocolutin » + chocolat (Frame::Gift) ; `day_beside` ; onglet ouvert sur le jour le plus récent. Fichiers : src/advent/{mod,chocolutin,view}.rs, src/progress/mod.rs, src/story/content/tabs.rs, src/views.rs, src/app.rs.
+- Wiki/glossaire mis à jour.
+- Review : à refaire au close. Verify : manual, run: yours.
+- Build : clippy OK (avec et sans dev-date), fmt OK ; tests sans 752 + 201, avec 757 + 205 (+ suites annexes), 0 échec.
+
