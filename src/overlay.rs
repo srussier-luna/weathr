@@ -758,7 +758,7 @@ mod tests {
     fn test_cheater_family_shows_only_once_earned_and_never_counts() {
         let honest = BTreeSet::from(["rain".to_string()]);
         let cheater = BTreeSet::from(["rain".to_string(), badges::CHEATER.to_string()]);
-        let total = BADGES.len() - 4;
+        let total = BADGES.len() - 5;
 
         let lines = badge_lines(&honest, &BTreeSet::new(), 1, 0, true, 76).lines;
         assert!(!lines.iter().any(|line| line.contains("Mauvais points")));
@@ -792,6 +792,11 @@ mod tests {
         assert!(!lines.iter().any(|line| line.contains("Vigie du ciel")));
         assert!(!lines.iter().any(|line| line.contains("Maître du temps")));
         assert!(!lines.iter().any(|line| line.contains("Plume du village")));
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("Créateur du village"))
+        );
         let hidden = lines
             .iter()
             .map(|line| line.matches("???").count())
@@ -799,7 +804,7 @@ mod tests {
         assert_eq!(hidden, secrets);
         assert_eq!(
             badges_title(&fresh, true),
-            format!("Badges 1/{}", BADGES.len() - 4)
+            format!("Badges 1/{}", BADGES.len() - 5)
         );
 
         let lines = badge_lines(&owner, &BTreeSet::new(), 1, 0, true, 76).lines;
@@ -829,9 +834,14 @@ mod tests {
                 .any(|line| line.contains("[x] Maître du temps"))
         );
         assert!(!lines.iter().any(|line| line.contains("Plume du village")));
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("Créateur du village"))
+        );
         assert_eq!(
             badges_title(&owner, true),
-            format!("Badges 3/{}", BADGES.len() - 2)
+            format!("Badges 3/{}", BADGES.len() - 3)
         );
     }
 
@@ -851,7 +861,7 @@ mod tests {
         assert!(!june.iter().any(|line| line.contains("Ami de Chocolutin")));
         assert_eq!(
             badges_title(&fresh, false),
-            format!("Badges 1/{}", BADGES.len() - 5)
+            format!("Badges 1/{}", BADGES.len() - 6)
         );
     }
 
