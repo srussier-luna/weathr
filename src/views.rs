@@ -1,8 +1,9 @@
+use crate::advent;
 use crate::animation::lore::Unlocks;
 use crate::animation::trophies::Trophy;
 use crate::badges::{self, Award};
 use crate::holiday::HolidayBox;
-use crate::overlay::{self, Frame, Line, View};
+use crate::overlay::{self, Frame, Line, NOTE_FOOTER, View};
 use crate::progress::Progress;
 use crate::release_notes::Section;
 use crate::settings::{AutoLocation, CitySearch, Row, SearchStatus, Settings};
@@ -11,9 +12,10 @@ use crate::story::content::chronicles::{BOTTLE_MESSAGES, CHEST_SOUVENIRS, DRAWIN
 use crate::story::content::letters::answered_choices;
 use crate::story::content::neighbours_note::{self, NeighboursNote};
 use crate::story::content::recipes::{Diet, RECIPES, diet_labels};
+use crate::story::content::santa_note;
 use crate::story::content::tabs::{self, Tab};
 use crate::story::content::{
-    self, MONTHS, ReadContext, diet_checklist, postcard_lines, postcard_title, text,
+    self, MONTHS, ReadContext, day_and_month, diet_checklist, postcard_lines, postcard_title, text,
 };
 use crate::story::punishment::Punishment;
 use crate::weather::units::{precipitation_symbol, temperature_symbol, wind_speed_symbol};
@@ -34,10 +36,11 @@ const SETTINGS_FOOTER: &str = "[↑] [↓] choisir  [<] [>] changer  [s] ou [Ech
 const SETTINGS_LABEL_WIDTH: usize = 18;
 const CITY_SEARCH_FOOTER: &str = "[Entrée] chercher  [Echap] retour";
 const CITY_RESULTS_FOOTER: &str = "[↑] [↓] choisir  [Entrée] valider  [Echap] retour";
+const REINDEER_FOOTER: &str = "[Entrée] valider";
+const SANTA_NOTE_FOOTER: &str = "[Entrée] continuer";
 const DIET_FOOTER: &str = "[1]…[8] cocher  [Entrée] valider  [Echap] retour";
 const LISTED_DIETS: usize = 2;
 const CLOSE_FOOTER: &str = "[Entrée] ou [Echap] fermer";
-const POSTMAN_NOTE_FOOTER: &str = "[c] suivante  [Echap] fermer";
 const SCROLL_HINT: &str = "[↑] [↓] défiler";
 const HELP_KEY_WIDTH: usize = 10;
 const NOTES_BULLET: &str = "- ";
@@ -57,33 +60,34 @@ pub fn index_view(
     rows: usize,
     context: &ReadContext,
 ) -> View {
+    let advent = advent::deliveries_in(context.progress);
     let shown = tabs::entries_in(read_entries, tab);
+    let count = tabs::count_in(read_entries, advent.len(), tab);
+    let row = |position: usize| match tab {
+        Tab::Advent => advent[position].title(),
+        _ => {
+            let (day, entry) = read_entries[shown[position]];
+            format!(
+                "{:>3}. {}  {}",
+                position + 1,
+                context.clock.date_of(day).format("%d/%m"),
+                content::label(day, entry, context)
+            )
+        }
+    };
     let mut lines = Vec::new();
-    if !shown.is_empty() {
-        lines.push(Line::Preformatted(tab_bar(read_entries, tab)));
+    if count > 0 {
+        lines.push(Line::Preformatted(tab_bar(read_entries, advent.len(), tab)));
         lines.push(Line::Blank);
     }
     let rows = rows.saturating_sub(lines.len()).max(1);
     let first = selected
         .saturating_sub(rows / 2)
-        .min(shown.len().saturating_sub(rows));
-    lines.extend(
-        shown
-            .iter()
-            .enumerate()
-            .skip(first)
-            .take(rows)
-            .map(|(position, &index)| {
-                let (day, entry) = read_entries[index];
-                let marker = if position == selected { '>' } else { ' ' };
-                Line::Preformatted(format!(
-                    "{marker} {:>3}. {}  {}",
-                    position + 1,
-                    context.clock.date_of(day).format("%d/%m"),
-                    content::label(day, entry, context)
-                ))
-            }),
-    );
+        .min(count.saturating_sub(rows));
+    lines.extend((first..count).take(rows).map(|position| {
+        let marker = if position == selected { '>' } else { ' ' };
+        Line::Preformatted(format!("{marker} {}", row(position)))
+    }));
     if lines.is_empty() {
         lines.push(text("Aucune lettre lue pour l'instant."));
     }
@@ -95,8 +99,8 @@ pub fn index_view(
     }
 }
 
-fn tab_bar(read_entries: &[(usize, Entry)], current: Tab) -> String {
-    tabs::visible_tabs(read_entries)
+fn tab_bar(read_entries: &[(usize, Entry)], advent_count: usize, current: Tab) -> String {
+    tabs::visible_tabs(read_entries, advent_count)
         .into_iter()
         .map(|tab| {
             if tab == current {
@@ -107,14 +111,6 @@ fn tab_bar(read_entries: &[(usize, Entry)], current: Tab) -> String {
         })
         .collect::<Vec<_>>()
         .join("  ")
-}
-
-fn day_and_month(date: NaiveDate) -> String {
-    let day = match date.day() {
-        1 => "1er".to_string(),
-        day => day.to_string(),
-    };
-    format!("{day} {}", MONTHS[date.month0() as usize])
 }
 
 fn full_box_note(back_to_school: NaiveDate) -> Vec<Line> {
@@ -133,7 +129,7 @@ pub fn postman_note_view(back_to_school: NaiveDate) -> View {
     View {
         title: String::new(),
         lines: full_box_note(back_to_school),
-        footer: POSTMAN_NOTE_FOOTER.to_string(),
+        footer: NOTE_FOOTER.to_string(),
         frame: Frame::Notice,
     }
 }
@@ -256,7 +252,7 @@ pub fn badge_card_view(award: Award) -> View {
     }
 }
 
-pub fn help_view(unlocks: &Unlocks, has_gazette: bool) -> View {
+pub fn help_view(unlocks: &Unlocks, has_gazette: bool, is_december: bool) -> View {
     let pick_up = match (unlocks.found_objects, unlocks.bottles) {
         (true, true) => Some("ramasser un objet ou une bouteille"),
         (true, false) => Some("ramasser un objet"),
@@ -272,6 +268,7 @@ pub fn help_view(unlocks: &Unlocks, has_gazette: bool) -> View {
         Some(("[l]", "relire les lettres reçues")),
         Some(("[a]", "album des souvenirs")),
         Some(("[b]", "badges")),
+        is_december.then_some(("[v]", "calendrier de l'Avent")),
         Some(("[s]", "réglages")),
         Some(("[h]", "cette aide")),
         Some(("[Echap]", "fermer la fenêtre")),
@@ -414,6 +411,30 @@ pub fn city_search_view(search: &CitySearch) -> View {
         title: "Ville".to_string(),
         lines,
         footer: footer.to_string(),
+        frame: Frame::Plain,
+    }
+}
+
+pub fn santa_note_view() -> View {
+    let mut lines: Vec<Line> = santa_note::LINES.into_iter().map(text).collect();
+    lines.extend([Line::Blank, text(santa_note::SIGNATURE)]);
+    View {
+        title: String::new(),
+        lines,
+        footer: SANTA_NOTE_FOOTER.to_string(),
+        frame: Frame::Parchment,
+    }
+}
+
+pub fn reindeer_view(draft: &str) -> View {
+    View {
+        title: "Bébé renne".to_string(),
+        lines: vec![
+            text("Comment veux-tu l'appeler\u{202F}?"),
+            Line::Blank,
+            Line::Preformatted(format!("> {draft}_")),
+        ],
+        footer: REINDEER_FOOTER.to_string(),
         frame: Frame::Plain,
     }
 }
@@ -708,6 +729,18 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn test_help_lists_the_calendar_only_in_december() {
+        let has_calendar = |is_december| {
+            help_view(&Unlocks::default(), false, is_december)
+                .lines
+                .iter()
+                .any(|line| matches!(line, Line::Preformatted(text) if text.starts_with("[v]")))
+        };
+        assert!(has_calendar(true));
+        assert!(!has_calendar(false));
+    }
+
+    #[test]
     fn test_save_lists_in_courrier_as_before_refactor() {
         let save = SavedGame::load();
         let opened = save.progress.letters_read.min(save.available - 1);
@@ -751,6 +784,53 @@ mod tests {
             let day: u32 = day.parse().unwrap();
             assert_eq!(title, format!("Gazette du lundi {day} {month}"));
         }
+    }
+
+    fn advent_tab_rows(view: &View) -> Vec<String> {
+        view.lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Preformatted(row) if row.contains("Chocolutin") => Some(row.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_advent_tab_lists_received_days_newest_first() {
+        let mut save = SavedGame::load();
+        save.progress.receive_chocolutin_visit(2026, 1);
+        for received in [2, 5] {
+            save.progress.receive_advent_day(2026, received);
+            save.progress.mark_chocolutin_note_read(day(12, received));
+        }
+        save.progress.receive_chocolutin_visit(2026, 6);
+        let read = save.timeline.first_mail(10);
+        let view = index_view(read, Tab::Advent, 0, 200, &save.context(12));
+
+        assert!(matches!(&view.lines[0], Line::Preformatted(bar) if bar.ends_with("[Avent]")));
+        assert_eq!(
+            advent_tab_rows(&view),
+            [
+                "> Chocolutin, 6 décembre",
+                "  Mot de Chocolutin du 5 décembre",
+                "  Mot de Chocolutin du 2 décembre",
+                "  Chocolutin, 1er décembre"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_received_days_leave_the_timeline_tabs_unchanged() {
+        let mut save = SavedGame::load();
+        let read = save.timeline.first_mail(10);
+        let before = render(&index_view(read, Tab::Letters, 0, 200, &save.context(12)));
+        assert!(!before.contains("Avent"));
+        save.progress.receive_chocolutin_visit(2026, 2);
+        let read = save.timeline.first_mail(10);
+        let after = render(&index_view(read, Tab::Letters, 0, 200, &save.context(12)));
+
+        assert_eq!(after.replace("  Avent", ""), before);
     }
 
     fn day(month: u32, day: u32) -> NaiveDate {
