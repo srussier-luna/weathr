@@ -3,6 +3,10 @@
 weathr self-update from own git checkout: no release channel, no download.
 Assumes binary built from local clone of this fork.
 
+## Install — `install.sh` (#188)
+
+One command for new players (Mac + Linux): `curl -fsSL https://raw.githubusercontent.com/srussier-luna/weathr/main/install.sh | bash`. Whole script in `main` so bash reads it all before running. Order: git missing → stop with the command (Mac `xcode-select --install`, Linux paquet `git`) · `~/.weathr` exists → refuse « déjà installé » (nothing touched) · no `cargo` → rustup `-y`, then `${CARGO_HOME:-$HOME/.cargo}/env` · HTTPS clone `-b main` into `~/.weathr` (this clone is the `SOURCE_DIR` updates use) · `cargo build --release` · copy to `~/.local/bin`. A `trap` deletes the clone on failure or Ctrl-C until the copy, so a rerun is never refused without a binary; build failure says to install a C compiler. PATH: adds `export PATH="$HOME/.local/bin:$PATH"` once (`grep -qxF`) to `~/.zshrc` (zsh), `~/.bashrc` (Linux bash), or on Mac bash the first of `~/.bash_profile`/`~/.bash_login`/`~/.profile` (else `~/.bash_profile`). README Installation mirrors it.
+
 ## How it works — `src/updater/`
 
 `mod.rs` (flow) · `forced.rs` (Mise à jour forcée) · `progress.rs` (loader) · `banner.rs` (banner).

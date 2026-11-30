@@ -178,6 +178,19 @@ Plus:
 
 > Ronde de 0 h 40. Boue près du puits, encore. Rien à signaler. Des pas vers ta maison, aucun qui revient. Sûrement les miens. J'ai dû mal compter.
 
+## Chocolutin — le lutin chocolatier du Père Noël
+
+Comes Dec 1–24 with the chocolate of the day (#196), leaves a dated note when the player is away (#197). Own frame, distinct from the village Lettres.
+
+- Lore: not the brightest elf of the workshop — too many accidents at the chocolate workshop, so the Père Noël sends him out to deliver the chocolates instead. He doesn't quite get why: he keeps wondering why he no longer works at the chocolate workshop, never bitter, always hopeful he'll be called back.
+- Voix: elf from the Père Noël's workshop, simple-minded and blissfully happy (simplet et bienheureux): everything is wonderful to him, he takes every hint as a compliment, marvels at tiny things. Clumsy and always in a hurry. Short sentences, written on the run. Talks about the workshop, the reindeer, the sleigh, the chocolate tempering. Every visit: one small funny line, most days a mishap of his own (« ce matin, j'ai… ») or a question about why he left the chocolate workshop; sometimes a joke or a Père Noël fun fact — then the chocolate. The player gets the joke before he does.
+- Tic: « hop » — once per text at most, never the last word.
+- Ne dit jamais: a complaint, a doubt about himself, irony; a reproach for an absence; « Joyeux Noël » before the 24th; the chocolate's name (the card shows it); anything sad or scary.
+- First visit (Dec 1st, or the first day he comes): a short self-introduction before the chocolate.
+
+> Hop, me voilà ! Chocolutin, lutin chocolatier de l'atelier. Le Père Noël m'envoie te gâter jusqu'au 24.
+> Le savais-tu ? Le Père Noël goûte chaque chocolat avant la tournée. Il dit que c'est du contrôle qualité.
+
 ## Le village — la boîte Nouveautés
 
 Not a Lettre: the in-game release notes (`NOUVEAUTES.md`, see [[updater]]). Factual GitHub notes stay outside this sheet (see `wording.md`).
@@ -186,6 +199,9 @@ Not a Lettre: the in-game release notes (`NOUVEAUTES.md`, see [[updater]]). Fact
 - Tic: « Ouvre l'œil » — once per note at most.
 - Ne dit jamais: technical jargon (correctif, bug, version, optimisation); spoilers (hidden mechanic, object, place or Lettre the player may not have seen).
 - One exclamation mark per note at most.
+- Scope: one line per sprint (its overall theme) + one line per task outside a sprint — never one line per task or PR.
+- Only what the player sees in the game (no install script, no badge only one person sees, no test-only option).
+- Never name a character the player hasn't met yet (the Père Noël is fine: everyone knows it's Christmas).
 
 > De nouvelles petites bouilles pourraient bien s'installer au jardin. Ouvre l'œil !
 > Le grand Arbre a des envies de grandeur. Laisse-lui le temps.

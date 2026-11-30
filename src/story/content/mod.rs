@@ -7,6 +7,7 @@ mod night_postscript;
 mod postcard;
 mod previous_letters;
 pub mod recipes;
+pub mod santa_note;
 pub mod tabs;
 mod village;
 mod written;
@@ -19,6 +20,7 @@ use chronicles::{
     ARCHIVES, CITIES, MARCEL_LETTERS, MARCEL_SENDER, NEIGHBOURS_LETTERS, NEIGHBOURS_SENDER,
     SAM_LETTERS, SAM_SENDER,
 };
+use chrono::{Datelike, NaiveDate};
 use diet_letter::DietLetter;
 use gazette::Gazette;
 use letters::{CREEPY_LETTERS, CREEPY_SENDER, Letter};
@@ -34,7 +36,7 @@ pub use night_postscript::is_night_hour;
 pub use postcard::{postcard_lines, postcard_title};
 
 const LETTER_FOOTER: &str = "[c] suivante  [<] [>] parcourir  [l] sommaire  [Echap] fermer";
-const REREAD_LETTER_FOOTER: &str = "[<] [>] parcourir  [l] sommaire  [Echap] fermer";
+pub const REREAD_LETTER_FOOTER: &str = "[<] [>] parcourir  [l] sommaire  [Echap] fermer";
 pub const MONTHS: [&str; 12] = [
     "janvier",
     "février",
@@ -52,6 +54,14 @@ pub const MONTHS: [&str; 12] = [
 pub const WEEKDAYS: [&str; 7] = [
     "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
 ];
+
+pub fn day_and_month(date: NaiveDate) -> String {
+    let day = match date.day() {
+        1 => "1er".to_string(),
+        day => day.to_string(),
+    };
+    format!("{day} {}", MONTHS[date.month0() as usize])
+}
 
 /// Content never fetches anything itself: everything a Lettre may read is passed in here.
 pub struct ReadContext<'a> {

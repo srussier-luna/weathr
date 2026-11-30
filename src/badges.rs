@@ -36,6 +36,7 @@ pub struct Badge {
     pub kind: BadgeKind,
     pub hint: Option<&'static str>,
     pub icon: [&'static str; 3],
+    pub only_in_december: bool,
 }
 
 const fn badge(
@@ -50,6 +51,7 @@ const fn badge(
         kind,
         hint: None,
         icon,
+        only_in_december: false,
     }
 }
 
@@ -66,6 +68,20 @@ const fn hinted(
         kind,
         hint: Some(hint),
         icon,
+        only_in_december: false,
+    }
+}
+
+const fn december_only(
+    id: &'static str,
+    name: &'static str,
+    kind: BadgeKind,
+    hint: &'static str,
+    icon: [&'static str; 3],
+) -> Badge {
+    Badge {
+        only_in_december: true,
+        ..hinted(id, name, kind, hint, icon)
     }
 }
 
@@ -196,6 +212,7 @@ pub fn sam_trail_line(sam_cities: usize) -> Option<String> {
 }
 
 pub const CHEATER: &str = "cheater";
+pub const CHOCOLUTIN_FRIEND: &str = "streak_advent";
 
 const TIERS: [Tier; 5] = [
     Tier::Chocolate,
@@ -216,6 +233,8 @@ pub const SAM_TRAIL: Badge = secret(
 const CONTRIBUTORS: &[&str] = &[];
 
 const WRITERS: &[&str] = &["bpisano"];
+
+const CREATORS: &[&str] = &["srussier-luna"];
 
 pub const KINDS: [BadgeKind; 9] = [
     BadgeKind::Weather,
@@ -416,6 +435,13 @@ pub const BADGES: &[Badge] = &[
         BadgeKind::Loyalty,
         ["[===]", "|365|", "|___|"],
     ),
+    december_only(
+        CHOCOLUTIN_FRIEND,
+        "Ami de Chocolutin",
+        BadgeKind::Loyalty,
+        "accueilli Chocolutin 24 jours",
+        ["  /\\*", " (oo)", "[###]"],
+    ),
     badge(
         "traveller",
         "Voyageur",
@@ -561,6 +587,12 @@ pub const BADGES: &[Badge] = &[
         "a prêté sa plume au village",
         ["   //", "  // ", " /'  "],
     ),
+    contribution(
+        "village_creator",
+        "Créateur du village",
+        "a fait naître le village",
+        [" *^* ", " /_\\ ", " |_| "],
+    ),
     hinted(
         CHEATER,
         "Tricheur",
@@ -570,14 +602,17 @@ pub const BADGES: &[Badge] = &[
     ),
 ];
 
-pub fn collection(earned: &BTreeSet<String>) -> impl Iterator<Item = &'static Badge> + '_ {
-    BADGES
-        .iter()
-        .filter(move |badge| badge.kind != BadgeKind::Demerit && is_shown(badge, earned))
+pub fn collection(
+    earned: &BTreeSet<String>,
+    is_december: bool,
+) -> impl Iterator<Item = &'static Badge> + '_ {
+    BADGES.iter().filter(move |badge| {
+        badge.kind != BadgeKind::Demerit && is_shown(badge, earned, is_december)
+    })
 }
 
-pub fn collection_progress(earned: &BTreeSet<String>) -> (usize, usize) {
-    let shown: Vec<&Badge> = collection(earned).collect();
+pub fn collection_progress(earned: &BTreeSet<String>, is_december: bool) -> (usize, usize) {
+    let shown: Vec<&Badge> = collection(earned, is_december).collect();
     let owned = shown
         .iter()
         .filter(|badge| earned.contains(badge.id))
@@ -585,8 +620,14 @@ pub fn collection_progress(earned: &BTreeSet<String>) -> (usize, usize) {
     (owned, shown.len())
 }
 
-pub fn is_shown(badge: &Badge, earned: &BTreeSet<String>) -> bool {
-    earned.contains(badge.id) || !matches!(badge.kind, BadgeKind::Demerit | BadgeKind::Contribution)
+pub fn is_shown(badge: &Badge, earned: &BTreeSet<String>, is_december: bool) -> bool {
+    if earned.contains(badge.id) {
+        return true;
+    }
+    if badge.only_in_december {
+        return is_december;
+    }
+    !matches!(badge.kind, BadgeKind::Demerit | BadgeKind::Contribution)
 }
 
 pub fn weather_badges() -> impl Iterator<Item = &'static Badge> {
@@ -630,6 +671,10 @@ pub fn is_village_quill(user_name: Option<&str>) -> bool {
     is_listed(user_name, WRITERS)
 }
 
+pub fn is_village_creator(user_name: Option<&str>) -> bool {
+    is_listed(user_name, CREATORS)
+}
+
 fn is_listed(user_name: Option<&str>, logins: &[&str]) -> bool {
     user_name.is_some_and(|name| logins.contains(&name.trim()))
 }
@@ -659,7 +704,7 @@ mod tests {
         assert_eq!(demerits, [CHEATER]);
         assert!(find(CHEATER).is_some_and(|badge| badge.hint.is_some()));
         let cheater = BTreeSet::from([CHEATER.to_string()]);
-        assert!(collection(&cheater).all(|badge| badge.id != CHEATER));
+        assert!(collection(&cheater, false).all(|badge| badge.id != CHEATER));
     }
 
     #[test]
@@ -845,6 +890,7 @@ mod tests {
                 ("streak_60", true),
                 ("streak_100", true),
                 ("streak_365", true),
+                ("streak_advent", true),
             ]
         );
         assert_eq!(find("streak_60").unwrap().name, "60 jours d'affilée");
@@ -907,10 +953,24 @@ mod tests {
     }
 
     #[test]
+    fn test_village_creator_goes_to_the_listed_creator() {
+        assert!(is_village_creator(Some("srussier-luna")));
+        assert!(is_village_creator(Some(" srussier-luna\n")));
+        assert!(!is_village_creator(Some("bpisano")));
+        assert!(!is_village_creator(Some("")));
+        assert!(!is_village_creator(None));
+    }
+
+    #[test]
     fn test_contribution_row_holds_the_badges_given_to_people() {
         assert_eq!(
             row(BadgeKind::Contribution),
-            ["Vigie du ciel", "Maître du temps", "Plume du village"]
+            [
+                "Vigie du ciel",
+                "Maître du temps",
+                "Plume du village",
+                "Créateur du village"
+            ]
         );
         assert!(
             BADGES
@@ -924,11 +984,40 @@ mod tests {
     fn test_contribution_badges_leave_the_collection_unless_owned() {
         let none = BTreeSet::new();
         let owned = BTreeSet::from(["sky_lookout".to_string(), "village_quill".to_string()]);
-        assert!(collection(&none).all(|badge| badge.kind != BadgeKind::Contribution));
-        assert_eq!(collection(&none).count(), BADGES.len() - 4);
-        assert_eq!(collection(&owned).count(), BADGES.len() - 2);
-        assert_eq!(collection_progress(&owned), (2, BADGES.len() - 2));
-        assert!(is_shown(find("village_quill").unwrap(), &owned));
-        assert!(!is_shown(find("time_master").unwrap(), &owned));
+        assert!(collection(&none, true).all(|badge| badge.kind != BadgeKind::Contribution));
+        assert_eq!(collection(&none, true).count(), BADGES.len() - 5);
+        assert_eq!(collection(&owned, true).count(), BADGES.len() - 3);
+        assert_eq!(collection_progress(&owned, true), (2, BADGES.len() - 3));
+        assert!(is_shown(find("village_quill").unwrap(), &owned, true));
+        assert!(!is_shown(find("time_master").unwrap(), &owned, true));
+    }
+
+    #[test]
+    fn test_chocolutin_friend_stays_hidden_outside_december_until_owned() {
+        let december_only: Vec<_> = BADGES
+            .iter()
+            .filter(|badge| badge.only_in_december)
+            .map(|badge| badge.id)
+            .collect();
+        assert_eq!(december_only, [CHOCOLUTIN_FRIEND]);
+        let badge = find(CHOCOLUTIN_FRIEND).unwrap();
+        let none = BTreeSet::new();
+        assert!(!is_shown(badge, &none, false));
+        assert!(collection(&none, false).all(|badge| badge.id != CHOCOLUTIN_FRIEND));
+        assert_eq!(collection_progress(&none, false), (0, BADGES.len() - 6));
+    }
+
+    #[test]
+    fn test_chocolutin_friend_shows_in_december_even_when_not_owned() {
+        let none = BTreeSet::new();
+        assert!(is_shown(find(CHOCOLUTIN_FRIEND).unwrap(), &none, true));
+        assert_eq!(collection_progress(&none, true), (0, BADGES.len() - 5));
+    }
+
+    #[test]
+    fn test_owned_chocolutin_friend_shows_all_year() {
+        let owned = BTreeSet::from([CHOCOLUTIN_FRIEND.to_string()]);
+        assert!(is_shown(find(CHOCOLUTIN_FRIEND).unwrap(), &owned, false));
+        assert_eq!(collection_progress(&owned, false), (1, BADGES.len() - 5));
     }
 }

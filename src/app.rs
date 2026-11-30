@@ -1,3 +1,4 @@
+use crate::advent::{self, Delivery, chocolutin, view as advent_view};
 use crate::animation::lore::{Choices, Unlocks};
 use crate::animation::neighbours_party::Neighbour;
 use crate::animation::trophies::Trophy;
@@ -13,6 +14,7 @@ use crate::hud::{self, Placed, toast, toolbar, weather_bar::WeatherBar};
 use crate::overlay;
 use crate::progress::{Opening, Progress, Recovery};
 use crate::rain_alert::{self, RainAlert};
+use crate::real_time;
 use crate::release_notes::{self, Section};
 use crate::remote_weather::{self, Reply, Request};
 use crate::render::TerminalRenderer;
@@ -27,10 +29,11 @@ use crate::story::content::recipes::{
 };
 use crate::story::content::tabs::{self, Tab};
 use crate::story::content::{self, ReadContext};
-use crate::story::postman_note::{self, MailStep};
+use crate::story::postman_note::{self, MailStep, OpenMail};
 use crate::story::reach::{launch_reach, settle};
 use crate::story::sources::{self, Recipes};
 use crate::story::today_letters::TodayLetters;
+use crate::story::today_mail::{self, MailItem, TodayMail, TodaysNotes};
 use crate::story::{Entry, StoryClock, Thing, Timeline, pause, punishment};
 use crate::travel;
 use crate::updater;
@@ -39,7 +42,7 @@ use crate::weather::{
     OpenMeteoProvider, WeatherClient, WeatherCondition, WeatherData, WeatherLocation, WeatherUnits,
 };
 use crate::welcome::{self, Step};
-use chrono::{Local, NaiveDate, Timelike};
+use chrono::{Datelike, NaiveDate, Timelike};
 use crossterm::event::{self, Event, KeyCode, KeyModifiers};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
@@ -55,6 +58,7 @@ const PATIENCE: Duration = Duration::from_secs(60 * 60);
 const STARS_FOR_HUNTER: u32 = 3;
 const REMOTE_CHECK_FRAMES: u32 = 300;
 const MAX_ANSWER_LENGTH: usize = 30;
+const MAX_REINDEER_NAME_LENGTH: usize = 20;
 const REMOTE_CHANNEL_SIZE: usize = 16;
 const OVERLAY_MARGIN_ROWS: u16 = 12;
 const NEIGHBOUR_FIRST_LETTERS: [(Neighbour, usize); 5] = [
@@ -193,16 +197,37 @@ fn next_overlay(overlay: Option<Overlay>, pending_badges: &mut VecDeque<Award>) 
 }
 
 fn is_reread(overlay: Option<Overlay>) -> bool {
-    matches!(overlay, Some(Overlay::Letter { from: Some(_), .. }))
+    matches!(
+        overlay,
+        Some(Overlay::Letter { from: Some(_), .. } | Overlay::RereadAdventDay(_))
+    )
+}
+
+fn read_chocolutin_note(progress: &mut Progress, date: NaiveDate) -> bool {
+    let received = progress.receive_advent_day(date.year(), date.day());
+    let noted = progress.mark_chocolutin_note_read(date);
+    received || noted
+}
+
+fn day_beside(advent: &[Delivery], selected: usize, step: isize) -> Option<usize> {
+    selected
+        .checked_add_signed(step)
+        .filter(|&beside| beside < advent.len())
 }
 
 fn closed_overlay(overlay: Option<Overlay>) -> Option<Overlay> {
     match overlay {
         Some(Overlay::NoteBadge(_)) => Some(Overlay::PostmanNote),
+        Some(Overlay::ChocolutinIntroduction(day)) => Some(Overlay::ChocolutinSpeech(day)),
+        Some(Overlay::ChocolutinSpeech(day)) => Some(Overlay::Chocolate(day)),
         Some(Overlay::Letter {
             from: Some((tab, selected)),
             ..
         }) => Some(Overlay::Index { tab, selected }),
+        Some(Overlay::RereadAdventDay(selected)) => Some(Overlay::Index {
+            tab: Tab::Advent,
+            selected,
+        }),
         _ => None,
     }
 }
@@ -394,6 +419,154 @@ fn holiday_box_after_launch(
     overlay.or_else(|| pending_holiday_box.take().map(Overlay::HolidayBox))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChocolutinMove {
+    Wait,
+    Visit,
+    Give(u32),
+    Leave,
+}
+
+fn is_chocolutin_step(overlay: Option<Overlay>) -> bool {
+    matches!(
+        overlay,
+        Some(
+            Overlay::Chocolate(_)
+                | Overlay::ChocolutinIntroduction(_)
+                | Overlay::ChocolutinSpeech(_)
+        )
+    )
+}
+
+fn step_after_key(
+    previous: Option<Overlay>,
+    current: Option<Overlay>,
+    code: KeyCode,
+    pending: Option<Overlay>,
+) -> Option<Overlay> {
+    if is_chocolutin_step(previous) && matches!(code, KeyCode::Enter | KeyCode::Esc) {
+        current.filter(|overlay| is_chocolutin_step(Some(*overlay)))
+    } else {
+        pending
+    }
+}
+
+fn resumed_step(overlay: Option<Overlay>, pending: Option<Overlay>) -> Option<Overlay> {
+    if is_chocolutin_step(overlay) {
+        overlay
+    } else {
+        pending
+    }
+}
+
+fn chocolutin_move(
+    chocolate_day: Option<u32>,
+    overlay: Option<Overlay>,
+    pending_step: Option<Overlay>,
+    is_visiting: bool,
+    has_arrived: bool,
+) -> ChocolutinMove {
+    match chocolate_day {
+        None if pending_step.is_some() => ChocolutinMove::Wait,
+        None => ChocolutinMove::Leave,
+        Some(_) if overlay.is_some() => ChocolutinMove::Wait,
+        Some(_) if !is_visiting => ChocolutinMove::Visit,
+        Some(day) if has_arrived => ChocolutinMove::Give(day),
+        Some(_) => ChocolutinMove::Wait,
+    }
+}
+
+fn chocolate_overlay(day: u32, is_introduced: bool) -> Overlay {
+    if is_introduced {
+        Overlay::ChocolutinSpeech(day)
+    } else {
+        Overlay::ChocolutinIntroduction(day)
+    }
+}
+
+fn received_chocolate(overlay: Option<Overlay>) -> Option<u32> {
+    match overlay {
+        Some(Overlay::Chocolate(day)) => Some(day),
+        _ => None,
+    }
+}
+
+fn chocolutin_friend(progress: &Progress, year: i32) -> Option<&'static str> {
+    advent::is_complete(&progress.chocolutin_visits(year)).then_some(badges::CHOCOLUTIN_FRIEND)
+}
+
+fn is_real_date(is_forced: bool, day: Option<NonZeroU16>) -> bool {
+    !is_forced && day.is_none()
+}
+
+fn chocolate_due_on_launch(
+    is_real_date: bool,
+    progress: &Progress,
+    today: NaiveDate,
+) -> Option<u32> {
+    if !is_real_date {
+        return None;
+    }
+    advent::due_day(&progress.advent_days(today.year()), today)
+}
+
+fn step_day(step: Option<Overlay>) -> Option<u32> {
+    match step {
+        Some(
+            Overlay::Chocolate(day)
+            | Overlay::ChocolutinIntroduction(day)
+            | Overlay::ChocolutinSpeech(day),
+        ) => Some(day),
+        _ => None,
+    }
+}
+
+fn first_chocolutin_note(
+    is_real_date: bool,
+    progress: &Progress,
+    today: NaiveDate,
+    coming_day: Option<u32>,
+) -> Option<u32> {
+    advent::missed_notes(is_real_date, progress, today, coming_day)
+        .first()
+        .copied()
+}
+
+fn index_opening(read: &[(usize, Entry)], advent: &[Delivery], tab: Tab) -> Overlay {
+    let selected = match tab {
+        Tab::Advent => 0,
+        _ => tabs::count_in(read, advent.len(), tab).saturating_sub(1),
+    };
+    Overlay::Index { tab, selected }
+}
+
+fn is_mail_read(progress: &Progress, item: MailItem) -> bool {
+    match item {
+        MailItem::ChocolutinNote(date) => progress.advent_days(date.year()).contains(&date.day()),
+        MailItem::Letter(index) => index < progress.letters_read,
+    }
+}
+
+fn open_mail_item(overlay: Option<Overlay>) -> Option<MailItem> {
+    match overlay {
+        Some(Overlay::Letter { index, from: None }) => Some(MailItem::Letter(index)),
+        Some(Overlay::ChocolutinNote(date)) => Some(MailItem::ChocolutinNote(date)),
+        _ => None,
+    }
+}
+
+fn toggled_calendar(
+    overlay: Option<Overlay>,
+    is_december: bool,
+    today: NaiveDate,
+) -> Option<Overlay> {
+    match overlay {
+        Some(Overlay::Calendar(_)) => None,
+        _ if is_december => Some(Overlay::Calendar(advent::opening_day(today))),
+        overlay => overlay,
+    }
+}
+
 fn backup_after_key(
     code: KeyCode,
     shows_welcome: bool,
@@ -452,6 +625,25 @@ fn shows_every_habitant(is_forced: bool, day: Option<NonZeroU16>) -> bool {
     is_forced && day.is_none()
 }
 
+fn santa_visit_overlay(
+    is_real_date: bool,
+    is_santa_flying: bool,
+    awaits_reindeer_name: bool,
+) -> Option<Overlay> {
+    (is_real_date && !is_santa_flying && awaits_reindeer_name).then_some(Overlay::SantaNote)
+}
+
+fn santa_note_after_key(code: KeyCode) -> Overlay {
+    match code {
+        KeyCode::Enter | KeyCode::Esc => Overlay::Reindeer,
+        _ => Overlay::SantaNote,
+    }
+}
+
+fn santa_due_on_launch(is_real_date: bool, progress: &Progress, today: NaiveDate) -> bool {
+    is_real_date && progress.is_santa_due(today)
+}
+
 fn freeze_recipes(progress: &mut Progress, clock: &StoryClock, today: usize) -> Recipes {
     let recipes = Recipes::from_progress(progress);
     if progress.diet_answered_day.is_some() && progress.diet_recipes_until != Some(today) {
@@ -495,7 +687,7 @@ fn spawn_weather(
 fn generate_offline_weather(rng: &mut impl rand::Rng) -> WeatherData {
     use rand::RngExt;
 
-    let now = Local::now();
+    let now = real_time::now();
     let hour = now.hour();
     let is_day = (6..18).contains(&hour);
 
@@ -606,6 +798,11 @@ enum Overlay {
         shows_welcome: bool,
     },
     Bottle(usize),
+    Calendar(u32),
+    Chocolate(u32),
+    ChocolutinIntroduction(u32),
+    ChocolutinSpeech(u32),
+    ChocolutinNote(NaiveDate),
     Help,
     HolidayBox(&'static HolidayBox),
     Index {
@@ -617,8 +814,11 @@ enum Overlay {
     NoteBadge(Award),
     Notes(usize),
     PostmanNote,
+    RereadAdventDay(usize),
     Settings(usize),
     Welcome(Step),
+    SantaNote,
+    Reindeer,
 }
 
 #[derive(Default)]
@@ -669,11 +869,16 @@ pub struct App {
     awards_badges: bool,
     is_time_master: bool,
     is_village_quill: bool,
+    is_village_creator: bool,
     toasts: VecDeque<String>,
     toast_started: Option<Instant>,
     pending_badges: VecDeque<Award>,
     revealed_badges: BTreeSet<String>,
     pending_holiday_box: Option<&'static HolidayBox>,
+    chocolate_day: Option<u32>,
+    chocolutin_step: Option<Overlay>,
+    todays_notes: TodaysNotes,
+    is_real_date: bool,
     session_start: Instant,
     star_watch: StarWatch,
     rain_receiver: Option<mpsc::Receiver<Option<RainAlert>>>,
@@ -693,6 +898,8 @@ pub struct App {
     shows_every_habitant: bool,
     diet_draft: BTreeSet<Diet>,
     diet_editor: Option<BTreeSet<Diet>>,
+    is_santa_due: bool,
+    reindeer_draft: String,
 }
 
 impl App {
@@ -760,7 +967,8 @@ impl App {
         };
         let (mut progress, letters, clock, opening) = match simulation.day {
             Some(day) => {
-                let clock = StoryClock::frozen(Local::now().date_naive(), config.mail.hour, day);
+                let clock =
+                    StoryClock::frozen(real_time::now().date_naive(), config.mail.hour, day);
                 let mut progress = Progress::in_memory(clock.date_of(1));
                 progress.diet_letter_day = Some(sources::diet_letter_day(1));
                 (progress, letters::read(), clock, Opening::default())
@@ -811,6 +1019,20 @@ impl App {
             .and_then(|holiday| holiday.holiday_box());
 
         let is_forced = is_simulated || simulation.night;
+        let is_real_date = is_real_date(is_forced, simulation.day);
+        let chocolate_day =
+            chocolate_due_on_launch(is_real_date, &progress, real_time::now().date_naive());
+        let (todays_notes, is_new_lot) = advent::settle_todays_notes(
+            &mut progress,
+            is_real_date,
+            real_time::now().date_naive(),
+            chocolate_day,
+        );
+        if is_new_lot {
+            progress.save();
+        }
+        let is_santa_due =
+            santa_due_on_launch(is_real_date, &progress, real_time::now().date_naive());
         let has_backup = opening.recovery.is_some();
         // Kept on purpose for future contributor Badges: do not remove.
         let user_name = updater::git_user_name();
@@ -838,11 +1060,16 @@ impl App {
             awards_badges: simulation.day.is_none(),
             is_time_master: badges::is_time_master(user_name.as_deref()),
             is_village_quill: badges::is_village_quill(user_name.as_deref()),
+            is_village_creator: badges::is_village_creator(user_name.as_deref()),
             toasts: VecDeque::new(),
             toast_started: None,
             pending_badges: trip.tier_cards.into(),
             revealed_badges: BTreeSet::new(),
             pending_holiday_box,
+            chocolate_day,
+            chocolutin_step: None,
+            todays_notes,
+            is_real_date,
             session_start: Instant::now(),
             star_watch: StarWatch::default(),
             rain_receiver,
@@ -862,6 +1089,8 @@ impl App {
             shows_every_habitant: shows_every_habitant(is_forced, simulation.day),
             diet_draft: BTreeSet::new(),
             diet_editor: None,
+            is_santa_due,
+            reindeer_draft: String::new(),
         };
         app.hold_full_box();
         let mail_date = app.mail_date();
@@ -888,7 +1117,7 @@ impl App {
             self.progress.save();
         }
         self.animations
-            .set_mail_hour(self.clock.mail_hour_on(Local::now().date_naive()));
+            .set_mail_hour(self.clock.mail_hour_on(real_time::now().date_naive()));
         self.refresh_timeline();
         self.state.set_story_day(self.timeline_day);
         self.request_remote_weather();
@@ -907,12 +1136,14 @@ impl App {
         let unread = self
             .available_letters()
             .saturating_sub(self.progress.letters_read);
-        let is_mail_waiting = unread > 0 && !self.hides_mail();
+        let is_mail_waiting =
+            (unread > 0 || self.first_chocolutin_note().is_some()) && !self.hides_mail();
         self.animations.set_mail_waiting(is_mail_waiting);
         self.animations.set_story_frozen(
             self.clock.is_frozen() || self.is_box_full() || self.is_mail_banned(),
         );
-        let (earned, total) = badges::collection_progress(&self.progress.badges);
+        let (earned, total) =
+            badges::collection_progress(&self.progress.badges, self.state.holiday.is_december);
         self.state
             .set_progress_summary(is_mail_waiting, earned, total);
         self.state
@@ -921,7 +1152,7 @@ impl App {
 
     fn collect_badges(&mut self) {
         let mut found = Vec::new();
-        let hour = Local::now().hour();
+        let hour = real_time::now().hour();
         let milestones = [
             ((0..5).contains(&hour), "night_owl"),
             ((5..7).contains(&hour), "early_bird"),
@@ -949,6 +1180,7 @@ impl App {
             (!self.progress.bottles.is_empty(), "first_bottle"),
             (self.is_time_master, "time_master"),
             (self.is_village_quill, "village_quill"),
+            (self.is_village_creator, "village_creator"),
         ];
         found.extend(
             milestones
@@ -1013,8 +1245,158 @@ impl App {
         self.overlay = holiday_box_after_launch(self.overlay, &mut self.pending_holiday_box);
     }
 
+    fn bring_chocolate(&mut self) {
+        self.chocolutin_step = resumed_step(self.overlay, self.chocolutin_step);
+        self.overlay = self.overlay.or(self.chocolutin_step);
+        match chocolutin_move(
+            self.chocolate_day,
+            self.overlay,
+            self.chocolutin_step,
+            self.animations.is_chocolutin_visiting(),
+            self.animations.has_chocolutin_arrived(),
+        ) {
+            ChocolutinMove::Visit => self.animations.chocolutin_visit(),
+            ChocolutinMove::Give(day) => self.give_chocolate(day),
+            ChocolutinMove::Leave => self.animations.chocolutin_leave(),
+            ChocolutinMove::Wait => {}
+        }
+        if let Some(day) = received_chocolate(self.overlay) {
+            let year = real_time::now().date_naive().year();
+            if self.progress.receive_chocolutin_visit(year, day) {
+                self.progress.save();
+                self.award(
+                    chocolutin_friend(&self.progress, year)
+                        .into_iter()
+                        .collect(),
+                );
+            }
+        }
+    }
+
+    fn give_chocolate(&mut self, day: u32) {
+        self.chocolate_day = None;
+        self.overlay = Some(chocolate_overlay(day, self.progress.chocolutin_introduced));
+        self.chocolutin_step = self.overlay;
+        if !self.progress.chocolutin_introduced {
+            self.progress.chocolutin_introduced = true;
+            self.progress.save();
+        }
+    }
+
+    fn first_chocolutin_note(&self) -> Option<u32> {
+        first_chocolutin_note(
+            self.is_real_date,
+            &self.progress,
+            real_time::now().date_naive(),
+            self.chocolate_day.or(step_day(self.chocolutin_step)),
+        )
+    }
+
+    fn refresh_todays_notes(&mut self) {
+        let today = real_time::now().date_naive();
+        if self.todays_notes.on != today {
+            let (notes, is_new_lot) = advent::settle_todays_notes(
+                &mut self.progress,
+                self.is_real_date,
+                today,
+                self.chocolate_day.or(step_day(self.chocolutin_step)),
+            );
+            self.todays_notes = notes;
+            if is_new_lot {
+                self.progress.save();
+            }
+        }
+    }
+
+    fn today_mail(&self) -> TodayMail {
+        today_mail::today_mail(
+            &self.todays_notes,
+            &self.timeline,
+            &self.clock,
+            self.today_letters().letters(self.available_letters()),
+        )
+    }
+
+    fn open_mail(&mut self, item: MailItem) {
+        match item {
+            MailItem::ChocolutinNote(date) => self.open_chocolutin_note(date),
+            MailItem::Letter(index) => self.open_letter(index),
+        }
+    }
+
+    fn browse_mail(&mut self, step: isize) {
+        let beside =
+            open_mail_item(self.overlay).and_then(|item| self.today_mail().beside(item, step));
+        if let Some(item) = beside {
+            self.open_mail(item);
+        }
+    }
+
+    fn open_chocolutin_note(&mut self, date: NaiveDate) {
+        self.overlay = Some(Overlay::ChocolutinNote(date));
+        if read_chocolutin_note(&mut self.progress, date) {
+            self.progress.save();
+        }
+    }
+
+    fn advent_cells(&self) -> Vec<advent::Cell> {
+        let today = real_time::now().date_naive();
+        advent::cells(&self.progress.advent_days(today.year()), today)
+    }
+
+    fn toggle_calendar(&mut self) {
+        self.overlay = toggled_calendar(
+            self.overlay,
+            self.state.holiday.is_december,
+            real_time::now().date_naive(),
+        );
+    }
+
     fn open_pending_badge(&mut self) {
         self.overlay = next_overlay(self.overlay, &mut self.pending_badges);
+    }
+
+    fn update_santa_visit(&mut self) {
+        if self.overlay.is_some() {
+            return;
+        }
+        let today = real_time::now().date_naive();
+        if self.is_santa_due {
+            self.is_santa_due = false;
+            self.progress.welcome_reindeer(today);
+            self.progress.save();
+            self.animations.send_santa();
+            self.refresh_unlocks();
+        } else {
+            self.overlay = santa_visit_overlay(
+                self.is_real_date,
+                self.animations.is_santa_flying(),
+                self.progress.awaits_reindeer_name(today),
+            );
+        }
+    }
+
+    fn handle_reindeer_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Char(ch) if self.reindeer_draft.chars().count() < MAX_REINDEER_NAME_LENGTH => {
+                self.reindeer_draft.push(ch)
+            }
+            KeyCode::Backspace => {
+                self.reindeer_draft.pop();
+            }
+            KeyCode::Enter => self.name_reindeer(),
+            _ => {}
+        }
+    }
+
+    fn name_reindeer(&mut self) {
+        self.progress
+            .name_reindeer(&std::mem::take(&mut self.reindeer_draft));
+        self.progress.save();
+        self.overlay = None;
+        if let Some(name) = self.progress.reindeer_name() {
+            push_toast(&mut self.toasts, &format!("Bienvenue au jardin, {name}"));
+        }
     }
 
     fn hides_mail(&self) -> bool {
@@ -1109,6 +1491,8 @@ impl App {
             unlocks
         });
         self.animations.set_guests(self.guests());
+        self.animations
+            .set_reindeer_home(self.progress.has_reindeer() && !self.bare_village);
         self.refresh_trophies();
     }
 
@@ -1120,7 +1504,7 @@ impl App {
     }
 
     fn mail_date(&self) -> NaiveDate {
-        self.clock.mail_date(Local::now().naive_local())
+        self.clock.mail_date(real_time::now().naive_local())
     }
 
     fn is_mail_banned(&self) -> bool {
@@ -1227,17 +1611,32 @@ impl App {
         if is_reread(self.overlay) {
             return;
         }
+        self.refresh_todays_notes();
         let is_note_waiting = postman_note::is_postman_note_waiting(
             self.is_box_full(),
             self.progress.postman_note_day,
             self.timeline_day,
         );
-        let open_letter = match self.overlay {
-            Some(Overlay::Letter { index, .. }) => Some(index),
+        let open_mail = match self.overlay {
+            Some(Overlay::Letter { index, .. }) => Some(OpenMail::Letter(index)),
+            Some(Overlay::ChocolutinNote(_)) => Some(OpenMail::Note),
             _ => None,
         };
+        let next = self
+            .today_mail()
+            .next(open_mail_item(self.overlay), |item| {
+                is_mail_read(&self.progress, item)
+            });
+        if let Some(item) = next {
+            if matches!(item, MailItem::Letter(_)) && is_note_waiting {
+                self.open_postman_note();
+            } else {
+                self.open_mail(item);
+            }
+            return;
+        }
         match postman_note::next_mail(
-            open_letter,
+            open_mail,
             self.today_letters().start,
             self.available_letters(),
             self.progress.letters_read,
@@ -1269,14 +1668,7 @@ impl App {
                     self.open_letter_from(index, Some((tab, selected)));
                 }
             }
-            Some(Overlay::Letter { index, from: None }) => {
-                if let Some(target) =
-                    self.today_letters()
-                        .browse(index, step, self.available_letters())
-                {
-                    self.open_letter(target);
-                }
-            }
+            Some(Overlay::Letter { from: None, .. }) => self.browse_mail(step),
             _ => {}
         }
     }
@@ -1313,7 +1705,7 @@ impl App {
 
     fn open_letter_from(&mut self, index: usize, from: Option<(Tab, usize)>) {
         self.overlay = Some(Overlay::Letter { index, from });
-        if content::is_night_hour(Local::now().hour()) {
+        if content::is_night_hour(real_time::now().hour()) {
             self.award(vec!["night_reading"]);
         }
         if index + 1 > self.progress.letters_read {
@@ -1357,15 +1749,14 @@ impl App {
                             tabs::entry_beside(read, tab, selected, 1).is_some(),
                         )
                     }
-                    None => (
-                        false,
-                        self.today_letters().contains(index)
-                            && postman_note::has_unread_after(
-                                index,
-                                self.available_letters(),
-                                self.progress.letters_read,
-                            ),
-                    ),
+                    None => {
+                        let mail = self.today_mail();
+                        let item = MailItem::Letter(index);
+                        (
+                            mail.beside(item, -1).is_some(),
+                            mail.beside(item, 1).is_some(),
+                        )
+                    }
                 };
                 return overlay::render_with_chevrons(renderer, &view, has_previous, has_next);
             }
@@ -1382,6 +1773,56 @@ impl App {
                 None => return Ok(()),
             },
             Some(Overlay::Bottle(index)) => views::bottle_view(index),
+            Some(Overlay::Calendar(selected)) => {
+                advent_view::calendar_view(&self.advent_cells(), selected)
+            }
+            Some(Overlay::Chocolate(day)) => match advent_view::chocolate_card_view(day) {
+                Some(view) => view,
+                None => return Ok(()),
+            },
+            Some(Overlay::ChocolutinIntroduction(_)) => advent_view::introduction_view(),
+            Some(Overlay::ChocolutinSpeech(day)) => {
+                let Some(speech) = chocolutin::speech(day) else {
+                    return Ok(());
+                };
+                let (width, height) = renderer.get_size();
+                return overlay::render_bubble(
+                    renderer,
+                    speech,
+                    advent_view::NEXT_FOOTER,
+                    self.animations.chocolutin_head(width, height),
+                );
+            }
+            Some(Overlay::ChocolutinNote(date)) => {
+                let mail = self.today_mail();
+                let item = MailItem::ChocolutinNote(date);
+                let has_previous = mail.beside(item, -1).is_some();
+                let has_next = mail.beside(item, 1).is_some();
+                let view = if has_previous || has_next {
+                    advent_view::browsable_note_view(date)
+                } else {
+                    advent_view::note_view(date)
+                };
+                let Some(view) = view else {
+                    return Ok(());
+                };
+                return overlay::render_with_chevrons(renderer, &view, has_previous, has_next);
+            }
+            Some(Overlay::RereadAdventDay(selected)) => {
+                let advent = advent::deliveries_in(&self.progress);
+                let Some(view) = advent
+                    .get(selected)
+                    .and_then(|&delivery| advent_view::reread_view(delivery))
+                else {
+                    return Ok(());
+                };
+                return overlay::render_with_chevrons(
+                    renderer,
+                    &view,
+                    day_beside(&advent, selected, -1).is_some(),
+                    day_beside(&advent, selected, 1).is_some(),
+                );
+            }
             Some(Overlay::NeighboursNote) => match self.neighbours_note {
                 Some(note) => views::neighbours_note_view(note),
                 None => return Ok(()),
@@ -1418,7 +1859,11 @@ impl App {
                         &self.read_context(),
                     )
                 };
-                let (has_previous, has_next) = tabs::has_neighbours(self.read_entries(), tab);
+                let (has_previous, has_next) = tabs::has_neighbours(
+                    self.read_entries(),
+                    advent::deliveries_in(&self.progress).len(),
+                    tab,
+                );
                 return overlay::render_with_chevrons(renderer, &view, has_previous, has_next);
             }
             Some(Overlay::Help) => views::help_view(
@@ -1426,6 +1871,7 @@ impl App {
                 count_read(&self.timeline, &self.progress, |entry| {
                     matches!(entry, Entry::Gazette(_))
                 }) > 0,
+                self.state.holiday.is_december,
             ),
             Some(Overlay::Settings(selected)) => match (&self.city_search, &self.diet_editor) {
                 (Some(search), _) => views::city_search_view(search),
@@ -1433,7 +1879,8 @@ impl App {
                 (None, None) => views::settings_view(
                     &self.settings(),
                     selected,
-                    self.clock.mail_hour_on(Local::now().date_naive()) != self.clock.mail_hour(),
+                    self.clock.mail_hour_on(real_time::now().date_naive())
+                        != self.clock.mail_hour(),
                 ),
             },
             Some(Overlay::Badges) => {
@@ -1443,9 +1890,12 @@ impl App {
                     &self.revealed_badges,
                     self.progress.streak,
                     self.progress.sam_cities.len(),
+                    self.state.holiday.is_december,
                 );
             }
             Some(Overlay::Welcome(step)) => return self.render_welcome(renderer, step),
+            Some(Overlay::SantaNote) => views::santa_note_view(),
+            Some(Overlay::Reindeer) => views::reindeer_view(&self.reindeer_draft),
             None => return Ok(()),
         };
         overlay::render_view(renderer, &view)
@@ -1478,7 +1928,7 @@ impl App {
             letters: &self.letters,
             progress: &self.progress,
             clock: &self.clock,
-            reading_hour: Local::now().hour(),
+            reading_hour: real_time::now().hour(),
             riddle_input: self.riddle_input.as_deref(),
             diet_draft: &self.diet_draft,
             from_courrier: is_reread(self.overlay),
@@ -1500,14 +1950,14 @@ impl App {
     }
 
     fn back_to_school(&self) -> NaiveDate {
-        self.clock.next_rollover(Local::now().naive_local())
+        self.clock.next_rollover(real_time::now().naive_local())
     }
 
     fn hold_full_box(&mut self) {
         if self.clock.is_frozen() {
             return;
         }
-        let today = self.clock.mail_date(Local::now().naive_local());
+        let today = self.clock.mail_date(real_time::now().naive_local());
         if let Some(checked_on) = pause::hold_since(
             &mut self.clock,
             &self.timeline,
@@ -1676,21 +2126,31 @@ impl App {
     fn toggle_index(&mut self) {
         self.overlay = match self.overlay {
             Some(Overlay::Index { .. }) => None,
-            _ => Some(self.index_on(tabs::opening_tab(self.read_entries()))),
+            _ => Some(self.index_on(tabs::opening_tab(
+                self.read_entries(),
+                advent::deliveries_in(&self.progress).len(),
+            ))),
         };
     }
 
     fn index_on(&self, tab: Tab) -> Overlay {
-        Overlay::Index {
+        index_opening(
+            self.read_entries(),
+            &advent::deliveries_in(&self.progress),
             tab,
-            selected: self.last_in_tab(tab),
-        }
+        )
+    }
+
+    fn count_in_tab(&self, tab: Tab) -> usize {
+        tabs::count_in(
+            self.read_entries(),
+            advent::deliveries_in(&self.progress).len(),
+            tab,
+        )
     }
 
     fn last_in_tab(&self, tab: Tab) -> usize {
-        tabs::entries_in(self.read_entries(), tab)
-            .len()
-            .saturating_sub(1)
+        self.count_in_tab(tab).saturating_sub(1)
     }
 
     fn select_in_index(&mut self, step: isize) {
@@ -1706,7 +2166,12 @@ impl App {
 
     fn switch_tab(&mut self, step: isize) {
         if let Some(Overlay::Index { tab, .. }) = self.overlay {
-            let tab = tabs::switch_tab(self.read_entries(), tab, step);
+            let tab = tabs::switch_tab(
+                self.read_entries(),
+                advent::deliveries_in(&self.progress).len(),
+                tab,
+                step,
+            );
             self.overlay = Some(self.index_on(tab));
         }
     }
@@ -1716,6 +2181,12 @@ impl App {
             Some(Overlay::Notes(first)) => {
                 let last = views::notes_scroll_limit(&self.release_notes, rows, width);
                 self.overlay = Some(Overlay::Notes(first.saturating_add_signed(step).min(last)));
+            }
+            Some(Overlay::Calendar(selected)) => {
+                self.overlay = Some(Overlay::Calendar(advent_view::step(
+                    selected,
+                    step * advent_view::COLUMNS as isize,
+                )));
             }
             Some(Overlay::Settings(selected)) => {
                 let last = self.settings().rows().len() - 1;
@@ -1746,10 +2217,19 @@ impl App {
     }
 
     fn reread_selected(&mut self) {
-        if let Some(Overlay::Index { tab, selected }) = self.overlay
-            && let Some(&index) = tabs::entries_in(self.read_entries(), tab).get(selected)
-        {
-            self.open_letter_from(index, Some((tab, selected)));
+        match self.overlay {
+            Some(Overlay::Index {
+                tab: Tab::Advent,
+                selected,
+            }) if selected < self.count_in_tab(Tab::Advent) => {
+                self.overlay = Some(Overlay::RereadAdventDay(selected));
+            }
+            Some(Overlay::Index { tab, selected }) => {
+                if let Some(&index) = tabs::entries_in(self.read_entries(), tab).get(selected) {
+                    self.open_letter_from(index, Some((tab, selected)));
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1759,7 +2239,11 @@ impl App {
                 Overlay::NewBadge(_)
                 | Overlay::NoteBadge(_)
                 | Overlay::Notes(_)
-                | Overlay::PostmanNote,
+                | Overlay::PostmanNote
+                | Overlay::Chocolate(_)
+                | Overlay::ChocolutinIntroduction(_)
+                | Overlay::ChocolutinSpeech(_)
+                | Overlay::ChocolutinNote(_),
             ) => self.overlay = closed_overlay(self.overlay),
             Some(Overlay::Settings(_)) => self.change_setting(1),
             Some(Overlay::Letter { .. }) if self.is_diet_letter_waiting() => self.send_diets(),
@@ -1874,7 +2358,7 @@ impl App {
             return;
         }
         let mut clock = self.clock.clone();
-        clock.change_mail_hour(hour, Local::now().naive_local());
+        clock.change_mail_hour(hour, real_time::now().naive_local());
         self.progress
             .set_previous_mail_hour(clock.previous_mail_hour());
         if self.progress.try_save().is_ok() && Config::save(Setting::MailHour(hour)).is_ok() {
@@ -2032,8 +2516,19 @@ impl App {
                 });
             }
             Some(Overlay::Letter { .. }) => self.browse_letters(step),
+            Some(Overlay::ChocolutinNote(_)) => self.browse_mail(step),
+            Some(Overlay::RereadAdventDay(selected)) => {
+                if let Some(beside) =
+                    day_beside(&advent::deliveries_in(&self.progress), selected, step)
+                {
+                    self.overlay = Some(Overlay::RereadAdventDay(beside));
+                }
+            }
             Some(Overlay::Index { .. }) => self.switch_tab(step),
             Some(Overlay::Settings(_)) => self.change_setting(step),
+            Some(Overlay::Calendar(selected)) => {
+                self.overlay = Some(Overlay::Calendar(advent_view::step(selected, step)));
+            }
             _ => {}
         }
     }
@@ -2144,6 +2639,8 @@ impl App {
             self.collect_badges();
             self.open_holiday_box();
             self.open_pending_badge();
+            self.bring_chocolate();
+            self.update_santa_visit();
             self.update_welcome(term_width, term_height);
             self.update_toasts(term_width);
             self.refresh_rain_alert();
@@ -2186,6 +2683,12 @@ impl App {
                         self.handle_city_key(key_event.code);
                     }
                     Event::Key(key_event)
+                        if matches!(self.overlay, Some(Overlay::Reindeer))
+                            && !key_event.modifiers.contains(KeyModifiers::CONTROL) =>
+                    {
+                        self.handle_reindeer_key(key_event.code);
+                    }
+                    Event::Key(key_event)
                         if self.diet_editor.is_some()
                             && !key_event.modifiers.contains(KeyModifiers::CONTROL) =>
                     {
@@ -2215,8 +2718,12 @@ impl App {
                             _ if matches!(self.overlay, Some(Overlay::NeighboursNote)) => {
                                 self.press_neighbours_note_key(key_event.code);
                             }
+                            _ if matches!(self.overlay, Some(Overlay::SantaNote)) => {
+                                self.overlay = Some(santa_note_after_key(key_event.code));
+                            }
                             KeyCode::Char('c') | KeyCode::Char('C') => self.press_mail(),
                             KeyCode::Char('b') | KeyCode::Char('B') => self.toggle_badges(),
+                            KeyCode::Char('v') | KeyCode::Char('V') => self.toggle_calendar(),
                             KeyCode::Char(key @ '1'..='8') => self.press_number(key),
                             KeyCode::Char('a') | KeyCode::Char('A') => self.toggle_album(),
                             KeyCode::Char('h') | KeyCode::Char('H') => self.toggle_help(),
@@ -2232,6 +2739,12 @@ impl App {
                             KeyCode::Right => self.browse(1),
                             _ => {}
                         }
+                        self.chocolutin_step = step_after_key(
+                            previous,
+                            self.overlay,
+                            key_event.code,
+                            self.chocolutin_step,
+                        );
                         requeue_replaced_badge(previous, self.overlay, &mut self.pending_badges);
                         self.mark_notes_seen_when_left(previous);
                     }
@@ -2504,6 +3017,667 @@ mod tests {
         let overlay = next_overlay(opening_overlay(false, true, None), &mut pending);
         assert!(matches!(overlay, Some(Overlay::Welcome(_))));
         assert_eq!(pending.len(), 1);
+    }
+
+    #[test]
+    fn test_chocolutin_comes_once_on_the_first_launch_of_an_advent_day() {
+        let mut progress = Progress::default();
+        assert_eq!(
+            chocolate_due_on_launch(true, &progress, date(2026, 12, 1)),
+            Some(1)
+        );
+        progress.receive_advent_day(2026, 1);
+        assert_eq!(
+            chocolate_due_on_launch(true, &progress, date(2026, 12, 1)),
+            None
+        );
+        assert_eq!(
+            chocolate_due_on_launch(true, &progress, date(2026, 12, 24)),
+            Some(24)
+        );
+        for (month, day) in [(11, 30), (12, 25), (12, 26)] {
+            assert_eq!(
+                chocolate_due_on_launch(true, &progress, date(2026, month, day)),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn test_chocolutin_stays_home_in_simulations() {
+        let progress = Progress::default();
+        assert!(is_real_date(false, None));
+        assert!(!is_real_date(true, None));
+        assert!(!is_real_date(false, NonZeroU16::new(3)));
+        assert_eq!(
+            chocolate_due_on_launch(false, &progress, date(2026, 12, 2)),
+            None
+        );
+    }
+
+    #[test]
+    fn test_chocolutin_leaves_a_note_for_the_day_the_game_stayed_closed() {
+        let mut progress = Progress::default();
+        progress.receive_advent_day(2026, 1);
+        let today = date(2026, 12, 3);
+        assert_eq!(first_chocolutin_note(true, &progress, today, None), Some(2));
+        assert_eq!(chocolate_due_on_launch(true, &progress, today), Some(3));
+        progress.receive_advent_day(2026, 3);
+        assert_eq!(first_chocolutin_note(true, &progress, today, None), Some(2));
+    }
+
+    #[test]
+    fn test_no_note_for_the_day_chocolutin_is_still_bringing_after_midnight() {
+        let mut progress = Progress::default();
+        progress.receive_advent_day(2026, 1);
+        progress.receive_advent_day(2026, 2);
+        let after_midnight = date(2026, 12, 4);
+        assert_eq!(
+            first_chocolutin_note(true, &progress, after_midnight, None),
+            Some(3)
+        );
+        assert_eq!(
+            first_chocolutin_note(true, &progress, after_midnight, Some(3)),
+            None
+        );
+        for step in [
+            Overlay::ChocolutinIntroduction(3),
+            Overlay::ChocolutinSpeech(3),
+            Overlay::Chocolate(3),
+        ] {
+            assert_eq!(
+                first_chocolutin_note(true, &progress, after_midnight, step_day(Some(step))),
+                None
+            );
+        }
+        assert_eq!(
+            step_day(Some(Overlay::ChocolutinNote(date(2026, 12, 3)))),
+            None
+        );
+    }
+
+    #[test]
+    fn test_reading_a_note_gives_its_chocolate_to_the_calendar() {
+        let mut progress = Progress::default();
+        let today = date(2026, 12, 5);
+        assert_eq!(first_chocolutin_note(true, &progress, today, None), Some(1));
+        progress.receive_advent_day(2026, 1);
+        assert_eq!(first_chocolutin_note(true, &progress, today, None), Some(2));
+        progress.receive_advent_day(2026, 2);
+        assert_eq!(first_chocolutin_note(true, &progress, today, None), Some(3));
+        let cells = advent::cells(&progress.advent_days(2026), today);
+        assert!(matches!(cells[1], advent::Cell::Received(_)));
+        assert!(matches!(cells[2], advent::Cell::Missed));
+    }
+
+    #[test]
+    fn test_reading_a_note_lists_it_in_the_advent_tab() {
+        let mut progress = Progress::default();
+        assert!(advent::deliveries_in(&progress).is_empty());
+        assert!(read_chocolutin_note(&mut progress, date(2026, 12, 2)));
+        assert_eq!(
+            advent::deliveries_in(&progress),
+            vec![Delivery::Note(date(2026, 12, 2))]
+        );
+        assert_eq!(progress.advent_days(2026), BTreeSet::from([2]));
+        assert!(!read_chocolutin_note(&mut progress, date(2026, 12, 2)));
+    }
+
+    #[test]
+    fn test_first_visit_of_chocolutin_lists_its_day_in_the_advent_tab() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        let advent = advent::deliveries_in(&progress);
+        assert_eq!(advent, vec![Delivery::InPerson(date(2026, 12, 1))]);
+        assert_eq!(tabs::opening_tab(&[], advent.len()), Tab::Advent);
+    }
+
+    #[test]
+    fn test_chocolate_received_in_person_is_not_a_note() {
+        let mut progress = Progress::default();
+        progress.receive_advent_day(2026, 3);
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        assert_eq!(
+            advent::deliveries_in(&progress),
+            vec![
+                Delivery::InPerson(date(2026, 12, 3)),
+                Delivery::Note(date(2026, 12, 2))
+            ]
+        );
+    }
+
+    #[test]
+    fn test_received_days_stay_in_the_advent_tab_in_january() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        read_chocolutin_note(&mut progress, date(2026, 12, 4));
+        assert!(progress.advent_days(2027).is_empty());
+        assert_eq!(
+            advent::deliveries_in(&progress),
+            vec![
+                Delivery::Note(date(2026, 12, 4)),
+                Delivery::Note(date(2026, 12, 2)),
+                Delivery::InPerson(date(2026, 12, 1))
+            ]
+        );
+    }
+
+    #[test]
+    fn test_advent_tab_opens_on_the_newest_day() {
+        let mut progress = Progress::default();
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        progress.receive_chocolutin_visit(2026, 4);
+        let advent = advent::deliveries_in(&progress);
+        let read = [(1, Entry::Main(0)), (2, Entry::Main(1))];
+
+        let opened = index_opening(&[], &advent, tabs::opening_tab(&[], advent.len()));
+        let switched = index_opening(
+            &read,
+            &advent,
+            tabs::switch_tab(&read, advent.len(), Tab::Letters, 1),
+        );
+
+        for overlay in [opened, switched] {
+            let Overlay::Index {
+                tab: Tab::Advent,
+                selected,
+            } = overlay
+            else {
+                panic!("expected the Advent tab");
+            };
+            assert_eq!(advent[selected], Delivery::InPerson(date(2026, 12, 4)));
+        }
+        assert!(matches!(
+            index_opening(&read, &advent, Tab::Letters),
+            Overlay::Index {
+                tab: Tab::Letters,
+                selected: 1
+            }
+        ));
+    }
+
+    #[test]
+    fn test_arrows_move_between_reread_days_inside_the_tab() {
+        let advent = [
+            Delivery::InPerson(date(2026, 12, 4)),
+            Delivery::Note(date(2026, 12, 2)),
+        ];
+        assert_eq!(day_beside(&advent, 0, 1), Some(1));
+        assert_eq!(day_beside(&advent, 1, -1), Some(0));
+        assert_eq!(day_beside(&advent, 1, 1), None);
+        assert_eq!(day_beside(&advent, 0, -1), None);
+    }
+
+    #[test]
+    fn test_rereading_a_day_gives_nothing_and_changes_no_save() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        let before = serde_json::to_string(&progress).unwrap();
+        for delivery in advent::deliveries_in(&progress) {
+            assert!(advent_view::reread_view(delivery).is_some());
+        }
+        assert_eq!(serde_json::to_string(&progress).unwrap(), before);
+        assert!(!read_chocolutin_note(&mut progress, date(2026, 12, 2)));
+        assert!(!progress.receive_chocolutin_visit(2026, 1));
+    }
+
+    #[test]
+    fn test_todays_notes_are_the_days_missed_as_of_today_only() {
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        let today = date(2026, 12, 5);
+
+        assert_eq!(advent::missed_notes(true, &progress, today, None), [3, 4]);
+        assert_eq!(advent::missed_notes(true, &progress, today, Some(4)), [3]);
+        assert!(advent::missed_notes(false, &progress, today, None).is_empty());
+    }
+
+    #[test]
+    fn test_relaunch_the_same_day_keeps_the_notes_lot_even_once_read() {
+        let mut progress = Progress::default();
+        progress.started_on = Some("2026-11-20".to_string());
+        let today = date(2026, 12, 5);
+        let (morning, is_new) = advent::settle_todays_notes(&mut progress, true, today, Some(5));
+        assert!(is_new);
+        assert_eq!(morning.days, [1, 2, 3, 4]);
+        read_chocolutin_note(&mut progress, date(2026, 12, 1));
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+
+        let saved = serde_json::to_string(&progress).unwrap();
+        let mut relaunched: Progress = serde_json::from_str(&saved).unwrap();
+        let (relaunch, is_new) = advent::settle_todays_notes(&mut relaunched, true, today, Some(5));
+        assert!(!is_new);
+        assert_eq!(relaunch, morning);
+
+        let (tomorrow, is_new) =
+            advent::settle_todays_notes(&mut relaunched, true, date(2026, 12, 6), Some(6));
+        assert!(is_new);
+        assert_eq!(tomorrow.days, [3, 4, 5]);
+    }
+
+    #[test]
+    fn test_game_started_in_december_gets_no_note_before_its_start() {
+        let mut progress = Progress::default();
+        progress.started_on = Some("2026-12-05".to_string());
+        let today = date(2026, 12, 5);
+        assert!(advent::missed_notes(true, &progress, today, Some(5)).is_empty());
+        assert_eq!(first_chocolutin_note(true, &progress, today, Some(5)), None);
+        assert_eq!(chocolate_due_on_launch(true, &progress, today), Some(5));
+        assert!(matches!(
+            advent::cells(&progress.advent_days(2026), today)[0],
+            advent::Cell::Missed
+        ));
+
+        progress.started_on = Some("2026-11-20".to_string());
+        assert_eq!(
+            advent::missed_notes(true, &progress, today, Some(5)),
+            [1, 2, 3, 4]
+        );
+        progress.started_on = None;
+        assert_eq!(
+            first_chocolutin_note(true, &progress, today, Some(5)),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn test_absence_mail_gives_each_day_note_then_its_letters_in_date_order() {
+        let clock = StoryClock::new(date(2026, 11, 28), 9);
+        let today = clock.day_of(date(2026, 12, 5));
+        let timeline =
+            Timeline::for_village(letters::defaults().len(), &clock, today, Recipes::default());
+        let mut progress = Progress::default();
+        progress.receive_chocolutin_visit(2026, 1);
+        let (notes, _) =
+            advent::settle_todays_notes(&mut progress, true, date(2026, 12, 5), Some(5));
+        let available = timeline.delivered_by(today);
+        let mail = today_mail::today_mail(&notes, &timeline, &clock, 0..available);
+        let letter_date = |index| clock.date_of(timeline.mail_at(index).unwrap().0);
+
+        let mut walked = Vec::new();
+        let mut open = None;
+        while let Some(item) = mail.next(open, |item| walked.contains(&item)) {
+            walked.push(item);
+            open = Some(item);
+        }
+        let dated: Vec<(NaiveDate, bool)> = walked
+            .iter()
+            .map(|&item| match item {
+                MailItem::ChocolutinNote(date) => (date, false),
+                MailItem::Letter(index) => (letter_date(index), true),
+            })
+            .collect();
+        let mut sorted = dated.clone();
+        sorted.sort();
+        assert_eq!(dated, sorted);
+        assert_eq!(walked.len(), 3 + available);
+        for day in 2..=4 {
+            let at = walked
+                .iter()
+                .position(|&item| item == MailItem::ChocolutinNote(date(2026, 12, day)))
+                .unwrap();
+            assert!(dated[..at].iter().all(|&(date, _)| date < dated[at].0));
+            assert!(
+                dated[at + 1..]
+                    .iter()
+                    .all(|&(after, is_letter)| is_letter || after > dated[at].0)
+            );
+        }
+        let letters: Vec<usize> = walked
+            .iter()
+            .filter_map(|&item| match item {
+                MailItem::Letter(index) => Some(index),
+                MailItem::ChocolutinNote(_) => None,
+            })
+            .collect();
+        assert_eq!(letters, (0..available).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn test_mail_read_state_follows_the_save_without_changing_it() {
+        let mut progress = Progress::default();
+        progress.letters_read = 2;
+        read_chocolutin_note(&mut progress, date(2026, 12, 2));
+        let before = serde_json::to_string(&progress).unwrap();
+
+        assert!(is_mail_read(&progress, MailItem::Letter(1)));
+        assert!(!is_mail_read(&progress, MailItem::Letter(2)));
+        assert!(is_mail_read(
+            &progress,
+            MailItem::ChocolutinNote(date(2026, 12, 2))
+        ));
+        assert!(!is_mail_read(
+            &progress,
+            MailItem::ChocolutinNote(date(2026, 12, 3))
+        ));
+        assert!(!read_chocolutin_note(&mut progress, date(2026, 12, 2)));
+        assert_eq!(serde_json::to_string(&progress).unwrap(), before);
+    }
+
+    #[test]
+    fn test_arrows_and_mail_key_start_from_the_open_mail_only() {
+        let note = date(2026, 12, 2);
+        assert_eq!(
+            open_mail_item(Some(Overlay::ChocolutinNote(note))),
+            Some(MailItem::ChocolutinNote(note))
+        );
+        assert_eq!(
+            open_mail_item(Some(Overlay::Letter {
+                index: 3,
+                from: None
+            })),
+            Some(MailItem::Letter(3))
+        );
+        assert_eq!(
+            open_mail_item(Some(Overlay::Letter {
+                index: 3,
+                from: Some((Tab::Letters, 0))
+            })),
+            None
+        );
+        assert_eq!(open_mail_item(Some(Overlay::RereadAdventDay(0))), None);
+    }
+
+    #[test]
+    fn test_escape_on_a_mail_note_closes_without_opening_the_courrier() {
+        assert!(closed_overlay(Some(Overlay::ChocolutinNote(date(2026, 12, 2)))).is_none());
+    }
+
+    #[test]
+    fn test_reread_day_ignores_the_mail_key_and_goes_back_to_the_advent_tab() {
+        let reread = Some(Overlay::RereadAdventDay(1));
+        assert!(is_reread(reread));
+        assert!(!is_reread(Some(Overlay::ChocolutinNote(date(2026, 12, 2)))));
+        assert!(matches!(
+            closed_overlay(reread),
+            Some(Overlay::Index {
+                tab: Tab::Advent,
+                selected: 1
+            })
+        ));
+    }
+
+    #[test]
+    fn test_chocolutin_leaves_no_note_in_simulations() {
+        assert_eq!(
+            first_chocolutin_note(false, &Progress::default(), date(2026, 12, 5), None),
+            None
+        );
+    }
+
+    #[test]
+    fn test_chocolutin_waits_for_the_launch_cards_then_gives_the_chocolate() {
+        let holiday_box = Holiday::christmas().holiday_box().map(Overlay::HolidayBox);
+        assert_eq!(
+            chocolutin_move(Some(24), holiday_box, None, false, false),
+            ChocolutinMove::Wait
+        );
+        assert_eq!(
+            chocolutin_move(Some(24), Some(Overlay::Notes(0)), None, false, false),
+            ChocolutinMove::Wait
+        );
+        assert_eq!(
+            chocolutin_move(Some(24), None, None, false, false),
+            ChocolutinMove::Visit
+        );
+        assert_eq!(
+            chocolutin_move(Some(24), None, None, true, false),
+            ChocolutinMove::Wait
+        );
+        assert_eq!(
+            chocolutin_move(Some(24), holiday_box, None, true, true),
+            ChocolutinMove::Wait
+        );
+        assert_eq!(
+            chocolutin_move(Some(24), None, None, true, true),
+            ChocolutinMove::Give(24)
+        );
+        assert_eq!(
+            chocolutin_move(
+                None,
+                Some(Overlay::Badges),
+                Some(Overlay::Chocolate(24)),
+                true,
+                true
+            ),
+            ChocolutinMove::Wait
+        );
+        assert_eq!(
+            chocolutin_move(
+                None,
+                Some(Overlay::ChocolutinIntroduction(24)),
+                Some(Overlay::ChocolutinIntroduction(24)),
+                true,
+                true
+            ),
+            ChocolutinMove::Wait
+        );
+        assert_eq!(
+            chocolutin_move(None, None, Some(Overlay::ChocolutinSpeech(24)), true, true),
+            ChocolutinMove::Wait
+        );
+        assert_eq!(
+            chocolutin_move(None, Some(Overlay::Badges), None, true, true),
+            ChocolutinMove::Leave
+        );
+    }
+
+    #[test]
+    fn test_chocolutin_introduces_himself_once_then_speaks_before_the_chocolate() {
+        let first = chocolate_overlay(3, false);
+        assert!(matches!(first, Overlay::ChocolutinIntroduction(3)));
+        let speech = closed_overlay(Some(first));
+        assert!(matches!(speech, Some(Overlay::ChocolutinSpeech(3))));
+        assert!(matches!(
+            closed_overlay(speech),
+            Some(Overlay::Chocolate(3))
+        ));
+        assert!(matches!(
+            chocolate_overlay(4, true),
+            Overlay::ChocolutinSpeech(4)
+        ));
+        assert!(closed_overlay(Some(Overlay::Chocolate(4))).is_none());
+    }
+
+    fn open_then_close(step: Overlay, code: KeyCode, opened: Overlay) -> Option<Overlay> {
+        let pending = step_after_key(Some(step), Some(opened), code, Some(step));
+        assert!(
+            matches!(resumed_step(Some(opened), pending), Some(kept) if is_chocolutin_step(Some(kept)))
+        );
+        let pending = step_after_key(Some(opened), None, KeyCode::Esc, pending);
+        resumed_step(None, pending)
+    }
+
+    #[test]
+    fn test_other_windows_keep_chocolutin_step_waiting_underneath() {
+        for step in [
+            Overlay::ChocolutinIntroduction(2),
+            Overlay::ChocolutinSpeech(2),
+            Overlay::Chocolate(2),
+        ] {
+            for (code, opened) in [
+                (KeyCode::Char('b'), Overlay::Badges),
+                (KeyCode::Char('h'), Overlay::Help),
+                (KeyCode::Char('v'), Overlay::Calendar(2)),
+                (KeyCode::Char('s'), Overlay::Settings(0)),
+            ] {
+                let back = open_then_close(step, code, opened);
+                assert_eq!(
+                    std::mem::discriminant(&back.unwrap()),
+                    std::mem::discriminant(&step)
+                );
+                assert_eq!(received_chocolate(Some(opened)), None);
+            }
+        }
+    }
+
+    #[test]
+    fn test_reading_a_note_during_the_speech_brings_the_speech_back_after() {
+        let speech = Overlay::ChocolutinSpeech(3);
+        let note = Overlay::ChocolutinNote(date(2026, 12, 2));
+        let mut progress = Progress::default();
+        progress.receive_advent_day(2026, 2);
+        for code in [KeyCode::Esc, KeyCode::Enter] {
+            let pending =
+                step_after_key(Some(speech), Some(note), KeyCode::Char('c'), Some(speech));
+            assert!(matches!(
+                resumed_step(Some(note), pending),
+                Some(Overlay::ChocolutinSpeech(3))
+            ));
+            assert_eq!(received_chocolate(Some(note)), None);
+            let pending = step_after_key(Some(note), closed_overlay(Some(note)), code, pending);
+            assert!(matches!(
+                resumed_step(None, pending),
+                Some(Overlay::ChocolutinSpeech(3))
+            ));
+        }
+        assert!(!progress.advent_days(2026).contains(&3));
+        assert_eq!(
+            chocolate_due_on_launch(true, &progress, date(2026, 12, 3)),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn test_only_enter_or_escape_on_the_step_moves_it_forward() {
+        let speech = Some(Overlay::ChocolutinSpeech(2));
+        let card = closed_overlay(speech);
+        let pending = step_after_key(speech, card, KeyCode::Enter, speech);
+        assert!(matches!(pending, Some(Overlay::Chocolate(2))));
+        let pending = step_after_key(card, None, KeyCode::Esc, pending);
+        assert!(pending.is_none());
+        assert!(resumed_step(None, pending).is_none());
+    }
+
+    #[test]
+    fn test_quitting_during_the_speech_brings_chocolutin_back() {
+        let mut progress = Progress::default();
+        progress.chocolutin_introduced = true;
+        for overlay in [
+            Overlay::ChocolutinIntroduction(1),
+            Overlay::ChocolutinSpeech(1),
+        ] {
+            assert_eq!(received_chocolate(Some(overlay)), None);
+        }
+        assert_eq!(
+            chocolate_due_on_launch(true, &progress, date(2026, 12, 1)),
+            Some(1)
+        );
+        assert_eq!(received_chocolate(Some(Overlay::Chocolate(1))), Some(1));
+    }
+
+    #[test]
+    fn test_chocolutin_friend_is_earned_after_twenty_four_visits() {
+        let mut progress = Progress::default();
+        for day in 1..24 {
+            progress.receive_chocolutin_visit(2026, day);
+            assert_eq!(chocolutin_friend(&progress, 2026), None);
+        }
+        progress.receive_chocolutin_visit(2026, 24);
+        assert_eq!(
+            chocolutin_friend(&progress, 2026),
+            Some(badges::CHOCOLUTIN_FRIEND)
+        );
+        let mut earned = BTreeSet::new();
+        let awards = earn(
+            &mut earned,
+            chocolutin_friend(&progress, 2026).into_iter().collect(),
+        );
+        assert_eq!(awards.len(), 1);
+        assert_eq!(awards[0].badge.name, "Ami de Chocolutin");
+    }
+
+    #[test]
+    fn test_day_filled_by_a_chocolutin_note_keeps_the_badge_away() {
+        let mut progress = Progress::default();
+        for day in (1..=24).filter(|&day| day != 3) {
+            progress.receive_chocolutin_visit(2026, day);
+        }
+        progress.receive_advent_day(2026, 3);
+        assert!(advent::is_complete(&progress.advent_days(2026)));
+        assert_eq!(chocolutin_friend(&progress, 2026), None);
+    }
+
+    #[test]
+    fn test_chocolutin_friend_can_be_earned_the_year_after_a_missed_day() {
+        let mut progress = Progress::default();
+        for day in 2..=24 {
+            progress.receive_chocolutin_visit(2026, day);
+        }
+        progress.receive_advent_day(2026, 1);
+        assert_eq!(chocolutin_friend(&progress, 2026), None);
+        for day in 1..=24 {
+            progress.receive_chocolutin_visit(2027, day);
+        }
+        assert_eq!(
+            chocolutin_friend(&progress, 2027),
+            Some(badges::CHOCOLUTIN_FRIEND)
+        );
+    }
+
+    #[test]
+    fn test_calendar_key_works_only_in_december() {
+        assert!(toggled_calendar(None, false, date(2026, 11, 30)).is_none());
+        assert!(matches!(
+            toggled_calendar(Some(Overlay::Help), false, date(2026, 1, 4)),
+            Some(Overlay::Help)
+        ));
+        assert!(matches!(
+            toggled_calendar(None, true, date(2026, 12, 9)),
+            Some(Overlay::Calendar(9))
+        ));
+        assert!(matches!(
+            toggled_calendar(Some(Overlay::Help), true, date(2026, 12, 31)),
+            Some(Overlay::Calendar(24))
+        ));
+        assert!(toggled_calendar(Some(Overlay::Calendar(3)), true, date(2026, 12, 9)).is_none());
+    }
+
+    #[test]
+    fn test_santa_comes_on_a_real_christmas_launch_only() {
+        let christmas = NaiveDate::from_ymd_opt(2026, 12, 25).unwrap();
+        let progress = Progress::default();
+        assert!(santa_due_on_launch(true, &progress, christmas));
+        assert!(!santa_due_on_launch(false, &progress, christmas));
+        assert!(!santa_due_on_launch(
+            true,
+            &progress,
+            christmas.succ_opt().unwrap()
+        ));
+    }
+
+    #[test]
+    fn test_santa_note_opens_once_the_sleigh_has_left_until_the_reindeer_is_named() {
+        let christmas = NaiveDate::from_ymd_opt(2026, 12, 25).unwrap();
+        let mut progress = Progress::default();
+        progress.welcome_reindeer(christmas);
+        let awaits = progress.awaits_reindeer_name(christmas);
+        assert!(santa_visit_overlay(true, true, awaits).is_none());
+        assert!(santa_visit_overlay(false, false, awaits).is_none());
+        assert!(matches!(
+            santa_visit_overlay(true, false, awaits),
+            Some(Overlay::SantaNote)
+        ));
+        progress.name_reindeer("Comète");
+        let awaits = progress.awaits_reindeer_name(christmas);
+        assert!(santa_visit_overlay(true, false, awaits).is_none());
+        let next_day = christmas.succ_opt().unwrap();
+        let mut unnamed = Progress::default();
+        unnamed.welcome_reindeer(christmas);
+        assert!(santa_visit_overlay(true, false, unnamed.awaits_reindeer_name(next_day)).is_none());
+    }
+
+    #[test]
+    fn test_santa_note_leads_to_the_naming_card_only() {
+        for code in [KeyCode::Enter, KeyCode::Esc] {
+            assert!(matches!(santa_note_after_key(code), Overlay::Reindeer));
+        }
+        for code in [KeyCode::Char('c'), KeyCode::Char('a'), KeyCode::Left] {
+            assert!(matches!(santa_note_after_key(code), Overlay::SantaNote));
+        }
     }
 
     fn holiday_box_title(overlay: Option<Overlay>) -> Option<&'static str> {
@@ -3117,7 +4291,7 @@ mod tests {
     #[test]
     fn test_fresh_progress_starts_on_day_one() {
         let mut progress = Progress::default();
-        progress.started_on = Some(Local::now().format(DATE_FORMAT).to_string());
+        progress.started_on = Some(real_time::now().format(DATE_FORMAT).to_string());
         for mail_hour in [0, 23] {
             assert_eq!(StoryClock::for_progress(&progress, mail_hour).today(), 1);
         }
