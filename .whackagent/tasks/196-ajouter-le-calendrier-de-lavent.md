@@ -51,6 +51,8 @@ created: 2026-11-27
 
 ## Verification
 
+round 9: manual validation — not run by agent.
+
 round 8: manual validation — not run by agent.
 
 round 7: manual validation — not run by agent.
@@ -129,4 +131,12 @@ round 1: build + tests only — date réelle non simulable (27/11), Chocolutin n
 - Changes (implementer) : `src/app.rs` — étape de Chocolutin en attente (présentation, bulle, carte) mémorisée et rouverte dès qu'aucune fenêtre n'est ouverte ; seuls Entrée/Echap sur l'étape avancent ; Chocolutin reste à la porte tant qu'une étape attend ; jour reçu à l'ouverture de la carte ; une carte de Badge gagnée entre-temps passe avant.
 - Review : deferred. Verify : manual, run: yours.
 - Build : clippy OK, fmt OK, tests 184 + 673 + 10 + 7 + 3 + 5, 0 échec.
+
+### Round 9 — 2026-11-30
+
+- Asked : « le ventre de Chocolutin est transparent quand il part ».
+- Triage : défaut visuel, inline.
+- Changes (inline) : `src/animation/chocolutin.rs` — ligne du corps pleine `/████\` (vert) : le plateau vide `[  ]` au départ laisse voir le corps, plus le décor.
+- Review : deferred. Verify : manual, run: yours.
+- Build : clippy OK, fmt OK, tests 184 + 673 (+ suites annexes), 0 échec.
 
