@@ -41,6 +41,8 @@ stacked on: #196 (wa/196-ajouter-le-calendrier-de-lavent)
 
 ## Verification
 
+round 6: manual validation — not run by agent.
+
 round 5: manual validation — not run by agent.
 
 round 4: manual validation — not run by agent.
@@ -82,7 +84,14 @@ round 1: build + tests only — date réelle non simulable (27/11). À tester : 
 - Asked : suite du tour 7 de #196 (bulle de Chocolutin).
 - Triage : rebase sur #196 ; conflits src/advent/view.rs, src/app.rs résolus par l'implementer.
 - Changes : `Overlay` garde `ChocolutinSpeech` et `ChocolutinNote` ; mots inchangés (carte : mot + « — Chocolutin » + chocolat), pas de bulle (Chocolutin absent).
-- Note : `[c]` pendant la bulle ouvre un mot non lu et saute la carte du jour ; Chocolutin revient au prochain lancement du jour.
 - Review : deferred. Verify : manual, run: yours.
 - Build : clippy OK, fmt OK, tests 184 + 681 (+ suites annexes), 0 échec.
+
+### Round 6 — 2026-11-30
+
+- Asked : suite du tour 8 de #196 (étape de Chocolutin en attente sous les autres fenêtres).
+- Triage : rebase sur #196 ; conflit src/app.rs résolu par l'implementer.
+- Changes : `[c]` pendant la bulle ouvre le mot non lu par-dessus ; en le fermant, la bulle revient ; le chocolat du jour reste à donner. Test `test_reading_a_note_during_the_speech_brings_the_speech_back_after`.
+- Review : deferred. Verify : manual, run: yours.
+- Build : clippy OK, fmt OK, tests 184 + 684 (+ suites annexes), 0 échec.
 
