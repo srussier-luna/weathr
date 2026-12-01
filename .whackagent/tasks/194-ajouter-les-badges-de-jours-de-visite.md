@@ -1,6 +1,6 @@
 ---
 issue: 194
-status: to-test
+status: to-close
 wiki: [[mail]], [[animation]]
 note: "ajouter des badges ouvert x fois, pas forcement d'affilé, compte le nom de jours ou l'app est ouverte mais pas grave si on saute des jours, mettre ouvert 100 jours et ouvert 365 jours dans fidelité — pour la 1.9"
 created: 2026-11-27
@@ -43,6 +43,14 @@ created: 2026-11-27
 - Build : clippy OK, build OK, fmt OK, tests 179 + 641 + 10 + 7 + 3 + 5, 0 échec.
 
 ## Review
+
+### Round validation — 2026-12-01
+
+- Verifier round 1 (4 lenses ✓) : 2 mineurs — [correctness] en-tête « Série en cours… » trop long pour un cadre étroit (le bord écrase le texte) · [style] espace simple avant « : » au lieu de U+202F.
+- Autofix (inline, PM) : en-tête en deux parties jointes par `pack(…, " · ", inner)` comme le pied de page ; `\u{202F}` ; test `test_badges_header_wraps_inside_narrow_boxes` (lignes exactes à 40 colonnes).
+- Rounds 2–3 : clean. Clippy OK (`-A clippy::double_must_use`), tests 179 + 642 + 10 + 7 + 3 + 5, 0 échec.
+- Wiki : mail.md (Fidélité, `visit_days`), glossaire (Jours de visite, Habitué, Pilier du village).
+- Attention : `sprint/1-9` part de `develop` d'avant le sprint Avent ; conflits probables à la PR du sprint 1.9 (badges.rs, progress, en-tête des Badges).
 
 ## Verification
 

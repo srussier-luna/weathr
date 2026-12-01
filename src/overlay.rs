@@ -430,11 +430,13 @@ fn badge_lines(
     sam_cities: usize,
     inner: usize,
 ) -> BadgeLines {
-    let mut lines = vec![format!(
-        "Série en cours : {} d'affilée · {} de visite",
-        days(streak),
-        days(visit_days)
-    )];
+    let streak_part = format!("Série en cours\u{202F}: {} d'affilée", days(streak));
+    let visit_part = format!("{} de visite", days(visit_days));
+    let mut lines = pack(
+        [streak_part.as_str(), visit_part.as_str()].into_iter(),
+        " · ",
+        inner,
+    );
     let mut highlights = Vec::new();
 
     for kind in KINDS {
@@ -740,16 +742,24 @@ mod tests {
         };
         assert_eq!(
             header(1, 1),
-            "Série en cours : 1 jour d'affilée · 1 jour de visite"
+            "Série en cours\u{202F}: 1 jour d'affilée · 1 jour de visite"
         );
         assert_eq!(
             header(1, 2),
-            "Série en cours : 1 jour d'affilée · 2 jours de visite"
+            "Série en cours\u{202F}: 1 jour d'affilée · 2 jours de visite"
         );
         assert_eq!(
             header(3, 150),
-            "Série en cours : 3 jours d'affilée · 150 jours de visite"
+            "Série en cours\u{202F}: 3 jours d'affilée · 150 jours de visite"
         );
+    }
+
+    #[test]
+    fn test_badges_header_wraps_inside_narrow_boxes() {
+        let earned = BTreeSet::new();
+        let lines = badge_lines(&earned, &BTreeSet::new(), 365, 1000, 0, 40).lines;
+        assert_eq!(lines[0], "Série en cours\u{202F}: 365 jours d'affilée");
+        assert_eq!(lines[1], "1000 jours de visite");
     }
 
     #[test]
