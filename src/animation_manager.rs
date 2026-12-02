@@ -659,7 +659,13 @@ impl AnimationManager {
 
         if let Some(year) = holiday.new_year {
             self.new_year_banner.update();
-            self.new_year_banner.render(renderer, term_width, year)?;
+            if holiday.is_new_year_eve_or_day {
+                let horizon_y = term_height.saturating_sub(WorldScene::GROUND_HEIGHT);
+                self.new_year_banner
+                    .render_big(renderer, term_width, horizon_y)?;
+            } else {
+                self.new_year_banner.render(renderer, term_width, year)?;
+            }
         }
 
         Ok(())
