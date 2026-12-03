@@ -422,19 +422,6 @@ mod tests {
     }
 
     #[test]
-    fn test_new_year_eve_and_day_hold_at_noon() {
-        let at_noon = |year, month, day| {
-            let noon = date(year, month, day).and_hms_opt(12, 0, 0).unwrap();
-            Holiday::on(noon.date()).is_new_year_eve_or_day
-        };
-
-        assert!(at_noon(2026, 12, 31));
-        assert!(at_noon(2027, 1, 1));
-        assert!(!at_noon(2026, 12, 30));
-        assert!(!at_noon(2027, 1, 2));
-    }
-
-    #[test]
     fn test_season_boundaries() {
         assert!(Season::on(3, 19) == Season::Winter);
         assert!(Season::on(3, 20) == Season::Spring);

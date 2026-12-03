@@ -1,6 +1,6 @@
 ---
 issue: 218
-status: to-test
+status: to-close
 wiki: [[animation]]
 note: "faire un feu d'artifice le 31 décembre au soir, s'inspirer de https://www.asciiart.eu/themes/new-year/2026 — les feux actuels sont trop peu nombreux et multicolores, une couleur chacun, comme sur l'image du joueur ; pour la 1.9"
 created: 2026-12-01
@@ -45,8 +45,15 @@ created: 2026-12-01
 
 ## Review
 
+round validation — 2026-12-03 — lenses: style ✓ · elegance ✓ · structure ✓ · correctness ✓
+- 🟡 [correctness] `src/holiday.rs` : test `test_new_year_eve_and_day_hold_at_noon` circulaire → supprimé (pas de point d'injection propre pour un test côté `animation_manager`). fixed
+- 🟡 [structure] `src/animation/fireworks.rs` : champ `Spark.glyph` homonyme de la méthode `glyph()` → renommé `bright_glyph`. fixed
+- Autofix : 1 tour, clippy + build + tests + fmt OK. Verdict : clean.
+
 ## Verification
 
 round 1: build + tests only — jeu non piloté. À tester : run: yours (démo `--holiday` / Nouvel An).
+
+round 2: testé par le joueur (`--fireworks --simulate clear`) : « c'est parfait ».
 
 ## Feedback

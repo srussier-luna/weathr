@@ -68,13 +68,13 @@ struct Spark {
     vy: f32,
     age: u16,
     max_age: u16,
-    glyph: char,
+    bright_glyph: char,
 }
 
 impl Spark {
     fn glyph(&self) -> char {
         if (self.age as f32) < self.max_age as f32 * FADE_LIFE {
-            self.glyph
+            self.bright_glyph
         } else {
             '.'
         }
@@ -101,7 +101,7 @@ impl Burst {
                     vy: angle.sin() * speed,
                     age: 0,
                     max_age: rng.random_range(26..40),
-                    glyph: SPARK_GLYPHS[rng.random_range(0..SPARK_GLYPHS.len())],
+                    bright_glyph: SPARK_GLYPHS[rng.random_range(0..SPARK_GLYPHS.len())],
                 }
             })
             .collect();
