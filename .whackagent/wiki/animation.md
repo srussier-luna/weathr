@@ -54,6 +54,12 @@ Demo has `Perséides` and `Géminides` scenes. `StarGazing` (constellations) use
 - CLI flags + demo inject fixed `Holiday` values (`christmas()`, `national_day()`, `music_day()`…).
 - Consumers: fireworks (national day, New Year, night only), pumpkins/spirits, spring flowers + lilies, Easter eggs, autumn falling leaves, seasonal constellations, gust leaf colours, fir tree. Fêtes also award Badges (see [[mail]]).
 
+## Feu d'artifice — `src/animation/fireworks.rs`
+
+Night only, 14 juillet and New Year window, hidden by a thunderstorm. Up to 10 shots on screen, 5 rockets climbing at once, so at least 5 Gerbes show even on a large terminal (#218). One colour per Gerbe (`Burst { color, sparks }`), picked among the 10-colour palette (red, green, blue, yellow, orange, pink, cyan, purple, magenta, white; orange, pink and purple in RGB, may look white on a 16-colour terminal) and never one already in the sky. Rocket `^` in the Gerbe's colour, trail `|` then `:`, never below the horizon. Sparks `*`/`+`, turning `.` at 60 % of their life, then out.
+
+Bannière « Bonne année » (`src/animation/new_year.rs`, `render_big`): « BONNE ANNÉE » 4 × 51 in yellow half-blocks, centred in the sky, **all day** on 31 Dec and 1 Jan (`Holiday::is_new_year_eve_or_day`, set by `Holiday::new_year` for the demo). Needs width ≥ 55 and sky ≥ 8 rows, else no banner at all. Other days of the window keep the small banner. Preview: `--fireworks --simulate clear` (night needs `--simulate`), demo scene « Nouvel An ».
+
 ## Fête de la musique — `src/animation/music.rs`
 
 21 June only, all day, day and night, **any weather**: music plays indoors (#17). Off any other day: notes cleared, usual sun and moon. Preview: `--music` (any date), demo scene « Fête de la musique ». Badge « Fête de la musique » in [[mail]].

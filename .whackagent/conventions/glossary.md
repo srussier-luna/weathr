@@ -46,6 +46,9 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Fête | jour férié | | `Holiday` | jour spécial qui décore la scène → [[animation]] |
 | Encadré de Fête | | | `HolidayBox` | fenêtre au lancement un jour de Fête : nom et ce qu'il faut guetter → [[render]] |
 | Fête de la musique | | | `is_music_day` | 21 juin : notes aux fenêtres, chanteurs, Notes du ciel ; Badge dédié → [[animation]] |
+| Feu d'artifice | feux | | `Fireworks` | la nuit du 14 juillet et autour du Nouvel An, plusieurs Gerbes à la fois → [[animation]] |
+| Gerbe | | | `Burst` | une fusée éclatée, d'une seule couleur, différente des autres Gerbes du ciel → [[animation]] |
+| Bannière « Bonne année » | | | `render_big` | « BONNE ANNÉE » en grandes lettres jaunes, toute la journée le 31 déc. et le 1er janv. → [[animation]] |
 | Chandeleur | | | `is_candlemas` | 2 février : Crêpe géante à la place du soleil et de la lune ; Badge dédié → [[animation]] |
 | Crêpe géante | | | `GiantCrepe` | crêpe dorée ou pâle à la place du soleil et de la lune le 2 février ; se retourne |
 | 1er mai | | | `is_may_day` | Muguet géant à la place du soleil et de la lune ; Badge dédié → [[animation]] |

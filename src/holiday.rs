@@ -47,6 +47,7 @@ pub struct Holiday {
     pub is_halloween: bool,
     pub is_april_fools: bool,
     pub new_year: Option<i32>,
+    pub is_new_year_eve_or_day: bool,
     pub is_spring: bool,
     pub is_easter: bool,
     pub is_epiphany: bool,
@@ -74,6 +75,7 @@ impl Holiday {
             is_halloween: month == 10,
             is_april_fools: month == 4 && day == 1,
             new_year: Self::new_year_around(date),
+            is_new_year_eve_or_day: matches!((month, day), (12, 31) | (1, 1)),
             is_spring: (3, 20) <= (month, day) && (month, day) <= (6, 20),
             is_easter: easter_sunday(date.year())
                 .is_some_and(|easter| (date - easter).num_days().abs() <= EASTER_WINDOW_DAYS),
@@ -116,6 +118,7 @@ impl Holiday {
     pub fn new_year(year: i32) -> Self {
         Self {
             new_year: Some(year),
+            is_new_year_eve_or_day: true,
             is_winter: true,
             season: Season::Winter,
             ..Self::default()
@@ -405,6 +408,17 @@ mod tests {
         assert_eq!(Holiday::on(date(2026, 12, 25)).new_year, Some(2027));
         assert_eq!(Holiday::on(date(2027, 1, 8)).new_year, Some(2027));
         assert_eq!(Holiday::on(date(2027, 1, 9)).new_year, None);
+    }
+
+    #[test]
+    fn test_new_year_eve_and_day_are_only_the_thirty_first_and_the_first() {
+        let eve_or_day = |month, day| Holiday::on(date(2026, month, day)).is_new_year_eve_or_day;
+
+        assert!(eve_or_day(12, 31));
+        assert!(eve_or_day(1, 1));
+        assert!(!eve_or_day(12, 30));
+        assert!(!eve_or_day(1, 2));
+        assert!(!eve_or_day(7, 14));
     }
 
     #[test]
