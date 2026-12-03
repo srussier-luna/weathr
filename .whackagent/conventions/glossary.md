@@ -34,6 +34,9 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Épique | epic | | `BadgeKind::Epic` | rangée des Badges « tout collectionner » : Lettres, objets, Énigmes, Recettes → [[mail]] |
 | Contribution | contributeur | | `BadgeKind::Contribution` | rangée des Badges donnés à des personnes (Vigie du ciel, Maître du temps, Plume du village), affichée seulement pour qui en a un → [[mail]] |
 | Plume du village | plume d'or, écrivain | | `village_quill` | Badge Contribution de l'auteur des Lettres réécrites (#177) → [[mail]] |
+| Jours de visite | jours ouverts | | `visit_days` | nombre de jours où le jeu a été ouvert, même pas d'affilée → [[mail]] |
+| Habitué | | | `visit_150` | Badge Fidélité à 150 jours de visite → [[mail]] |
+| Pilier du village | | | `visit_365` | Badge Fidélité à 365 jours de visite → [[mail]] |
 | Boussole | | | `compass` | Badge Commun : Ville trouvée par CoreLocationCLI → [[weather]] |
 | Ville visitée | | | `visited_cities` | ville détectée par la position auto ; compte pour Voyageur et Baroudeur |
 | Ville de Sam | | | `sam_cities` | ville d'une Carte postale où la position auto est passée (10 km) |
