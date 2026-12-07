@@ -1,6 +1,6 @@
 ---
 issue: 222
-status: todo
+status: to-test
 wiki: [[animation]]
 note: "bug fix on ne voit pas l'objet trouver, le bandeau en bas clignotte pour dire de cliquer sur r mais on le voit pas"
 created: 2026-12-07
@@ -33,8 +33,15 @@ created: 2026-12-07
 
 ## Implementation
 
+- Branche : `wa/222-rendre-visible-lobjet-trouve`, depuis `sprint/1-9` (l'ancienne `wa/222-montrer-lobjet-trouve` partait de `develop`).
+- `src/animation/finds.rs` : `render` scindé en `render_bottle` (même place qu'avant) et `render_object` ; `object_cells(horizon_y)` → `?` en (x, horizon_y) et `R` en (x, horizon_y + 1), même couleur, clignotement jaune/blanc toutes les 10 frames ; `R` hors écran ignoré par `render_char`. 2 tests : `R` sous `?` même couleur (jaune frame 0, blanc frame 10) ; sans objet rien.
+- `src/animation_manager.rs` : `render_object` appelé en fin de `render_garden`, après tous les personnages (banc, chat, chien, bonhomme de neige, Facteur, enfant…), avant la bannière du Nouvel An (en haut du ciel).
+- Build : clippy OK (`-A clippy::double_must_use`), build OK, tests 0 échec, fmt OK.
+
 ## Review
 
 ## Verification
+
+round 1: build + tests only — jeu non piloté (TUI sans terminal). run: yours.
 
 ## Feedback
