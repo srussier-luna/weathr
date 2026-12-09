@@ -5,22 +5,28 @@ pub enum MailStep {
     Close,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenMail {
+    Letter(usize),
+    Note,
+}
+
 pub fn is_postman_note_waiting(box_full: bool, note_day: Option<usize>, day: usize) -> bool {
     box_full && note_day != Some(day)
 }
 
 pub fn next_mail(
-    open_letter: Option<usize>,
+    open_mail: Option<OpenMail>,
     range_start: usize,
     available: usize,
     letters_read: usize,
     is_note_waiting: bool,
 ) -> Option<MailStep> {
     if available == 0 {
-        return None;
+        return (open_mail == Some(OpenMail::Note)).then_some(MailStep::Close);
     }
-    Some(match open_letter {
-        Some(index) if index < range_start => {
+    Some(match open_mail {
+        Some(OpenMail::Letter(index)) if index < range_start => {
             if letters_read < available {
                 MailStep::Letter(letters_read)
             } else if is_note_waiting {
@@ -29,15 +35,13 @@ pub fn next_mail(
                 MailStep::Close
             }
         }
-        Some(index) if index + 1 < available => MailStep::Letter(index + 1),
-        Some(_) => MailStep::Close,
-        None if is_note_waiting => MailStep::PostmanNote,
+        Some(OpenMail::Letter(index)) if index + 1 < available => MailStep::Letter(index + 1),
+        Some(OpenMail::Letter(_)) => MailStep::Close,
+        _ if is_note_waiting => MailStep::PostmanNote,
+        Some(OpenMail::Note) if letters_read < available => MailStep::Letter(letters_read),
+        Some(OpenMail::Note) => MailStep::Close,
         None => MailStep::Letter(letters_read.min(available - 1)),
     })
-}
-
-pub fn has_unread_after(open_letter: usize, available: usize, letters_read: usize) -> bool {
-    available > letters_read.max(open_letter + 1)
 }
 
 #[cfg(test)]
@@ -46,7 +50,7 @@ mod tests {
     use crate::story::content::letters;
     use crate::story::pause::is_box_full;
     use crate::story::sources::{self, Recipes};
-    use crate::story::{Entry, StoryClock, Timeline};
+    use crate::story::{StoryClock, Timeline};
     use chrono::NaiveDate;
 
     fn timeline_on(day: usize) -> Timeline {
@@ -74,11 +78,17 @@ mod tests {
             Some(MailStep::Letter(0))
         );
         assert_eq!(
-            next_mail(Some(0), 0, available, 0, waiting),
+            next_mail(Some(OpenMail::Letter(0)), 0, available, 0, waiting),
             Some(MailStep::Letter(1))
         );
         assert_eq!(
-            next_mail(Some(available - 1), 0, available, 0, waiting),
+            next_mail(
+                Some(OpenMail::Letter(available - 1)),
+                0,
+                available,
+                0,
+                waiting
+            ),
             Some(MailStep::Close)
         );
     }
@@ -109,17 +119,23 @@ mod tests {
     #[test]
     fn test_mail_from_a_past_letter_jumps_to_the_next_unread() {
         assert_eq!(
-            next_mail(Some(1), 5, 8, 6, false),
+            next_mail(Some(OpenMail::Letter(1)), 5, 8, 6, false),
             Some(MailStep::Letter(6))
         );
-        assert_eq!(next_mail(Some(4), 5, 8, 6, true), Some(MailStep::Letter(6)));
         assert_eq!(
-            next_mail(Some(1), 5, 8, 8, true),
+            next_mail(Some(OpenMail::Letter(4)), 5, 8, 6, true),
+            Some(MailStep::Letter(6))
+        );
+        assert_eq!(
+            next_mail(Some(OpenMail::Letter(1)), 5, 8, 8, true),
             Some(MailStep::PostmanNote)
         );
-        assert_eq!(next_mail(Some(1), 5, 8, 8, false), Some(MailStep::Close));
         assert_eq!(
-            next_mail(Some(5), 5, 8, 8, false),
+            next_mail(Some(OpenMail::Letter(1)), 5, 8, 8, false),
+            Some(MailStep::Close)
+        );
+        assert_eq!(
+            next_mail(Some(OpenMail::Letter(5)), 5, 8, 8, false),
             Some(MailStep::Letter(6))
         );
     }
@@ -130,24 +146,11 @@ mod tests {
     }
 
     #[test]
-    fn test_unread_mail_shows_after_each_letter_but_the_last() {
-        assert!(has_unread_after(1, 3, 2));
-        assert!(!has_unread_after(2, 3, 3));
-        assert!(!has_unread_after(0, 3, 3));
-        assert!(!has_unread_after(0, 0, 0));
-    }
-
-    #[test]
-    fn test_unread_mail_after_an_archive_shows() {
-        let timeline = timeline_on(40);
-        let archive = timeline
-            .mail()
-            .position(|(_, entry)| matches!(entry, Entry::Archive(_)))
-            .unwrap();
-        let available = timeline.delivered_by(40);
-
-        assert!(available > archive + 1);
-        assert!(has_unread_after(archive, available, archive + 1));
-        assert!(!has_unread_after(archive, available, available));
+    fn test_mail_after_a_note_opens_the_next_unread_or_closes() {
+        let note = Some(OpenMail::Note);
+        assert_eq!(next_mail(note, 5, 8, 6, true), Some(MailStep::PostmanNote));
+        assert_eq!(next_mail(note, 5, 8, 6, false), Some(MailStep::Letter(6)));
+        assert_eq!(next_mail(note, 5, 8, 8, false), Some(MailStep::Close));
+        assert_eq!(next_mail(note, 0, 0, 0, false), Some(MailStep::Close));
     }
 }

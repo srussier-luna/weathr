@@ -30,3 +30,8 @@ match_surrounding_style: true
 ## Build proof
 
 Implementer must show project build and tests pass before report done.
+
+## ASCII drawings (sprites, scenes)
+
+- Before drawing a new sprite or scene element, look for design ideas on https://www.asciiart.eu/ (matching category). Use them as inspiration for shape and style: adapt to the game's size and palette, never paste an artwork as-is.
+- Propose 2–3 options to the user in a monospace file (Markdown code block), never in a question preview: previews squash spaces.

@@ -6,7 +6,8 @@ use super::sources::Recipes;
 use super::timeline::Timeline;
 use crate::badges;
 use crate::progress::Progress;
-use chrono::{Local, NaiveDate};
+use crate::real_time;
+use chrono::NaiveDate;
 use std::collections::BTreeSet;
 
 pub struct Reach {
@@ -106,7 +107,7 @@ pub(crate) fn launch_reach(
         &Timeline::for_village(village_count, clock, next_day, recipes),
         next_day,
         clock.start(),
-        Local::now().date_naive(),
+        real_time::now().date_naive(),
     )
 }
 

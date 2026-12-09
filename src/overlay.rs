@@ -1,7 +1,7 @@
 use crate::badges::{self, BADGES, Badge, BadgeKind, KINDS, SAM_TRAIL};
 use crate::hud::PINK;
+use crate::real_time;
 use crate::render::TerminalRenderer;
-use chrono::Local;
 use crossterm::style::Color;
 use std::collections::BTreeSet;
 use std::io;
@@ -23,10 +23,12 @@ const DROPS: [&str; 2] = ["'", "."];
 const WET_CUT: [&str; 3] = ["/", " /", "  /"];
 const FLOPPY_LABEL: &str = "-[#]";
 const ROOFS: &str = "/\\_";
+const GIFT_BOW: &str = "}@{";
 const MAX_BUBBLE_WIDTH: u16 = 40;
 const BUBBLE_GAP: &str = ". .";
 const BUBBLE_TAIL: &str = "V";
 const TAIL_ROWS_ABOVE_SPEAKER: u16 = 2;
+pub const NOTE_FOOTER: &str = "[c] suivante  [Echap] fermer";
 const CHEVRON_STEP_MILLIS: i64 = 500;
 const CHEVRON_GAP: u16 = 1;
 
@@ -91,6 +93,7 @@ pub enum Frame {
     Notice,
     Floppy,
     Roofs,
+    Gift,
 }
 
 impl Frame {
@@ -108,6 +111,7 @@ impl Frame {
             Self::Stars => (255, 210, 90),
             Self::Floppy => (150, 165, 190),
             Self::Roofs => (205, 95, 70),
+            Self::Gift => (210, 40, 50),
         };
         Some(Color::Rgb { r, g, b })
     }
@@ -151,6 +155,7 @@ impl Frame {
             Self::Waves => (0, "  ", "  "),
             Self::Stars => (0, "* ", " *"),
             Self::Notice => (0, "║ ", " ║"),
+            Self::Gift => (0, "[ ", " ]"),
         }
     }
 
@@ -196,6 +201,18 @@ impl Frame {
                 ),
             )],
             Self::Roofs => vec![(0, ROOFS.chars().cycle().take(width).collect())],
+            Self::Gift => {
+                let ribbon = width.saturating_sub(GIFT_BOW.len() + 2);
+                let left = ribbon / 2;
+                vec![(
+                    0,
+                    format!(
+                        "+{}{GIFT_BOW}{}+",
+                        "=".repeat(left),
+                        "=".repeat(ribbon - left)
+                    ),
+                )]
+            }
         }
     }
 
@@ -220,6 +237,7 @@ impl Frame {
             Self::Bubble => vec![(0, rule('\'', "-", '\'', width))],
             Self::Notice => vec![(0, rule('╚', "═", '╝', width))],
             Self::Floppy => vec![(0, rule('+', "-", '+', width))],
+            Self::Gift => vec![(0, rule('+', "=", '+', width))],
             _ => self.top(width),
         }
     }
@@ -293,7 +311,7 @@ pub fn render_view(renderer: &mut TerminalRenderer, view: &View) -> io::Result<(
 }
 
 pub fn blink_tick() -> usize {
-    (Local::now().timestamp_millis() / CHEVRON_STEP_MILLIS) as usize
+    (real_time::now().timestamp_millis() / CHEVRON_STEP_MILLIS) as usize
 }
 
 pub fn is_blink_lit() -> bool {
@@ -350,12 +368,22 @@ pub fn render_bubble(
     speaker: Option<(u16, u16)>,
 ) -> io::Result<()> {
     let (width, height) = renderer.get_size();
+    let (rows, x, y) = bubble_at(text, footer, (width, height), speaker);
+    draw_rows(renderer, &rows, x, y)
+}
+
+fn bubble_at(
+    text: &str,
+    footer: &str,
+    (width, height): (u16, u16),
+    speaker: Option<(u16, u16)>,
+) -> (Vec<Vec<Piece>>, u16, u16) {
     let box_width = MAX_BUBBLE_WIDTH.min(width.saturating_sub(4));
     let Some((speaker_x, speaker_y)) = speaker else {
         let rows = bubble_rows(text, footer, box_width, None);
         let x = width.saturating_sub(box_width) / 2;
         let y = height.saturating_sub(rows.len() as u16 + 1).max(2);
-        return draw_rows(renderer, &rows, x, y);
+        return (rows, x, y);
     };
     let x = speaker_x
         .saturating_sub(box_width / 2)
@@ -366,7 +394,7 @@ pub fn render_bubble(
     let rows = bubble_rows(text, footer, box_width, Some(tail));
     let tail_y = speaker_y.saturating_sub(TAIL_ROWS_ABOVE_SPEAKER);
     let y = (tail_y + 1).saturating_sub(rows.len() as u16).max(2);
-    draw_rows(renderer, &rows, x, y)
+    (rows, x, y)
 }
 
 fn bubble_rows(text: &str, footer: &str, box_width: u16, tail: Option<u16>) -> Vec<Vec<Piece>> {
@@ -389,6 +417,7 @@ pub fn render_badges(
     streak: u32,
     visit_days: u32,
     sam_cities: usize,
+    is_december: bool,
 ) -> io::Result<()> {
     let box_width = Frame::Stars.fit(MAX_BADGES_WIDTH.min(renderer.get_size().0.saturating_sub(4)));
     let BadgeLines { lines, highlights } = badge_lines(
@@ -397,13 +426,14 @@ pub fn render_badges(
         streak,
         visit_days,
         sam_cities,
+        is_december,
         Frame::Stars.inner_width(box_width),
     );
     let highlights = if is_blink_lit() { &highlights[..] } else { &[] };
     render_box(
         renderer,
         Frame::Stars,
-        &badges_title(earned),
+        &badges_title(earned, is_december),
         &lines,
         highlights,
         BADGES_FOOTER,
@@ -417,8 +447,8 @@ fn days(count: u32) -> String {
     format!("{count} jour{plural}")
 }
 
-fn badges_title(earned: &BTreeSet<String>) -> String {
-    let (owned, total) = badges::collection_progress(earned);
+fn badges_title(earned: &BTreeSet<String>, is_december: bool) -> String {
+    let (owned, total) = badges::collection_progress(earned, is_december);
     format!("Badges {owned}/{total}")
 }
 
@@ -428,6 +458,7 @@ fn badge_lines(
     streak: u32,
     visit_days: u32,
     sam_cities: usize,
+    is_december: bool,
     inner: usize,
 ) -> BadgeLines {
     let streak_part = format!("Série en cours\u{202F}: {} d'affilée", days(streak));
@@ -442,7 +473,7 @@ fn badge_lines(
     for kind in KINDS {
         let badges: Vec<_> = BADGES
             .iter()
-            .filter(|badge| badge.kind == kind && badges::is_shown(badge, earned))
+            .filter(|badge| badge.kind == kind && badges::is_shown(badge, earned, is_december))
             .collect();
         if badges.is_empty() {
             continue;
@@ -462,7 +493,9 @@ fn badge_lines(
         let (own_rows, grid): (Vec<_>, Vec<_>) = badges
             .iter()
             .map(|badge| (*badge, earned.contains(badge.id)))
-            .partition(|(badge, is_earned)| *is_earned && badge.id == SAM_TRAIL.id);
+            .partition(|(badge, is_earned)| {
+                badge.only_in_december || (*is_earned && badge.id == SAM_TRAIL.id)
+            });
         let cells: Vec<(String, bool)> = grid
             .into_iter()
             .map(|(badge, is_earned)| {
@@ -521,7 +554,7 @@ fn badge_cell(badge: &Badge, is_earned: bool, sam_cities: usize) -> String {
             "[{mark}] {}",
             badges::sam_trail_line(sam_cities).unwrap_or_else(|| badge.name.to_string())
         ),
-        (true, _, Some(hint)) => format!("[{mark}] {} ({hint})", badge.name),
+        (_, _, Some(hint)) => format!("[{mark}] {} ({hint})", badge.name),
         _ => format!("[{mark}] {}", badge.name),
     }
 }
@@ -738,7 +771,7 @@ mod tests {
     fn test_header_counts_streak_and_visit_days() {
         let earned = BTreeSet::new();
         let header = |streak, visit_days| {
-            badge_lines(&earned, &BTreeSet::new(), streak, visit_days, 0, 76).lines[0].clone()
+            badge_lines(&earned, &BTreeSet::new(), streak, visit_days, 0, true, 76).lines[0].clone()
         };
         assert_eq!(
             header(1, 1),
@@ -757,7 +790,7 @@ mod tests {
     #[test]
     fn test_badges_header_wraps_inside_narrow_boxes() {
         let earned = BTreeSet::new();
-        let lines = badge_lines(&earned, &BTreeSet::new(), 365, 1000, 0, 40).lines;
+        let lines = badge_lines(&earned, &BTreeSet::new(), 365, 1000, 0, true, 40).lines;
         assert_eq!(lines[0], "Série en cours\u{202F}: 365 jours d'affilée");
         assert_eq!(lines[1], "1000 jours de visite");
     }
@@ -766,20 +799,20 @@ mod tests {
     fn test_cheater_family_shows_only_once_earned_and_never_counts() {
         let honest = BTreeSet::from(["rain".to_string()]);
         let cheater = BTreeSet::from(["rain".to_string(), badges::CHEATER.to_string()]);
-        let total = BADGES.len() - 4;
+        let total = BADGES.len() - 5;
 
-        let lines = badge_lines(&honest, &BTreeSet::new(), 1, 1, 0, 76).lines;
+        let lines = badge_lines(&honest, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
         assert!(!lines.iter().any(|line| line.contains("Mauvais points")));
         assert!(!lines.iter().any(|line| line.contains("Tricheur")));
-        assert_eq!(badges_title(&honest), format!("Badges 1/{total}"));
+        assert_eq!(badges_title(&honest, true), format!("Badges 1/{total}"));
 
-        let lines = badge_lines(&cheater, &BTreeSet::new(), 1, 1, 0, 76).lines;
+        let lines = badge_lines(&cheater, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
         let family = lines
             .iter()
             .position(|line| line == "Mauvais points")
             .unwrap();
         assert_eq!(lines[family + 1], "[x] Tricheur (pris la main dans le sac)");
-        assert_eq!(badges_title(&cheater), format!("Badges 1/{total}"));
+        assert_eq!(badges_title(&cheater, true), format!("Badges 1/{total}"));
     }
 
     #[test]
@@ -795,22 +828,27 @@ mod tests {
             .filter(|badge| badge.kind == BadgeKind::Secret)
             .count();
 
-        let lines = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, 76).lines;
+        let lines = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
         assert!(!lines.iter().any(|line| line.starts_with("Contribution")));
         assert!(!lines.iter().any(|line| line.contains("Vigie du ciel")));
         assert!(!lines.iter().any(|line| line.contains("Maître du temps")));
         assert!(!lines.iter().any(|line| line.contains("Plume du village")));
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("Créateur du village"))
+        );
         let hidden = lines
             .iter()
             .map(|line| line.matches("???").count())
             .sum::<usize>();
         assert_eq!(hidden, secrets);
         assert_eq!(
-            badges_title(&fresh),
-            format!("Badges 1/{}", BADGES.len() - 4)
+            badges_title(&fresh, true),
+            format!("Badges 1/{}", BADGES.len() - 5)
         );
 
-        let lines = badge_lines(&owner, &BTreeSet::new(), 1, 1, 0, 76).lines;
+        let lines = badge_lines(&owner, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
         let secrets_row = lines
             .iter()
             .position(|line| *line == format!("Secrets (0/{secrets})"))
@@ -837,10 +875,61 @@ mod tests {
                 .any(|line| line.contains("[x] Maître du temps"))
         );
         assert!(!lines.iter().any(|line| line.contains("Plume du village")));
-        assert_eq!(
-            badges_title(&owner),
-            format!("Badges 3/{}", BADGES.len() - 2)
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("Créateur du village"))
         );
+        assert_eq!(
+            badges_title(&owner, true),
+            format!("Badges 3/{}", BADGES.len() - 3)
+        );
+    }
+
+    #[test]
+    fn test_chocolutin_friend_shows_locked_with_its_hint_in_december_only() {
+        let fresh = BTreeSet::from(["rain".to_string()]);
+        let locked = "[ ] Ami de Chocolutin (accueilli Chocolutin 24 jours)";
+
+        let december = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        let loyalty = december
+            .iter()
+            .position(|line| line.starts_with("Fidélité"))
+            .unwrap();
+        assert!(december[loyalty..].iter().any(|line| line.contains(locked)));
+
+        let june = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, false, 76).lines;
+        assert!(!june.iter().any(|line| line.contains("Ami de Chocolutin")));
+        assert_eq!(
+            badges_title(&fresh, false),
+            format!("Badges 1/{}", BADGES.len() - 6)
+        );
+    }
+
+    #[test]
+    fn test_chocolutin_friend_keeps_the_loyalty_grid_in_columns() {
+        let inner = 50;
+        for earned in [
+            BTreeSet::from(["streak_3".to_string()]),
+            BTreeSet::from([
+                "streak_3".to_string(),
+                badges::CHOCOLUTIN_FRIEND.to_string(),
+            ]),
+        ] {
+            let lines = badge_lines(&earned, &BTreeSet::new(), 1, 1, 0, true, inner).lines;
+            assert!(lines.iter().all(|line| line.chars().count() <= inner));
+            let loyalty = lines
+                .iter()
+                .position(|line| line.starts_with("Fidélité"))
+                .unwrap();
+            assert!(lines[loyalty + 1].contains("[x] 3 jours d'affilée"));
+            assert!(lines[loyalty + 1].contains("[ ] 7 jours d'affilée"));
+            assert!(
+                lines[loyalty..]
+                    .iter()
+                    .any(|line| line.contains("Ami de Chocolutin"))
+            );
+        }
     }
 
     #[test]
@@ -893,10 +982,10 @@ mod tests {
         let earned = BTreeSet::from(["rain".to_string(), "clear".to_string()]);
         let unseen = BTreeSet::from(["rain".to_string()]);
 
-        let badges = badge_lines(&earned, &unseen, 1, 1, 0, 76);
+        let badges = badge_lines(&earned, &unseen, 1, 1, 0, true, 76);
         assert_eq!(highlighted(&badges), ["[x] Pluie"]);
         assert!(
-            badge_lines(&earned, &BTreeSet::new(), 1, 1, 0, 76)
+            badge_lines(&earned, &BTreeSet::new(), 1, 1, 0, true, 76)
                 .highlights
                 .is_empty()
         );
@@ -911,7 +1000,7 @@ mod tests {
         ]);
         let unseen = BTreeSet::from(["clear".to_string(), "patience".to_string()]);
 
-        let badges = badge_lines(&earned, &unseen, 1, 1, 0, 76);
+        let badges = badge_lines(&earned, &unseen, 1, 1, 0, true, 76);
         assert_eq!(
             highlighted(&badges),
             [
@@ -926,7 +1015,7 @@ mod tests {
         let earned = BTreeSet::from([SAM_TRAIL.id.to_string()]);
         let unseen = earned.clone();
 
-        let badges = badge_lines(&earned, &unseen, 1, 1, 12, 40);
+        let badges = badge_lines(&earned, &unseen, 1, 1, 12, true, 40);
         let rows = wrap_cell(&badge_cell(&SAM_TRAIL, true, 12), 40);
         assert!(rows.len() > 1);
         assert_eq!(badges.highlights.len(), rows.len());
@@ -989,7 +1078,7 @@ mod tests {
         }
     }
 
-    const FRAMES: [Frame; 14] = [
+    const FRAMES: [Frame; 15] = [
         Frame::Plain,
         Frame::Parchment,
         Frame::Wet,
@@ -1004,6 +1093,7 @@ mod tests {
         Frame::Notice,
         Frame::Floppy,
         Frame::Roofs,
+        Frame::Gift,
     ];
 
     fn draw(frame: Frame, title: &str, lines: &[&str], footer: &str, width: u16) -> Vec<String> {
@@ -1176,6 +1266,29 @@ mod tests {
         assert_eq!(roofs[0], "/\\_/\\_/\\_/\\_/\\_/\\_/\\_/\\_");
         assert_eq!(roofs[1], "| Tricher, c'est nul.  |");
         assert_eq!(roofs.last().unwrap(), "|______________________|");
+
+        let gift = draw(Frame::Gift, "", &["Hop."], "", 16);
+        assert_eq!(gift[0], "+=====}@{======+");
+        assert_eq!(gift[1], "[ Hop.         ]");
+        assert_eq!(gift.last().unwrap(), "+==============+");
+    }
+
+    #[test]
+    fn test_bubble_stays_inside_narrow_screens() {
+        let text = "Tiens, c'est pour toi, tout juste démoulé. C'est une très bonne journée.";
+        for width in [24, 40, 80] {
+            for speaker_x in [0, width / 2, width - 1] {
+                let (rows, x, y) =
+                    bubble_at(text, "[Entrée] suite", (width, 30), Some((speaker_x, 25)));
+                assert!(y >= 2);
+                for row in &rows {
+                    for (column, piece, _) in row {
+                        let end = x + column + piece.chars().count() as u16;
+                        assert!(end <= width, "{width} {speaker_x}: {piece}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

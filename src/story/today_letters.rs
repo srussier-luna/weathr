@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TodayLetters {
     pub day: usize,
@@ -13,14 +15,8 @@ impl TodayLetters {
         Self { day, start }
     }
 
-    pub fn contains(self, letter: usize) -> bool {
-        letter >= self.start
-    }
-
-    pub fn browse(self, letter: usize, step: isize, available: usize) -> Option<usize> {
-        let target = letter.checked_add_signed(step)?;
-        (self.contains(letter) && self.contains(target) && target < available && target != letter)
-            .then_some(target)
+    pub fn letters(self, available: usize) -> Range<usize> {
+        self.start..available
     }
 }
 
@@ -38,10 +34,7 @@ mod tests {
         let evening = read_on(12, Some(morning), 7);
 
         assert_eq!(evening, TodayLetters { day: 12, start: 5 });
-        assert_eq!(evening.browse(6, -1, 7), Some(5));
-        assert_eq!(evening.browse(5, 1, 7), Some(6));
-        assert_eq!(evening.browse(5, -1, 7), None);
-        assert_eq!(evening.browse(6, 1, 7), None);
+        assert_eq!(evening.letters(7), 5..7);
     }
 
     #[test]
@@ -50,10 +43,7 @@ mod tests {
         let today = read_on(12, Some(launch), 8);
 
         assert_eq!(today, TodayLetters { day: 12, start: 4 });
-        assert_eq!(today.browse(4, 1, 9), Some(5));
-        assert_eq!(today.browse(7, -1, 9), Some(6));
-        assert_eq!(today.browse(5, -1, 9), Some(4));
-        assert_eq!(today.browse(4, -1, 9), None);
+        assert_eq!(today.letters(9), 4..9);
     }
 
     #[test]
@@ -61,9 +51,7 @@ mod tests {
         let today = read_on(13, Some(TodayLetters { day: 12, start: 5 }), 7);
 
         assert_eq!(today, TodayLetters { day: 13, start: 7 });
-        assert!(!today.contains(6));
-        assert_eq!(today.browse(6, 1, 9), None);
-        assert_eq!(today.browse(6, -1, 9), None);
+        assert!(!today.letters(9).contains(&6));
     }
 
     #[test]
@@ -78,25 +66,23 @@ mod tests {
         let today = read_on(12, None, 7);
 
         assert_eq!(today, TodayLetters { day: 12, start: 7 });
-        assert_eq!(today.browse(7, -1, 9), None);
-        assert_eq!(today.browse(7, 1, 9), Some(8));
+        assert_eq!(today.letters(9), 7..9);
     }
 
     #[test]
     fn test_past_letter_does_not_browse() {
         let today = TodayLetters { day: 12, start: 5 };
 
-        assert_eq!(today.browse(3, 1, 9), None);
-        assert_eq!(today.browse(4, 1, 9), None);
-        assert_eq!(today.browse(3, -1, 9), None);
+        assert!(!today.letters(9).contains(&3));
+        assert!(!today.letters(9).contains(&4));
     }
 
     #[test]
     fn test_next_delivered_unread_opens_from_the_last_letter() {
         let today = TodayLetters { day: 12, start: 5 };
 
-        assert_eq!(today.browse(6, 1, 9), Some(7));
-        assert_eq!(today.browse(8, 1, 9), None);
+        assert!(today.letters(9).contains(&8));
+        assert!(!today.letters(9).contains(&9));
     }
 
     #[test]

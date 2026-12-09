@@ -28,16 +28,27 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Énigme | devinette | | `Riddle` | question de la Gazette, réponse touche `e` |
 | Question | choix | | `Choice` | question [1]/[2] d'une Lettre du village ; réponse modifiable dans l'Album → [[mail]] |
 | Écho | | | `echoes` | phrase d'une Lettre suivante qui rappelle la réponse à une Question |
-| Bouteille | message à la mer | | `bottle` | message dérivant sur la rivière |
+| Bouteille | message à la mer | | `bottle` | message dérivant sur la rivière ; ratée, attend dans la Mare jusqu'à `[r]` → [[animation]] |
 | Objet trouvé | trouvaille | | `Finds` | `?` clignotant sur l'herbe, `R` dessous ; touche `r` pour le ramasser → [[mail]] |
 | Badge | succès | | `Badge` | récompense : météo, fête, fidélité, commun, rare, épique, secret, contribution → [[mail]] |
 | Commun | commune | | `BadgeKind::Common` | rangée des Badges les plus faciles à gagner → [[mail]] |
 | Épique | epic | | `BadgeKind::Epic` | rangée des Badges « tout collectionner » : Lettres, objets, Énigmes, Recettes → [[mail]] |
-| Contribution | contributeur | | `BadgeKind::Contribution` | rangée des Badges donnés à des personnes (Vigie du ciel, Maître du temps, Plume du village), affichée seulement pour qui en a un → [[mail]] |
+| Contribution | contributeur | | `BadgeKind::Contribution` | rangée des Badges donnés à des personnes (Vigie du ciel, Maître du temps, Plume du village, Créateur du village), affichée seulement pour qui en a un → [[mail]] |
 | Plume du village | plume d'or, écrivain | | `village_quill` | Badge Contribution de l'auteur des Lettres réécrites (#177) → [[mail]] |
 | Jours de visite | jours ouverts | | `visit_days` | nombre de jours où le jeu a été ouvert, même pas d'affilée → [[mail]] |
 | Habitué | | | `visit_150` | Badge Fidélité à 150 jours de visite → [[mail]] |
 | Pilier du village | | | `visit_365` | Badge Fidélité à 365 jours de visite → [[mail]] |
+| Chocolutin | lutin, lutin chocolatier | | `Chocolutin` | lutin du Père Noël qui apporte un chocolat du 1er au 24 décembre → [[animation]] |
+| Calendrier de l'Avent | calendrier, avent | | `advent`, `Overlay::Calendar` | grille de 24 cases des chocolats, touche [v] en décembre → [[mail]] |
+| Chocolat | | | `Chocolate` | cadeau du jour de Chocolutin : nom, dessin, papillote → [[mail]] |
+| Papillote | phrase du chocolat | | `Chocolate.wrapper` | blague ou anecdote sur le Père Noël jointe au chocolat |
+| Mot de Chocolutin | mot, note | | `ChocolutinNote` | mot daté laissé pour un jour de l'Avent manqué, donne son chocolat → [[mail]] |
+| Onglet Avent | | | `Tab::Advent`, `advent::Delivery` | onglet du Courrier [l] : chaque jour reçu de Chocolutin (en personne ou par mot) → [[mail]] |
+| Date de test | --today | | `real_time::set_today`, feature `dev-date` | lancer le jeu à une date choisie, réservé aux tests → [[architecture]] |
+| Script d'installation | install.sh | | `install.sh` | une commande qui installe Rust, compile et copie weathr → [[updater]] |
+| Père Noël | | | `Sleigh`, `SantaNote` | passe en traîneau le 25 décembre et laisse un message → [[animation]] |
+| Traîneau | | | `Sleigh` | traîneau du Père Noël et 3 rennes qui traverse le ciel le 25 → [[animation]] |
+| Bébé renne | renne, Rudolf | | `Reindeer` | Habitant offert le 25, nommé par le joueur (Rudolf par défaut) → [[animation]] |
 | Boussole | | | `compass` | Badge Commun : Ville trouvée par CoreLocationCLI → [[weather]] |
 | Ville visitée | | | `visited_cities` | ville détectée par la position auto ; compte pour Voyageur et Baroudeur |
 | Ville de Sam | | | `sam_cities` | ville d'une Carte postale où la position auto est passée (10 km) |

@@ -6,6 +6,7 @@ use crate::animation::{
     candlemas::GiantCrepe,
     cat::Cat,
     chimney::ChimneySmoke,
+    chocolutin::Chocolutin,
     cloud_bank::CloudBank,
     clouds::{self, CloudSystem},
     constellation::StarGazing,
@@ -33,6 +34,8 @@ use crate::animation::{
     postman::Postman,
     rainbow::Rainbow,
     raindrops::RaindropSystem,
+    reindeer::Reindeer,
+    santa::Sleigh,
     sky_sprite::{self, SkySprite},
     snail::Snail,
     snow::SnowSystem,
@@ -115,6 +118,8 @@ pub struct AnimationManager {
     cat: Cat,
     dog: Dog,
     trophies: Trophies,
+    reindeer: Reindeer,
+    sleigh: Sleigh,
     duck: Duck,
     owl: Owl,
     snowman: Snowman,
@@ -123,6 +128,7 @@ pub struct AnimationManager {
     snail: Snail,
     squirrel: Squirrel,
     postman: Postman,
+    chocolutin: Chocolutin,
     halloween: Halloween,
     music_notes: MusicNotes,
     sky_notes: SkyNotes,
@@ -172,6 +178,8 @@ impl AnimationManager {
             cat: Cat::new(),
             dog: Dog::new(),
             trophies: Trophies::new(),
+            reindeer: Reindeer::new(),
+            sleigh: Sleigh::new(),
             duck: Duck::new(),
             owl: Owl::new(),
             snowman: Snowman,
@@ -180,6 +188,7 @@ impl AnimationManager {
             snail: Snail::new(),
             squirrel: Squirrel::new(),
             postman: Postman::new(),
+            chocolutin: Chocolutin::new(),
             halloween: Halloween::new(),
             music_notes: MusicNotes::new(),
             sky_notes: SkyNotes::new(),
@@ -242,6 +251,18 @@ impl AnimationManager {
         self.trophies.set_shown(shown);
     }
 
+    pub fn set_reindeer_home(&mut self, is_home: bool) {
+        self.reindeer.set_home(is_home);
+    }
+
+    pub fn send_santa(&mut self) {
+        self.sleigh.take_off();
+    }
+
+    pub fn is_santa_flying(&self) -> bool {
+        self.sleigh.is_flying()
+    }
+
     pub fn set_guests(&mut self, guests: Vec<Neighbour>) {
         self.guests = guests;
     }
@@ -285,6 +306,27 @@ impl AnimationManager {
     pub fn is_postman_arriving(&self, term_width: u16, term_height: u16) -> bool {
         self.postman
             .is_arriving(&self.garden_layout(term_width, term_height))
+    }
+
+    pub fn chocolutin_visit(&mut self) {
+        self.chocolutin.visit();
+    }
+
+    pub fn chocolutin_leave(&mut self) {
+        self.chocolutin.leave();
+    }
+
+    pub fn is_chocolutin_visiting(&self) -> bool {
+        self.chocolutin.is_visiting()
+    }
+
+    pub fn chocolutin_head(&self, term_width: u16, term_height: u16) -> Option<(u16, u16)> {
+        self.chocolutin
+            .head(&self.garden_layout(term_width, term_height))
+    }
+
+    pub fn has_chocolutin_arrived(&self) -> bool {
+        self.chocolutin.has_arrived()
     }
 
     pub fn postman_head(&self, term_width: u16, term_height: u16) -> Option<(u16, u16)> {
@@ -406,7 +448,10 @@ impl AnimationManager {
             conditions.is_day,
             term_width,
             horizon_y,
-        )
+        )?;
+
+        self.sleigh.update(term_width);
+        self.sleigh.render(renderer, horizon_y)
     }
 
     fn render_sun(
@@ -426,7 +471,7 @@ impl AnimationManager {
         let progress = day_progress(
             state.location.latitude,
             state.location.longitude,
-            chrono::Utc::now(),
+            crate::real_time::now().to_utc(),
         );
 
         let Some(progress) = progress else {
@@ -475,7 +520,7 @@ impl AnimationManager {
             let progress = day_progress(
                 state.location.latitude,
                 state.location.longitude,
-                chrono::Utc::now(),
+                crate::real_time::now().to_utc(),
             );
             sky_sprite::in_place_of_sun(progress, size, term_width, horizon_y)
         } else {
@@ -546,6 +591,10 @@ impl AnimationManager {
         self.lore.render_scenery(renderer, &layout, conditions)?;
         self.trophies
             .render(renderer, &layout, &river, conditions.is_day)?;
+        if !self.sleigh.is_flying() {
+            self.reindeer.update(&layout, &river, &mut rng);
+            self.reindeer.render(renderer, &layout, conditions.is_day)?;
+        }
 
         if holiday.is_epiphany {
             epiphany::render_crown(renderer, &layout)?;
@@ -627,6 +676,8 @@ impl AnimationManager {
         self.postman.set_april_fools(holiday.is_april_fools);
         self.postman.update(&layout);
         self.postman.render(renderer, &layout)?;
+        self.chocolutin.update(&layout);
+        self.chocolutin.render(renderer, &layout)?;
 
         if !is_leo_at_table {
             self.kid.update(&layout, conditions, &mut rng);
