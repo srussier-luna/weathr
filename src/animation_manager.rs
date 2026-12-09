@@ -611,7 +611,7 @@ impl AnimationManager {
             holiday.is_winter,
             &mut rng,
         );
-        self.finds.render(renderer, &layout, &river)?;
+        self.finds.render_bottle(renderer, &river)?;
 
         let is_staring = self.creepy.is_staring();
         self.cat.set_staring(is_staring);
@@ -708,9 +708,17 @@ impl AnimationManager {
 
         self.spring.render_butterflies(renderer)?;
 
+        self.finds.render_object(renderer, &layout)?;
+
         if let Some(year) = holiday.new_year {
             self.new_year_banner.update();
-            self.new_year_banner.render(renderer, term_width, year)?;
+            if holiday.is_new_year_eve_or_day {
+                let horizon_y = term_height.saturating_sub(WorldScene::GROUND_HEIGHT);
+                self.new_year_banner
+                    .render_big(renderer, term_width, horizon_y)?;
+            } else {
+                self.new_year_banner.render(renderer, term_width, year)?;
+            }
         }
 
         Ok(())

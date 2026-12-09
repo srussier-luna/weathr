@@ -29,11 +29,15 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Question | choix | | `Choice` | question [1]/[2] d'une Lettre du village ; réponse modifiable dans l'Album → [[mail]] |
 | Écho | | | `echoes` | phrase d'une Lettre suivante qui rappelle la réponse à une Question |
 | Bouteille | message à la mer | | `bottle` | message dérivant sur la rivière ; ratée, attend dans la Mare jusqu'à `[r]` → [[animation]] |
+| Objet trouvé | trouvaille | | `Finds` | `?` clignotant sur l'herbe, `R` dessous ; touche `r` pour le ramasser → [[mail]] |
 | Badge | succès | | `Badge` | récompense : météo, fête, fidélité, commun, rare, épique, secret, contribution → [[mail]] |
 | Commun | commune | | `BadgeKind::Common` | rangée des Badges les plus faciles à gagner → [[mail]] |
 | Épique | epic | | `BadgeKind::Epic` | rangée des Badges « tout collectionner » : Lettres, objets, Énigmes, Recettes → [[mail]] |
 | Contribution | contributeur | | `BadgeKind::Contribution` | rangée des Badges donnés à des personnes (Vigie du ciel, Maître du temps, Plume du village, Créateur du village), affichée seulement pour qui en a un → [[mail]] |
 | Plume du village | plume d'or, écrivain | | `village_quill` | Badge Contribution de l'auteur des Lettres réécrites (#177) → [[mail]] |
+| Jours de visite | jours ouverts | | `visit_days` | nombre de jours où le jeu a été ouvert, même pas d'affilée → [[mail]] |
+| Habitué | | | `visit_150` | Badge Fidélité à 150 jours de visite → [[mail]] |
+| Pilier du village | | | `visit_365` | Badge Fidélité à 365 jours de visite → [[mail]] |
 | Chocolutin | lutin, lutin chocolatier | | `Chocolutin` | lutin du Père Noël qui apporte un chocolat du 1er au 24 décembre → [[animation]] |
 | Calendrier de l'Avent | calendrier, avent | | `advent`, `Overlay::Calendar` | grille de 24 cases des chocolats, touche [v] en décembre → [[mail]] |
 | Chocolat | | | `Chocolate` | cadeau du jour de Chocolutin : nom, dessin, papillote → [[mail]] |
@@ -57,6 +61,9 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Fête | jour férié | | `Holiday` | jour spécial qui décore la scène → [[animation]] |
 | Encadré de Fête | | | `HolidayBox` | fenêtre au lancement un jour de Fête : nom et ce qu'il faut guetter → [[render]] |
 | Fête de la musique | | | `is_music_day` | 21 juin : notes aux fenêtres, chanteurs, Notes du ciel ; Badge dédié → [[animation]] |
+| Feu d'artifice | feux | | `Fireworks` | la nuit du 14 juillet et autour du Nouvel An, plusieurs Gerbes à la fois → [[animation]] |
+| Gerbe | | | `Burst` | une fusée éclatée, d'une seule couleur, différente des autres Gerbes du ciel → [[animation]] |
+| Bannière « Bonne année » | | | `render_big` | « BONNE ANNÉE » en grandes lettres jaunes, toute la journée le 31 déc. et le 1er janv. → [[animation]] |
 | Chandeleur | | | `is_candlemas` | 2 février : Crêpe géante à la place du soleil et de la lune ; Badge dédié → [[animation]] |
 | Crêpe géante | | | `GiantCrepe` | crêpe dorée ou pâle à la place du soleil et de la lune le 2 février ; se retourne |
 | 1er mai | | | `is_may_day` | Muguet géant à la place du soleil et de la lune ; Badge dédié → [[animation]] |
