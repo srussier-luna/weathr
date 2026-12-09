@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 2026-12-09
+
+- Le village compte tes visites, même quand tu sautes des jours… et le soir du 31, garde un œil sur le ciel.
+
 ## 2026-11-30
 
 - Décembre arrive avec son calendrier de l'Avent : une case par jour jusqu'à Noël, et peut-être une visite le grand soir. Merci Aude et Ben pour les idées !
