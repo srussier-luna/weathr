@@ -102,21 +102,28 @@ impl Finds {
         }
     }
 
-    pub fn render(
+    pub fn render_object(
         &self,
         renderer: &mut TerminalRenderer,
         layout: &GardenLayout,
-        river: &River,
     ) -> io::Result<()> {
-        if let Some(x) = self.object_x {
-            let color = if (self.frame / 10) % 2 == 0 {
-                Color::Yellow
-            } else {
-                Color::White
-            };
-            renderer.render_char(x, layout.horizon_y, '?', color)?;
+        for (x, y, ch, color) in self.object_cells(layout.horizon_y).into_iter().flatten() {
+            renderer.render_char(x, y, ch, color)?;
         }
+        Ok(())
+    }
 
+    fn object_cells(&self, horizon_y: u16) -> Option<[(u16, u16, char, Color); 2]> {
+        let x = self.object_x?;
+        let color = if (self.frame / 10) % 2 == 0 {
+            Color::Yellow
+        } else {
+            Color::White
+        };
+        Some([(x, horizon_y, '?', color), (x, horizon_y + 1, 'R', color)])
+    }
+
+    pub fn render_bottle(&self, renderer: &mut TerminalRenderer, river: &River) -> io::Result<()> {
         if let Some(stretch) = self
             .bottle
             .and_then(|position| river.stretch(position as usize))
@@ -141,5 +148,35 @@ impl Finds {
 impl Default for Finds {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_object_cells_put_blinking_r_below_question_mark() {
+        let mut finds = Finds::new();
+        finds.object_x = Some(12);
+
+        for frame in [0, 10] {
+            finds.frame = frame;
+            let [question, letter] = finds.object_cells(20).unwrap();
+            assert_eq!((question.0, question.1, question.2), (12, 20, '?'));
+            assert_eq!((letter.0, letter.1, letter.2), (12, 21, 'R'));
+            assert_eq!(question.3, letter.3);
+        }
+
+        finds.frame = 0;
+        assert_eq!(finds.object_cells(20).unwrap()[1].3, Color::Yellow);
+        finds.frame = 10;
+        assert_eq!(finds.object_cells(20).unwrap()[1].3, Color::White);
+    }
+
+    #[test]
+    fn test_object_cells_empty_without_object() {
+        let finds = Finds::new();
+        assert!(finds.object_cells(20).is_none());
     }
 }

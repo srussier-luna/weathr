@@ -562,7 +562,7 @@ impl AnimationManager {
             holiday.is_winter,
             &mut rng,
         );
-        self.finds.render(renderer, &layout, &river)?;
+        self.finds.render_bottle(renderer, &river)?;
 
         let is_staring = self.creepy.is_staring();
         self.cat.set_staring(is_staring);
@@ -656,6 +656,8 @@ impl AnimationManager {
         }
 
         self.spring.render_butterflies(renderer)?;
+
+        self.finds.render_object(renderer, &layout)?;
 
         if let Some(year) = holiday.new_year {
             self.new_year_banner.update();
