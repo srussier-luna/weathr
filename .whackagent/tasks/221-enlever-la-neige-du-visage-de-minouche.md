@@ -1,6 +1,6 @@
 ---
 issue: 221
-status: to-test
+status: to-close
 wiki: [[animation]], [[scene]]
 note: "il y a de la neige dans le visage de minouche — la neige des montagnes"
 created: 2026-12-09
@@ -41,6 +41,9 @@ created: 2026-12-09
 - BEHAVIOR: sur le toit, plus de neige des montagnes entre `(` et `)` du visage de Minouche, yeux ouverts, fixes ou endormie.
 
 ## Review
+
+- 2026-12-09 · wa-verifier, diff cumulé `origin/sprint/1-9...5b2663d` : clean · style ✓ elegance ✓ structure ✓ correctness ✓ · 0 finding.
+- Wiki : `animation.md` (Minouche sur le toit, visage `draw_solid`).
 
 ## Verification
 
