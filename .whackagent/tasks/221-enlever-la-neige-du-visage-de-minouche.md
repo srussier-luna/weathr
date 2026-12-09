@@ -1,6 +1,6 @@
 ---
 issue: 221
-status: todo
+status: to-test
 wiki: [[animation]], [[scene]]
 note: "il y a de la neige dans le visage de minouche — la neige des montagnes"
 created: 2026-12-09
@@ -31,3 +31,19 @@ created: 2026-12-09
 - Vrai pour les trois visages : yeux ouverts, fixes (regard du voisin), endormie.
 - Les cases autour du chat (à gauche de `(`, à droite de `)`) montrent le décor comme avant.
 - Minouche à la fenêtre : inchangée.
+
+## Implementation
+
+- Branche : `wa/221-enlever-la-neige-du-visage-de-minouche`, depuis `sprint/1-9`.
+- `src/animation/cat.rs` `render_on_roof` : oreilles toujours via `garden::draw` ; ligne du visage (y + 1) via `garden::draw_solid`, qui peint les espaces entre `(` et `)`. Aucun espace avant `(` ni après `)` : le décor autour reste visible.
+- Pas de test unitaire : `TerminalRenderer::new()` exige un terminal, pas de constructeur de test (hors périmètre).
+- Build : clippy OK (`-A clippy::double_must_use`), build OK, tests 0 échec, fmt OK.
+- BEHAVIOR: sur le toit, plus de neige des montagnes entre `(` et `)` du visage de Minouche, yeux ouverts, fixes ou endormie.
+
+## Review
+
+## Verification
+
+round 1: build + tests only — jeu non piloté (TUI sans terminal). run: yours.
+
+## Feedback
