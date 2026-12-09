@@ -38,7 +38,7 @@ Static French content: correspondents' letters + days, `CITIES` (40 Cartes posta
 
 - **Carte postale**: from Sam travelling; `remote_weather` adds today's weather there.
 - **Gazette**: weekly — home weather of its Monday → Sunday (past days real, rest forecast), rumour, ad, week's Énigme, last week's answer. Weather lines: max/min, Plus beau jour (sunny day, else snow day, else least rain; then warmest, earliest; never an alert day), Pluie (rain + showers ≥ 1 mm, snow excluded) or « Semaine ensoleillée / nuageuse, sans pluie. », Neige, ⚠ Alerte météo (orage, canicule ≥ 35 °C, grand froid ≤ −10 °C, vent fort ≥ 70 km/h; raw values vs rounded text). Old saves keep « Ta semaine : … ». Not fetched → « Les prévisions ne sont pas encore arrivées. ». Key `e` opens text input; solved weeks go in `riddles_solved`.
-- **Bouteille**: drifts down river once 3 archives read; `r` picks up + opens. **Objet**: appears in garden by day once unlocked.
+- **Bouteille**: drifts down river once 3 archives read; `r` picks up + opens. **Objet** (`Finds`, `src/animation/finds.rs`): appears in garden by day once unlocked, as a `?` on the grass row with an `R` just below in the soil, both blinking yellow/white; drawn after every garden character, so never hidden; `r` picks it up.
 
 ## Badges — `src/badges.rs`
 

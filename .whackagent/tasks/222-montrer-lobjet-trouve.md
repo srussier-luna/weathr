@@ -1,6 +1,6 @@
 ---
 issue: 222
-status: to-test
+status: to-close
 wiki: [[animation]]
 note: "bug fix on ne voit pas l'objet trouver, le bandeau en bas clignotte pour dire de cliquer sur r mais on le voit pas"
 created: 2026-12-07
@@ -39,6 +39,9 @@ created: 2026-12-07
 - Build : clippy OK (`-A clippy::double_must_use`), build OK, tests 0 échec, fmt OK.
 
 ## Review
+
+- 2026-12-09 · wa-verifier, diff cumulé `origin/sprint/1-9...68f1469` : clean · style ✓ elegance ✓ structure ✓ correctness ✓ · 0 finding.
+- Wiki : `mail.md` (Objet : `?` + `R`, jamais caché) ; glossaire : ligne « Objet trouvé ».
 
 ## Verification
 
