@@ -162,7 +162,8 @@ impl Cat {
             ("( o.o )", 'o')
         };
 
-        garden::draw(renderer, x, y, &[" /\\_/\\ ", face], fur)?;
+        garden::draw(renderer, x, y, &[" /\\_/\\ "], fur)?;
+        garden::draw_solid(renderer, x, y + 1, &[face], fur)?;
 
         if !eyes_closed {
             renderer.render_char(x + 2, y + 1, eye, eyes_color)?;
