@@ -1,6 +1,6 @@
 ---
 issue: 117
-status: todo
+status: to-test
 wiki: [[animation]], [[render]]
 note: "Découpé de #113 (parapluie « Ajouter un secret »), sprint « Le secret ». Scène jouée après la piste du secret (#115), avec le mage de #114."
 created: 2026-11-16
@@ -37,8 +37,32 @@ created: 2026-11-16
 
 ## Implementation
 
+stacked on: wa/115-ajouter-la-piste-du-secret @ f93931f
+
+- `src/invocation.rs` (nouveau) : étapes de l'Invocation (Darkening → Arriving → Casting → Speaking → Leaving, ~10 s), Échap → fin, texte de la bulle.
+- `src/animation/invocation.rs` (nouveau) : étincelles, mage, Boîte violette, position de la bulle.
+- `src/animation/arcane.rs` : dessin du mage et des étincelles partagé (`draw_mage`, `render_sparkles`).
+- `src/scene/decorations.rs` : `draw_violet_mailbox` partagé.
+- `src/animation_manager.rs` : état `invocation`, mage dessiné en dernier ; soleil et arc-en-ciel conditionnés à `is_day`.
+- `src/app.rs` : `Overlay::Invocation`, bonne réponse → scène à la place de la carte chaude, `--arcane` → scène au lancement sans sauvegarde, ciel de nuit pendant la scène, Boîte violette masquée jusqu'au sort.
+- `src/progress.rs` : `invocation_seen` (`#[serde(default)]`).
+- Bulle (à relire) : « Mes hommages. Voilà des siècles qu'on ne m'avait appelé. Je passerai chez toi le soir, désormais. »
+- Points ouverts :
+  - `--arcane` : l'Invocation n'écrit rien, mais le lancement existant (#114) enregistre déjà `postcard_weather`, `gazette_weather`, `pause_checked_on`.
+  - La ligne de la carte chaude (« Ce soir, vers X h… ») n'est plus montrée après la bonne réponse.
+  - Quitter le jeu pendant la scène → elle ne revient pas (laissée non vue).
+- Build : clippy `-D warnings`, build, tests, `cargo fmt --check` verts.
+
+BEHAVIOR: bonne réponse à l'énigme de la Carte de tarot → scène ~10 s (ciel de nuit, étincelles violettes, mage sur son balai, Boîte violette, bulle, envol) ; Échap la passe ; ne se rejoue pas.
+
 ## Review
 
 ## Verification
+
+Pilotée par l'agent (pseudo-terminal 100x30, dossier personnel jetable) :
+- ✅ `--arcane` sur ancienne sauvegarde : se charge, scène complète, `invocation_seen` reste `false`.
+- ✅ Échap pendant la scène : jardin de retour, Boîte violette présente.
+- ✅ Bonne réponse « le mat » : scène aussitôt, Boîte violette absente avant le sort, `invocation_seen: true` sauvegardé.
+- ✅ Relance : pas de rejeu, Boîte violette présente.
 
 ## Feedback

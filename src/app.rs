@@ -9,6 +9,7 @@ use crate::demo::{Demo, SCENE_DURATION};
 use crate::error::{GeolocationError, WeatherError};
 use crate::geolocation::{self, GeoLocation};
 use crate::holiday::{Holiday, MeteorShower};
+use crate::invocation;
 use crate::overlay;
 use crate::progress::Progress;
 use crate::rain_alert::{self, RainAlert};
@@ -28,7 +29,8 @@ use crate::story::{Entry, StoryClock, Thing, Timeline, pause, sources};
 use crate::updater;
 use crate::views;
 use crate::weather::{
-    OpenMeteoProvider, WeatherClient, WeatherCondition, WeatherData, WeatherLocation, WeatherUnits,
+    OpenMeteoProvider, WeatherClient, WeatherCondition, WeatherConditions, WeatherData,
+    WeatherLocation, WeatherUnits,
 };
 use crate::welcome::{self, Step};
 use chrono::{Local, NaiveDate, Timelike};
@@ -179,10 +181,12 @@ enum AnswerFeedback {
     Toast(&'static str),
     ColdCard,
     WarmCard,
+    Invocation,
 }
 
-fn answer_feedback(answer: Answer, is_on_card: bool) -> AnswerFeedback {
+fn answer_feedback(answer: Answer, is_on_card: bool, has_seen_invocation: bool) -> AnswerFeedback {
     match (answer, is_on_card) {
+        (Answer::CardSolved, _) if !has_seen_invocation => AnswerFeedback::Invocation,
         (Answer::CardSolved, _) => AnswerFeedback::WarmCard,
         (Answer::WeekSolved, _) => AnswerFeedback::Toast("* Bonne réponse ! *"),
         (Answer::Wrong, true) => AnswerFeedback::ColdCard,
@@ -244,6 +248,12 @@ fn launch_for(simulation: &SimulationOptions, has_save: bool, is_quiet: bool) ->
 
 fn welcome_on_launch(progress: &Progress, launch: Launch) -> bool {
     !progress.welcome_seen && !matches!(launch, Launch::Suppressed)
+}
+
+fn invocation_on_launch(simulation: &SimulationOptions) -> Option<Overlay> {
+    simulation
+        .arcane
+        .then_some(Overlay::Invocation(invocation::Step::START))
 }
 
 fn notes_overlay(has_notes: bool) -> Option<Overlay> {
@@ -452,6 +462,7 @@ enum Overlay {
     Settings(usize),
     TarotCard,
     Welcome(Step),
+    Invocation(invocation::Step),
 }
 
 #[derive(Default)]
@@ -508,6 +519,7 @@ pub struct App {
     rain_alert: Option<RainAlert>,
     riddle_input: Option<String>,
     is_tarot_card_cold: bool,
+    is_arcane_preview: bool,
     remote_sender: mpsc::Sender<Reply>,
     remote_receiver: mpsc::Receiver<Reply>,
     pending_requests: BTreeSet<Request>,
@@ -631,7 +643,8 @@ impl App {
             letters,
             clock,
             timeline,
-            overlay: opening_overlay(shows_welcome, !release_notes.is_empty()),
+            overlay: invocation_on_launch(&simulation)
+                .or_else(|| opening_overlay(shows_welcome, !release_notes.is_empty())),
             release_notes,
             is_simulated: is_forced,
             awards_badges: simulation.day.is_none(),
@@ -645,6 +658,7 @@ impl App {
             rain_alert: None,
             riddle_input: None,
             is_tarot_card_cold: false,
+            is_arcane_preview: simulation.arcane,
             remote_sender,
             remote_receiver,
             pending_requests: BTreeSet::new(),
@@ -706,9 +720,19 @@ impl App {
         if self.arcanes.pass(&self.clock, now) {
             self.save_arcanes();
         }
-        self.scene.set_violet_mailbox(self.arcanes.is_unlocked());
+        let invocation = self.invocation_step();
+        self.scene.set_violet_mailbox(
+            self.arcanes.is_unlocked()
+                && invocation.is_none_or(invocation::Step::shows_violet_mailbox),
+        );
+        self.animations.set_arcane_round(
+            self.arcanes
+                .round(&self.clock, now)
+                .filter(|_| invocation.is_none())
+                .map(mage_round),
+        );
         self.animations
-            .set_arcane_round(self.arcanes.round(&self.clock, now).map(mage_round));
+            .set_invocation(invocation.map(invocation::Step::scene));
     }
 
     fn save_arcanes(&mut self) {
@@ -837,6 +861,45 @@ impl App {
         self.progress.save();
         self.animations.postman_leave();
         self.overlay = notes_overlay(!self.release_notes.is_empty());
+    }
+
+    fn invocation_step(&self) -> Option<invocation::Step> {
+        match self.overlay {
+            Some(Overlay::Invocation(step)) => Some(step),
+            _ => None,
+        }
+    }
+
+    fn update_invocation(&mut self) {
+        if let Some(step) = self.invocation_step() {
+            match step.tick() {
+                Some(next) => self.overlay = Some(Overlay::Invocation(next)),
+                None => self.end_invocation(),
+            }
+        }
+    }
+
+    fn press_invocation_key(&mut self, code: KeyCode) {
+        if self
+            .invocation_step()
+            .is_some_and(|step| step.press(code).is_none())
+        {
+            self.end_invocation();
+        }
+    }
+
+    fn end_invocation(&mut self) {
+        self.overlay = None;
+        if !self.is_arcane_preview {
+            self.progress.invocation_seen = true;
+            self.progress.save();
+        }
+    }
+
+    fn sky(&self) -> WeatherConditions {
+        let mut sky = self.state.weather_conditions;
+        sky.is_day &= self.invocation_step().is_none();
+        sky
     }
 
     fn has_read_all_letters(&self) -> bool {
@@ -1078,6 +1141,7 @@ impl App {
                 );
             }
             Some(Overlay::Welcome(step)) => return self.render_welcome(renderer, step),
+            Some(Overlay::Invocation(step)) => return self.render_invocation(renderer, step),
             None => return Ok(()),
         };
         overlay::render_view(renderer, &view)
@@ -1103,6 +1167,23 @@ impl App {
                 overlay::render_bubble(renderer, welcome::DEPARTURE, welcome::FOOTER, speaker)
             }
         }
+    }
+
+    fn render_invocation(
+        &self,
+        renderer: &mut TerminalRenderer,
+        step: invocation::Step,
+    ) -> io::Result<()> {
+        if !step.is_speaking() {
+            return Ok(());
+        }
+        let (width, height) = renderer.get_size();
+        overlay::render_bubble(
+            renderer,
+            invocation::BUBBLE,
+            invocation::FOOTER,
+            self.animations.invocation_head(width, height),
+        )
     }
 
     fn read_context(&self) -> ReadContext<'_> {
@@ -1328,13 +1409,16 @@ impl App {
         } else {
             Answer::Wrong
         };
-        match answer_feedback(answer, is_on_card) {
+        match answer_feedback(answer, is_on_card, self.progress.invocation_seen) {
             AnswerFeedback::Toast(message) => self.toasts.push_back(message.to_string()),
             AnswerFeedback::ColdCard => {
                 self.is_tarot_card_cold = true;
                 self.riddle_input = Some(String::new());
             }
             AnswerFeedback::WarmCard => self.overlay = Some(Overlay::TarotCard),
+            AnswerFeedback::Invocation => {
+                self.overlay = Some(Overlay::Invocation(invocation::Step::START));
+            }
         }
     }
 
@@ -1686,49 +1770,38 @@ impl App {
             renderer.clear()?;
 
             let (term_width, term_height) = renderer.get_size();
+            let sky = self.sky();
 
             self.animations.render_background(
                 renderer,
-                &self.state.weather_conditions,
+                &sky,
                 &self.state,
                 term_width,
                 term_height,
                 &mut rng,
             )?;
 
-            self.scene.render(
-                renderer,
-                &self.state.weather_conditions,
-                &self.state.holiday,
-            )?;
+            self.scene.render(renderer, &sky, &self.state.holiday)?;
 
-            self.animations.render_chimney_smoke(
-                renderer,
-                &self.state.weather_conditions,
-                term_width,
-                term_height,
-            )?;
+            self.animations
+                .render_chimney_smoke(renderer, &sky, term_width, term_height)?;
 
             self.animations.render_garden(
                 renderer,
-                &self.state.weather_conditions,
+                &sky,
                 &self.state.holiday,
                 term_width,
                 term_height,
                 &mut rng,
             )?;
 
-            self.animations.render_foreground(
-                renderer,
-                &self.state.weather_conditions,
-                term_width,
-                term_height,
-                &mut rng,
-            )?;
+            self.animations
+                .render_foreground(renderer, &sky, term_width, term_height, &mut rng)?;
 
             self.collect_badges();
             self.open_pending_badge();
             self.update_welcome(term_width, term_height);
+            self.update_invocation();
             self.update_toasts();
             self.refresh_rain_alert();
             self.receive_city_search();
@@ -1775,6 +1848,9 @@ impl App {
                                 if key_event.modifiers.contains(KeyModifiers::CONTROL) =>
                             {
                                 break;
+                            }
+                            _ if self.invocation_step().is_some() => {
+                                self.press_invocation_key(key_event.code);
                             }
                             _ if matches!(self.overlay, Some(Overlay::Welcome(_))) => {
                                 self.press_welcome_key(
@@ -1837,25 +1913,54 @@ mod tests {
     }
 
     #[test]
-    fn test_card_answer_always_opens_the_warm_card_never_a_toast() {
+    fn test_card_answer_opens_the_warm_card_once_the_invocation_is_seen_never_a_toast() {
         for is_on_card in [true, false] {
             assert_eq!(
-                answer_feedback(Answer::CardSolved, is_on_card),
+                answer_feedback(Answer::CardSolved, is_on_card, true),
                 AnswerFeedback::WarmCard
             );
-            assert_eq!(
-                answer_feedback(Answer::WeekSolved, is_on_card),
-                AnswerFeedback::Toast("* Bonne réponse ! *")
-            );
+            for has_seen_invocation in [true, false] {
+                assert_eq!(
+                    answer_feedback(Answer::WeekSolved, is_on_card, has_seen_invocation),
+                    AnswerFeedback::Toast("* Bonne réponse ! *")
+                );
+            }
         }
         assert_eq!(
-            answer_feedback(Answer::Wrong, true),
+            answer_feedback(Answer::Wrong, true, false),
             AnswerFeedback::ColdCard
         );
         assert_eq!(
-            answer_feedback(Answer::Wrong, false),
+            answer_feedback(Answer::Wrong, false, false),
             AnswerFeedback::Toast("* Ce n'est pas ça… essaie encore. *")
         );
+    }
+
+    #[test]
+    fn test_card_answer_plays_the_invocation_until_seen() {
+        for is_on_card in [true, false] {
+            assert_eq!(
+                answer_feedback(Answer::CardSolved, is_on_card, false),
+                AnswerFeedback::Invocation
+            );
+        }
+    }
+
+    #[test]
+    fn test_arcane_preview_plays_the_invocation_at_launch() {
+        let launch = |arcane| SimulationOptions {
+            condition: None,
+            night: false,
+            holiday: None,
+            demo: false,
+            day: None,
+            arcane,
+        };
+        assert!(matches!(
+            invocation_on_launch(&launch(true)),
+            Some(Overlay::Invocation(invocation::Step::START))
+        ));
+        assert!(invocation_on_launch(&launch(false)).is_none());
     }
 
     #[test]

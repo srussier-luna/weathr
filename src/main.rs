@@ -10,6 +10,7 @@ mod diagnostic;
 mod error;
 mod geolocation;
 mod holiday;
+mod invocation;
 mod overlay;
 mod progress;
 mod rain_alert;
