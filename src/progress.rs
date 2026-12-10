@@ -69,6 +69,8 @@ pub struct Progress {
     pub tarot_card_appeared: bool,
     #[serde(default)]
     pub tarot_card_picked: bool,
+    #[serde(default)]
+    pub invocation_seen: bool,
     #[serde(skip)]
     in_memory: bool,
 }
@@ -209,6 +211,18 @@ mod tests {
         let progress: Progress =
             serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":40}"#).unwrap();
         assert!(!progress.welcome_seen);
+    }
+
+    #[test]
+    fn test_save_without_invocation_field_has_not_seen_the_invocation() {
+        let mut progress: Progress =
+            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":60}"#).unwrap();
+        assert!(!progress.invocation_seen);
+
+        progress.invocation_seen = true;
+        let saved = serde_json::to_string(&progress).unwrap();
+        let loaded: Progress = serde_json::from_str(&saved).unwrap();
+        assert!(loaded.invocation_seen);
     }
 
     #[test]

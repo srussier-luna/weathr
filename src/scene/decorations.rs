@@ -35,6 +35,10 @@ pub fn violet_mailbox_at(mailbox_x: u16, horizon_y: u16) -> (u16, u16) {
     )
 }
 
+pub fn draw_violet_mailbox(renderer: &mut TerminalRenderer, (x, y): (u16, u16)) -> io::Result<()> {
+    garden::draw(renderer, x, y, &VIOLET_MAILBOX, ARCANE_VIOLET)
+}
+
 #[derive(Clone, Copy)]
 pub struct GardenPlan {
     pub tree: Option<Tree>,
@@ -122,8 +126,7 @@ impl Decorations {
                 }
             }
             if config.has_violet_mailbox {
-                let (x, y) = violet_mailbox_at(mailbox_x, config.horizon_y);
-                garden::draw(renderer, x, y, &VIOLET_MAILBOX, ARCANE_VIOLET)?;
+                draw_violet_mailbox(renderer, violet_mailbox_at(mailbox_x, config.horizon_y))?;
             }
         }
 
