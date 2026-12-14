@@ -21,6 +21,7 @@ use crate::animation::{
     garden::{self, GardenLayout},
     gust::Gust,
     halloween::Halloween,
+    invocation::Invocation,
     kid::Kid,
     leaves::FallingLeaves,
     lore::{Lore, Unlocks},
@@ -100,6 +101,7 @@ pub struct AnimationManager {
     squirrel: Squirrel,
     postman: Postman,
     arcano_postman: ArcanoPostman,
+    invocation: Option<Invocation>,
     halloween: Halloween,
     music_notes: MusicNotes,
     sky_notes: SkyNotes,
@@ -156,6 +158,7 @@ impl AnimationManager {
             squirrel: Squirrel::new(),
             postman: Postman::new(),
             arcano_postman: ArcanoPostman::new(),
+            invocation: None,
             halloween: Halloween::new(),
             music_notes: MusicNotes::new(),
             sky_notes: SkyNotes::new(),
@@ -253,6 +256,15 @@ impl AnimationManager {
         self.arcano_postman.set_round(round);
     }
 
+    pub fn set_invocation(&mut self, invocation: Option<Invocation>) {
+        self.invocation = invocation;
+    }
+
+    pub fn invocation_head(&self, term_width: u16, term_height: u16) -> Option<(u16, u16)> {
+        self.invocation?
+            .head(&self.garden_layout(term_width, term_height))
+    }
+
     pub fn postman_visit(&mut self) {
         self.postman.visit();
     }
@@ -334,6 +346,7 @@ impl AnimationManager {
         }
 
         if !shows_sky_notes
+            && conditions.is_day
             && state.should_show_sun()
             && !conditions.is_raining
             && !conditions.is_thunderstorm
@@ -342,7 +355,7 @@ impl AnimationManager {
             self.render_sun(renderer, state, term_width, horizon_y)?;
         }
 
-        if state.shows_rainbow() {
+        if conditions.is_day && state.shows_rainbow() {
             self.rainbow.render(renderer, term_width, horizon_y)?;
         }
 
@@ -380,6 +393,10 @@ impl AnimationManager {
 
         if shows_sky_notes {
             self.render_sky_notes(renderer, state, conditions.is_day, term_width, horizon_y)?;
+        }
+
+        if let Some(invocation) = self.invocation {
+            invocation.render_sky(renderer, &self.garden_layout(term_width, term_height))?;
         }
 
         Ok(())
@@ -627,6 +644,10 @@ impl AnimationManager {
         if let Some(year) = holiday.new_year {
             self.new_year_banner.update();
             self.new_year_banner.render(renderer, term_width, year)?;
+        }
+
+        if let Some(invocation) = self.invocation {
+            invocation.render(renderer, &layout)?;
         }
 
         Ok(())
