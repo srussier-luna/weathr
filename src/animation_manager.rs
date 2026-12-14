@@ -2,6 +2,7 @@ use crate::animation::sun_path::{day_progress, on_sun_path};
 use crate::animation::{
     AnimationController,
     airplanes::AirplaneSystem,
+    arcane::{ArcanoPostman, Round},
     birds::BirdSystem,
     cat::Cat,
     chimney::ChimneySmoke,
@@ -39,6 +40,7 @@ use crate::animation::{
     squirrel::Squirrel,
     stars::{ShootingStarSky, StarSystem},
     sunny::SunnyAnimation,
+    tarot_card,
     thunderstorm::ThunderstormSystem,
 };
 use crate::app_state::AppState;
@@ -97,6 +99,7 @@ pub struct AnimationManager {
     snail: Snail,
     squirrel: Squirrel,
     postman: Postman,
+    arcano_postman: ArcanoPostman,
     halloween: Halloween,
     music_notes: MusicNotes,
     sky_notes: SkyNotes,
@@ -108,6 +111,7 @@ pub struct AnimationManager {
     gust: Gust,
     creepy: Creepy,
     finds: Finds,
+    has_tarot_card: bool,
     star_gazing: StarGazing,
     guests: Vec<Neighbour>,
     season: Season,
@@ -151,6 +155,7 @@ impl AnimationManager {
             snail: Snail::new(),
             squirrel: Squirrel::new(),
             postman: Postman::new(),
+            arcano_postman: ArcanoPostman::new(),
             halloween: Halloween::new(),
             music_notes: MusicNotes::new(),
             sky_notes: SkyNotes::new(),
@@ -162,6 +167,7 @@ impl AnimationManager {
             gust: Gust::new(),
             creepy: Creepy::new(),
             finds: Finds::new(),
+            has_tarot_card: false,
             star_gazing: StarGazing::new(),
             guests: Vec::new(),
             season: Season::default(),
@@ -227,6 +233,10 @@ impl AnimationManager {
         self.finds.take_bottle(&mut rand::rng())
     }
 
+    pub fn set_tarot_card(&mut self, is_in_grass: bool) {
+        self.has_tarot_card = is_in_grass;
+    }
+
     pub fn set_mail_hour(&mut self, hour: u32) {
         self.postman.set_round_hour(hour);
     }
@@ -237,6 +247,10 @@ impl AnimationManager {
 
     pub fn set_mail_waiting(&mut self, is_waiting: bool) {
         self.postman.set_mail_waiting(is_waiting);
+    }
+
+    pub fn set_arcane_round(&mut self, round: Option<Round>) {
+        self.arcano_postman.set_round(round);
     }
 
     pub fn postman_visit(&mut self) {
@@ -513,6 +527,9 @@ impl AnimationManager {
             &mut rng,
         );
         self.finds.render(renderer, &layout, &river)?;
+        if self.has_tarot_card {
+            tarot_card::render(renderer, &layout)?;
+        }
 
         let is_staring = self.creepy.is_staring();
         self.cat.set_staring(is_staring);
@@ -575,6 +592,8 @@ impl AnimationManager {
         self.postman.set_april_fools(holiday.is_april_fools);
         self.postman.update(&layout);
         self.postman.render(renderer, &layout)?;
+        self.arcano_postman.update(&layout);
+        self.arcano_postman.render(renderer, &layout)?;
 
         if !is_leo_at_table {
             self.kid.update(&layout, conditions, &mut rng);

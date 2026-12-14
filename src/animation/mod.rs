@@ -1,4 +1,5 @@
 pub mod airplanes;
+pub mod arcane;
 pub mod birds;
 pub mod cat;
 pub mod chimney;
@@ -37,6 +38,7 @@ pub mod squirrel;
 pub mod stars;
 pub mod sun_path;
 pub mod sunny;
+pub mod tarot_card;
 pub mod thunderstorm;
 
 use crate::render::TerminalRenderer;

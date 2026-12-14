@@ -1,3 +1,4 @@
+use crate::animation::arcane::{Round, Visit};
 use crate::animation::lore::{Choices, Unlocks};
 use crate::animation::neighbours_party::Neighbour;
 use crate::animation_manager::AnimationManager;
@@ -17,10 +18,12 @@ use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
 use crate::scene::tree::Growth;
 use crate::settings::{self, AutoLocation, CitySearch, Row, Settings};
+use crate::story::arcane::{self, ArcanePost, ArcaneRound, Delivery};
 use crate::story::content::chronicles::{self, BOTTLE_MESSAGES, CITIES, OBJECTS, RIDDLES};
 use crate::story::content::letters::{self, Letter};
 use crate::story::content::{self, ReadContext};
 use crate::story::postman_note::{self, MailStep};
+use crate::story::tarot_card::TarotCard;
 use crate::story::{Entry, StoryClock, Thing, Timeline, pause, sources};
 use crate::updater;
 use crate::views;
@@ -63,6 +66,18 @@ fn count_read(timeline: &Timeline, progress: &Progress, kind: fn(&Entry) -> bool
         .take(progress.letters_read)
         .filter(|(_, entry)| kind(entry))
         .count()
+}
+
+fn mage_round(round: ArcaneRound) -> Round {
+    Round {
+        hour: round.hour,
+        visit: match round.delivery {
+            Delivery::Nothing => Visit::PassesBy,
+            Delivery::Due => Visit::Drops,
+            Delivery::Done => Visit::HasDropped,
+        },
+        is_arcane_waiting: round.is_arcane_waiting,
+    }
 }
 
 fn unlocks_on(timeline: &Timeline, day: usize, answers: &BTreeMap<String, u8>) -> Unlocks {
@@ -152,6 +167,29 @@ fn closed_overlay(overlay: Option<Overlay>) -> Option<Overlay> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Answer {
+    CardSolved,
+    WeekSolved,
+    Wrong,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum AnswerFeedback {
+    Toast(&'static str),
+    ColdCard,
+    WarmCard,
+}
+
+fn answer_feedback(answer: Answer, is_on_card: bool) -> AnswerFeedback {
+    match (answer, is_on_card) {
+        (Answer::CardSolved, _) => AnswerFeedback::WarmCard,
+        (Answer::WeekSolved, _) => AnswerFeedback::Toast("* Bonne réponse ! *"),
+        (Answer::Wrong, true) => AnswerFeedback::ColdCard,
+        (Answer::Wrong, false) => AnswerFeedback::Toast("* Ce n'est pas ça… essaie encore. *"),
+    }
+}
+
 fn requeue_replaced_badge(
     previous: Option<Overlay>,
     current: Option<Overlay>,
@@ -189,6 +227,18 @@ fn notes_on_launch(
         }
         Launch::Suppressed => Vec::new(),
         Launch::Normal => release_notes::unseen(sections, progress.notes_seen_date()),
+    }
+}
+
+fn launch_for(simulation: &SimulationOptions, has_save: bool, is_quiet: bool) -> Launch {
+    if simulation.day.is_some() || simulation.arcane {
+        Launch::Suppressed
+    } else if !has_save {
+        Launch::Fresh
+    } else if is_quiet {
+        Launch::Suppressed
+    } else {
+        Launch::Normal
     }
 }
 
@@ -383,11 +433,13 @@ pub struct SimulationOptions {
     pub holiday: Option<Holiday>,
     pub demo: bool,
     pub day: Option<NonZeroU16>,
+    pub arcane: bool,
 }
 
 #[derive(Clone, Copy)]
 enum Overlay {
     Letter(usize),
+    Arcane(usize),
     Badges,
     Album(usize),
     Bottle(usize),
@@ -398,6 +450,7 @@ enum Overlay {
     Notes(usize),
     PostmanNote,
     Settings(usize),
+    TarotCard,
     Welcome(Step),
 }
 
@@ -436,6 +489,8 @@ pub struct App {
     invites_every_neighbour: bool,
     demo: Option<Demo>,
     progress: Progress,
+    arcanes: ArcanePost,
+    tarot_card: TarotCard,
     letters: Vec<Letter>,
     clock: StoryClock,
     timeline: Timeline,
@@ -452,6 +507,7 @@ pub struct App {
     rain_receiver: Option<mpsc::Receiver<Option<RainAlert>>>,
     rain_alert: Option<RainAlert>,
     riddle_input: Option<String>,
+    is_tarot_card_cold: bool,
     remote_sender: mpsc::Sender<Reply>,
     remote_receiver: mpsc::Receiver<Reply>,
     pending_requests: BTreeSet<Request>,
@@ -518,15 +574,11 @@ impl App {
             spawn_weather(tx, location, config.units);
         }
 
-        let launch = if simulation.day.is_some() {
-            Launch::Suppressed
-        } else if !Progress::exists() {
-            Launch::Fresh
-        } else if is_simulated || simulation.night || config.silent {
-            Launch::Suppressed
-        } else {
-            Launch::Normal
-        };
+        let launch = launch_for(
+            &simulation,
+            Progress::exists(),
+            is_simulated || simulation.night || config.silent,
+        );
         let (mut progress, letters, clock) = match simulation.day {
             Some(day) => {
                 let clock = StoryClock::frozen(Local::now().date_naive(), config.mail.hour, day);
@@ -542,6 +594,12 @@ impl App {
                 (progress, letters::load(), clock)
             }
         };
+        let arcanes = if simulation.arcane {
+            ArcanePost::sample(Local::now().date_naive())
+        } else {
+            ArcanePost::saved(&progress)
+        };
+        let tarot_card = TarotCard::saved(&progress);
         let release_notes = notes_on_launch(&mut progress, release_notes::load(), launch);
         let shows_welcome = welcome_on_launch(&progress, launch);
         if shows_welcome {
@@ -568,6 +626,8 @@ impl App {
                 || (simulation.holiday.is_some() && simulation.day.is_none()),
             demo,
             progress,
+            arcanes,
+            tarot_card,
             letters,
             clock,
             timeline,
@@ -584,6 +644,7 @@ impl App {
             rain_receiver,
             rain_alert: None,
             riddle_input: None,
+            is_tarot_card_cold: false,
             remote_sender,
             remote_receiver,
             pending_requests: BTreeSet::new(),
@@ -609,6 +670,8 @@ impl App {
         self.animations
             .set_mail_hour(self.clock.mail_hour_on(Local::now().date_naive()));
         self.refresh_timeline();
+        self.refresh_arcanes();
+        self.refresh_tarot_card();
         self.state.set_story_day(self.timeline_day);
         self.request_remote_weather();
         self.receive_remote_weather();
@@ -636,6 +699,39 @@ impl App {
             .count();
         self.state
             .set_progress_summary(is_mail_waiting, earned, badges::BADGES.len());
+    }
+
+    fn refresh_arcanes(&mut self) {
+        let now = Local::now().naive_local();
+        if self.arcanes.pass(&self.clock, now) {
+            self.save_arcanes();
+        }
+        self.scene.set_violet_mailbox(self.arcanes.is_unlocked());
+        self.animations
+            .set_arcane_round(self.arcanes.round(&self.clock, now).map(mage_round));
+    }
+
+    fn save_arcanes(&mut self) {
+        if self.arcanes.write_to(&mut self.progress) {
+            self.progress.save();
+        }
+    }
+
+    fn refresh_tarot_card(&mut self) {
+        let now = Local::now().naive_local();
+        if self
+            .tarot_card
+            .appear(now, self.timeline_day, self.arcanes.is_unlocked())
+        {
+            self.save_tarot_card();
+        }
+        self.animations
+            .set_tarot_card(self.tarot_card == TarotCard::InGrass);
+    }
+
+    fn save_tarot_card(&mut self) {
+        self.tarot_card.write_to(&mut self.progress);
+        self.progress.save();
     }
 
     fn collect_badges(&mut self) {
@@ -837,6 +933,10 @@ impl App {
         );
         let open_letter = match self.overlay {
             Some(Overlay::Letter(index)) => Some(index),
+            Some(Overlay::Arcane(_)) => {
+                self.overlay = None;
+                return;
+            }
             _ => None,
         };
         match postman_note::next_mail(
@@ -844,9 +944,11 @@ impl App {
             self.available_letters(),
             self.progress.letters_read,
             is_note_waiting,
+            self.arcanes.waiting(),
         ) {
             Some(MailStep::PostmanNote) => self.open_postman_note(),
             Some(MailStep::Letter(index)) => self.open_letter(index),
+            Some(MailStep::Arcane(number)) => self.open_arcane(number),
             Some(MailStep::Close) => self.overlay = None,
             None => {}
         }
@@ -880,6 +982,13 @@ impl App {
         }
     }
 
+    fn open_arcane(&mut self, number: usize) {
+        self.overlay = Some(Overlay::Arcane(number));
+        if self.arcanes.mark_read(number) {
+            self.save_arcanes();
+        }
+    }
+
     fn update_toasts(&mut self) {
         let now = Instant::now();
         if self.toast_until.is_some_and(|until| now >= until) {
@@ -908,12 +1017,19 @@ impl App {
                 };
                 view
             }
+            Some(Overlay::Arcane(number)) => content::arcane_view(number, &self.read_context()),
             Some(Overlay::Album(page)) => {
                 let mut pages = self.album_pages();
                 let page = page.min(pages.len().saturating_sub(1));
                 pages.swap_remove(page)
             }
             Some(Overlay::Bottle(index)) => views::bottle_view(index),
+            Some(Overlay::TarotCard) => content::secret_trail::tarot_card_view(
+                self.riddle_input.as_deref(),
+                self.arcanes
+                    .next_passage(&self.clock, Local::now().naive_local()),
+                self.is_tarot_card_cold,
+            ),
             Some(Overlay::NewBadge(badge) | Overlay::NoteBadge(badge)) => {
                 views::badge_card_view(badge)
             }
@@ -926,9 +1042,10 @@ impl App {
             ),
             Some(Overlay::Index(selected)) => {
                 let rows = overlay_rows(renderer.get_size().1);
+                let courrier = self.courrier();
                 if self.is_box_full() {
                     views::full_box_index_view(
-                        self.read_entries(),
+                        &courrier,
                         selected,
                         rows,
                         overlay::text_width(renderer, views::INDEX_FRAME),
@@ -936,7 +1053,7 @@ impl App {
                         self.back_to_school(),
                     )
                 } else {
-                    views::index_view(self.read_entries(), selected, rows, &self.read_context())
+                    views::index_view(&courrier, selected, rows, &self.read_context())
                 }
             }
             Some(Overlay::Help) => views::help_view(
@@ -994,6 +1111,8 @@ impl App {
             progress: &self.progress,
             clock: &self.clock,
             reading_hour: Local::now().hour(),
+            reading_day: self.timeline_day,
+            is_secret_unlocked: self.arcanes.is_unlocked(),
             riddle_input: self.riddle_input.as_deref(),
         }
     }
@@ -1001,6 +1120,10 @@ impl App {
     fn read_entries(&self) -> &[(usize, Entry)] {
         self.timeline
             .first_mail(self.progress.letters_read.min(self.available_letters()))
+    }
+
+    fn courrier(&self) -> Vec<(usize, Entry)> {
+        self.arcanes.courrier(self.read_entries(), &self.clock)
     }
 
     fn album_pages(&self) -> Vec<overlay::View> {
@@ -1106,6 +1229,12 @@ impl App {
     }
 
     fn pick_up(&mut self) {
+        if self.tarot_card.pick_up() {
+            self.save_tarot_card();
+            self.overlay = Some(Overlay::TarotCard);
+            return;
+        }
+
         if self.animations.take_object()
             && let Some(index) =
                 (0..OBJECTS.len()).find(|index| !self.progress.found_objects.contains(index))
@@ -1136,15 +1265,30 @@ impl App {
         }
     }
 
+    fn latest_gazette_week(&self) -> Option<usize> {
+        self.timeline
+            .first_mail(self.available_letters())
+            .iter()
+            .rev()
+            .find_map(|(_, entry)| match entry {
+                Entry::Gazette(week) => Some(*week),
+                _ => None,
+            })
+    }
+
     fn start_riddle(&mut self) {
         if let Some(week) = self.gazette_week()
             && !self.progress.riddles_solved.contains(&week)
         {
             self.riddle_input = Some(String::new());
+        } else if self.tarot_card.is_riddle_open(&self.arcanes) {
+            self.overlay = Some(Overlay::TarotCard);
+            self.riddle_input = Some(String::new());
         }
     }
 
     fn handle_riddle_key(&mut self, code: KeyCode) {
+        self.is_tarot_card_cold = false;
         let Some(input) = self.riddle_input.as_mut() else {
             return;
         };
@@ -1160,29 +1304,50 @@ impl App {
     }
 
     fn submit_riddle(&mut self) {
-        let (Some(week), Some(input)) = (self.gazette_week(), self.riddle_input.take()) else {
+        let Some(input) = self.riddle_input.take() else {
             return;
         };
-        if chronicles::is_right_answer(&RIDDLES[week % RIDDLES.len()], &input) {
+        let week = self
+            .gazette_week()
+            .or_else(|| self.latest_gazette_week())
+            .filter(|week| !self.progress.riddles_solved.contains(week));
+        let is_on_card = matches!(self.overlay, Some(Overlay::TarotCard));
+        let now = Local::now().naive_local();
+        let answer = if self
+            .tarot_card
+            .answer(&input, &mut self.arcanes, &self.clock, now)
+        {
+            self.save_arcanes();
+            Answer::CardSolved
+        } else if let Some(week) = week
+            && chronicles::is_right_answer(&RIDDLES[week % RIDDLES.len()], &input)
+        {
             self.progress.riddles_solved.insert(week);
             self.progress.save();
-            self.toasts.push_back("* Bonne réponse ! *".to_string());
+            Answer::WeekSolved
         } else {
-            self.toasts
-                .push_back("* Ce n'est pas ça… essaie encore. *".to_string());
+            Answer::Wrong
+        };
+        match answer_feedback(answer, is_on_card) {
+            AnswerFeedback::Toast(message) => self.toasts.push_back(message.to_string()),
+            AnswerFeedback::ColdCard => {
+                self.is_tarot_card_cold = true;
+                self.riddle_input = Some(String::new());
+            }
+            AnswerFeedback::WarmCard => self.overlay = Some(Overlay::TarotCard),
         }
     }
 
     fn toggle_index(&mut self) {
         self.overlay = match self.overlay {
             Some(Overlay::Index(_)) => None,
-            _ => Some(Overlay::Index(self.read_entries().len().saturating_sub(1))),
+            _ => Some(Overlay::Index(self.courrier().len().saturating_sub(1))),
         };
     }
 
     fn select_in_index(&mut self, step: isize) {
         if let Some(Overlay::Index(selected)) = self.overlay {
-            let last = self.read_entries().len().saturating_sub(1);
+            let last = self.courrier().len().saturating_sub(1);
             self.overlay = Some(Overlay::Index(
                 selected.saturating_add_signed(step).min(last),
             ));
@@ -1216,10 +1381,13 @@ impl App {
     }
 
     fn reread_selected(&mut self) {
-        if let Some(Overlay::Index(selected)) = self.overlay
-            && selected < self.read_entries().len()
-        {
-            self.open_letter(selected);
+        let Some(Overlay::Index(selected)) = self.overlay else {
+            return;
+        };
+        match arcane::reopened(&self.courrier(), selected) {
+            Some(MailStep::Letter(index)) => self.open_letter(index),
+            Some(MailStep::Arcane(number)) => self.open_arcane(number),
+            _ => {}
         }
     }
 
@@ -1669,6 +1837,28 @@ mod tests {
     }
 
     #[test]
+    fn test_card_answer_always_opens_the_warm_card_never_a_toast() {
+        for is_on_card in [true, false] {
+            assert_eq!(
+                answer_feedback(Answer::CardSolved, is_on_card),
+                AnswerFeedback::WarmCard
+            );
+            assert_eq!(
+                answer_feedback(Answer::WeekSolved, is_on_card),
+                AnswerFeedback::Toast("* Bonne réponse ! *")
+            );
+        }
+        assert_eq!(
+            answer_feedback(Answer::Wrong, true),
+            AnswerFeedback::ColdCard
+        );
+        assert_eq!(
+            answer_feedback(Answer::Wrong, false),
+            AnswerFeedback::Toast("* Ce n'est pas ça… essaie encore. *")
+        );
+    }
+
+    #[test]
     fn test_new_badges_open_one_card_each_in_award_order() {
         let mut earned = BTreeSet::from(["clear".to_string()]);
         let mut pending: VecDeque<_> =
@@ -1786,6 +1976,41 @@ mod tests {
         progress.welcome_seen = true;
         assert!(!welcome_on_launch(&progress, Launch::Fresh));
         assert!(!welcome_on_launch(&progress, Launch::Normal));
+    }
+
+    #[test]
+    fn test_mage_round_follows_the_arcane_delivery() {
+        let visit = |delivery| {
+            mage_round(ArcaneRound {
+                hour: 21,
+                delivery,
+                is_arcane_waiting: true,
+            })
+        };
+        assert_eq!(visit(Delivery::Nothing).visit, Visit::PassesBy);
+        assert_eq!(visit(Delivery::Due).visit, Visit::Drops);
+        assert_eq!(visit(Delivery::Done).visit, Visit::HasDropped);
+        assert_eq!(visit(Delivery::Done).hour, 21);
+        assert!(visit(Delivery::Done).is_arcane_waiting);
+    }
+
+    #[test]
+    fn test_arcane_preview_keeps_the_welcome_off_the_mage_even_without_a_save() {
+        let night = |arcane| SimulationOptions {
+            condition: None,
+            night: true,
+            holiday: None,
+            demo: false,
+            day: None,
+            arcane,
+        };
+        let fresh = Progress::default();
+        let first_launch = launch_for(&night(false), false, true);
+        let first_arcane_launch = launch_for(&night(true), false, true);
+        let arcane_launch = launch_for(&night(true), true, false);
+        assert!(welcome_on_launch(&fresh, first_launch));
+        assert!(!welcome_on_launch(&fresh, first_arcane_launch));
+        assert!(!welcome_on_launch(&fresh, arcane_launch));
     }
 
     #[test]
