@@ -891,6 +891,19 @@ impl App {
         }
     }
 
+    fn answer(&mut self, option: u8) {
+        match self.overlay {
+            Some(Overlay::Arcane(number)) => self.answer_arcane(number, option),
+            _ => self.answer_letter(option),
+        }
+    }
+
+    fn answer_arcane(&mut self, number: usize, option: u8) {
+        if self.arcanes.answer(number, option) {
+            self.save_arcanes();
+        }
+    }
+
     fn answer_letter(&mut self, option: u8) {
         let Some(Overlay::Letter(index)) = self.overlay else {
             return;
@@ -1790,8 +1803,8 @@ impl App {
                                     _ => Some(Overlay::Badges),
                                 };
                             }
-                            KeyCode::Char('1') => self.answer_letter(1),
-                            KeyCode::Char('2') => self.answer_letter(2),
+                            KeyCode::Char('1') => self.answer(1),
+                            KeyCode::Char('2') => self.answer(2),
                             KeyCode::Char('a') | KeyCode::Char('A') => self.toggle_album(),
                             KeyCode::Char('h') | KeyCode::Char('H') => self.toggle_help(),
                             KeyCode::Char('s') | KeyCode::Char('S') => self.toggle_settings(),

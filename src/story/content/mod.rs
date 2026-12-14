@@ -401,6 +401,9 @@ mod tests {
         let view = arcane_view(SAMPLE_NUMBER, &context);
         assert_eq!(view.title, "Arcane n° 0");
         assert_eq!(view.frame, Frame::StarryNight);
-        assert_eq!(label(Entry::Arcane(3), &context), "Arcane n° 3");
+        assert_eq!(
+            label(Entry::Arcane(3), &context),
+            "Arcane n° 3 · L'Impératrice"
+        );
     }
 }
