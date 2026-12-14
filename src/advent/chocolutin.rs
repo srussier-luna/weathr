@@ -22,7 +22,7 @@ pub const SPEECHES: [&str; 24] = [
     "J'ai proposé d'aider au bureau de poste du Pôle Nord. Ils ont dit «\u{202F}Non merci, surtout pas\u{202F}», tellement ils sont polis. Tout le monde est gentil avec moi, tu as remarqué\u{202F}?",
     "Ce matin, j'ai emballé trois cadeaux. Le troisième, c'était Cupidon, avec un gros nœud rouge. Il était tout beau, tu aurais vu ça\u{202F}!",
     "Tout l'atelier a cherché un grelot du traîneau ce matin. Je l'ai retrouvé dans ma poche, c'est moi le champion. Tiens, ton chocolat, lui, je ne l'ai pas perdu.",
-    "Le Père Noël dit que je suis le plus rapide pour livrer. Il me rendra ma louche à chocolat l'an prochain, j'en suis sûr. Tiens, il est encore tout frais.",
+    "Le Père Noël me rendra ma louche à chocolat l'an prochain, j'en suis sûr. Pendant sa sieste, je lui ai mis plein de paillettes dans la barbe, il brille comme un sapin et il ne le sait pas encore. Tiens, ton chocolat est encore tout frais.",
     "Hier soir, j'ai fait un chocolat tout seul dans ma chambre. La casserole est restée collée au plafond, comme une lampe. C'est très joli, tu sais.",
     "À l'atelier, on tempère à trente et un degrés pile. Moi, on m'a confié une mission spéciale\u{202F}: ne jamais toucher le thermomètre. Je la réussis très bien, tu sais.",
     "Ce matin, j'ai aidé à charger le traîneau et je me suis endormi dans la hotte. Comète m'a sorti de là, il est tellement fort. Ton chocolat, lui, était bien rangé.",
