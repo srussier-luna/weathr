@@ -5,6 +5,7 @@ use crate::scene::decorations::{ARCANE_VIOLET, VIOLET_MAILBOX_WIDTH, violet_mail
 use chrono::{Local, NaiveDate, NaiveDateTime};
 use crossterm::style::Color;
 use std::io;
+use std::ops::Range;
 
 const SPEED: f32 = 0.5;
 const CAST_FRAMES: u16 = 90;
@@ -12,8 +13,8 @@ const MAX_CAST_FRAMES: u16 = 3 * CAST_FRAMES;
 const MAGE: [&str; 4] = ["      /*\\", "     /___\\", "     (o.o)", "     \\vvv/"];
 const BROOM: &str = "}}}==     ====-";
 const WAND: [&str; 3] = ["            *", "           /", "          /"];
-const SPRITE_WIDTH: f32 = 15.0;
-const BEARD_COLUMN: u16 = 7;
+pub(super) const SPRITE_WIDTH: f32 = 15.0;
+pub(super) const BEARD_COLUMN: u16 = 7;
 const SPARKLE_ROWS: u16 = 2;
 const SPARKLE_MARGIN: u16 = 2;
 const SPARKLE_CHANCE: f32 = 0.35;
@@ -64,16 +65,16 @@ pub struct ArcanoPostman {
     last_round: Option<NaiveDate>,
 }
 
-fn violet_mailbox(layout: &GardenLayout) -> Option<(u16, u16)> {
+pub(super) fn violet_mailbox(layout: &GardenLayout) -> Option<(u16, u16)> {
     let mailbox_x = layout.plan.mailbox_x?;
     Some(violet_mailbox_at(mailbox_x, layout.horizon_y))
 }
 
-fn stop_x(mailbox_x: u16) -> f32 {
+pub(super) fn stop_x(mailbox_x: u16) -> f32 {
     (f32::from(mailbox_x + VIOLET_MAILBOX_WIDTH / 2) - f32::from(BEARD_COLUMN)).max(0.0)
 }
 
-fn altitude(mailbox_y: u16) -> u16 {
+pub(super) fn altitude(mailbox_y: u16) -> u16 {
     mailbox_y.saturating_sub(SPARKLE_ROWS + MAGE.len() as u16)
 }
 
@@ -165,35 +166,58 @@ impl ArcanoPostman {
             return Ok(());
         }
 
-        let x = self.x.round() as i32;
-        let y = altitude(mailbox_y);
-        let broom_y = y + MAGE.len() as u16 - 1;
-        garden::draw_clipped(renderer, x, broom_y, &[BROOM], BROOM_BROWN)?;
-        garden::draw_clipped(renderer, x, y, &MAGE, ARCANE_VIOLET)?;
-
-        if let Flight::Casting(elapsed) = self.flight {
-            garden::draw_clipped(renderer, x, y, &WAND, ARCANE_VIOLET)?;
-            render_sparkles(renderer, mailbox_x, mailbox_y, elapsed)?;
-        }
-        Ok(())
+        let casting = match self.flight {
+            Flight::Casting(elapsed) => Some(elapsed),
+            _ => None,
+        };
+        draw_mage(
+            renderer,
+            self.x.round() as i32,
+            (mailbox_x, mailbox_y),
+            casting,
+        )
     }
 }
 
-fn render_sparkles(
+pub(super) fn draw_mage(
     renderer: &mut TerminalRenderer,
-    mailbox_x: u16,
-    mailbox_y: u16,
+    x: i32,
+    (mailbox_x, mailbox_y): (u16, u16),
+    casting: Option<u16>,
+) -> io::Result<()> {
+    let y = altitude(mailbox_y);
+    let broom_y = y + MAGE.len() as u16 - 1;
+    garden::draw_clipped(renderer, x, broom_y, &[BROOM], BROOM_BROWN)?;
+    garden::draw_clipped(renderer, x, y, &MAGE, ARCANE_VIOLET)?;
+
+    if let Some(elapsed) = casting {
+        garden::draw_clipped(renderer, x, y, &WAND, ARCANE_VIOLET)?;
+        render_sparkles(
+            renderer,
+            mailbox_x.saturating_sub(SPARKLE_MARGIN)
+                ..mailbox_x + VIOLET_MAILBOX_WIDTH + SPARKLE_MARGIN,
+            mailbox_y.saturating_sub(SPARKLE_ROWS)..mailbox_y,
+            SPARKLE_CHANCE,
+            elapsed,
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn render_sparkles(
+    renderer: &mut TerminalRenderer,
+    columns: Range<u16>,
+    rows: Range<u16>,
+    chance: f32,
     elapsed: u16,
 ) -> io::Result<()> {
     let seed = u32::from(elapsed / SPARKLE_FRAMES);
-    let first_column = mailbox_x.saturating_sub(SPARKLE_MARGIN);
-    let last_column = mailbox_x + VIOLET_MAILBOX_WIDTH + SPARKLE_MARGIN;
-    for row in mailbox_y.saturating_sub(SPARKLE_ROWS)..mailbox_y {
-        for column in first_column..last_column {
-            let roll = garden::scatter(column.wrapping_add(row.wrapping_mul(last_column)), seed);
-            if roll < SPARKLE_CHANCE {
+    for row in rows {
+        for column in columns.clone() {
+            let roll = garden::scatter(column.wrapping_add(row.wrapping_mul(columns.end)), seed);
+            if roll < chance {
                 let sparkle = SPARKLES[(roll * 100.0) as usize % SPARKLES.len()];
-                let color = if roll < SPARKLE_CHANCE / 2.0 {
+                let color = if roll < chance / 2.0 {
                     ARCANE_VIOLET
                 } else {
                     SPARKLE_GLOW

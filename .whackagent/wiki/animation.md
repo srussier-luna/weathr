@@ -74,6 +74,10 @@ Accueil visit (see [[mail]]): `visit` → `Arriving` (2.5 s ride) → `Staying` 
 
 Secret second Facteur (sprint « Le secret », #114): old violet mage on a brown broom, flies at fixed altitude, never lands. Passes every evening at Heure du Facteur + 12 h once the secret is unlocked ([[mail]]). `ArcanoPostman` (`:60`) gets a `Round { hour, visit, is_arcane_waiting }` (`:46`) pushed by `App::refresh_arcanes` (`src/app.rs:673`) through `mage_round` (`src/app.rs:70`): animation never imports `story` (the lib crate compiles `animation` without it). `Visit` (`:39`): `PassesBy` → crosses the screen; `Drops` → stops above the Boîte violette, Invocation (wand + sparkles, 3–9 s), turquoise flag (RGB 64, 224, 208) on the box; `HasDropped` → flag stays. Shares the Facteur's clock (`round_due`, `ride_time`, `src/animation/postman.rs:30`). `--arcane` (hidden flag) = sample round with Arcane n° 0, no Accueil, no Notes (`launch_for`, `src/app.rs:209`).
 
+## Invocation — `src/invocation.rs`, `src/animation/invocation.rs`
+
+One-time scene right after the Carte de tarot riddle is solved (#117). `Step` (`src/invocation.rs:12`): `Darkening` → `Arriving` → `Casting` → `Speaking` → `Leaving`, ~7 s of animation in frames; `Speaking` has no duration, bubble (`BUBBLE`) waits for `Entrée`, `Échap` ends at any step. `App` holds it as `Overlay::Invocation(step)`; `update_invocation` / `press_invocation_key` → `advance_invocation` (`src/app.rs:885`). Sky forced to night while it plays (`App::sky`). Boîte violette single owner during the scene: `Invocation::render` (`:54`, appears mid-`Casting`), garden one hidden until the scene ends (`refresh_arcanes`). Bubble anchored on `Invocation::head` (`:71`). Ends → `progress.invocation_seen = true`, saved (`#[serde(default)]`); `--arcane` plays it at launch without saving. Shares `draw_mage`, `render_sparkles` with [[animation]] Arcano-Facteur.
+
 ## Carte de tarot — `src/animation/tarot_card.rs`
 
 Secret trail clue (#115): violet `[*]` with an « R » under it (`CARD`, `:6`) on the grass line, centred on the house, day and night while the card lies there (`TarotCard::InGrass`, [[mail]]). Gone once picked up with `r`.
