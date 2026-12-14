@@ -1,8 +1,9 @@
 pub const SIGNATURE: &str = "— Le Père Noël";
 
-pub const LINES: [&str; 5] = [
+pub const LINES: [&str; 6] = [
     "Merci d'avoir pris soin de Chocolutin tout le mois de décembre.",
     "J'espère qu'il n'a pas fait n'importe quoi… Je le connais, je préfère ne pas trop demander.",
+    "D'ailleurs, je retrouve encore des paillettes dans ma barbe. Elles ont brillé toute la nuit de la tournée.",
     "Pour te remercier, je t'ai laissé un bébé renne au jardin.",
     "Il est encore petit, mais il a bon cœur.",
     "Joyeux Noël\u{202F}!",

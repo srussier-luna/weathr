@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 2026-12-14
+
+- Le soir du 31, une surprise se prépare.
+- Chocolutin prépare un petit tour au Père Noël… chut.
+
 ## 2026-11-30
 
 - Décembre arrive avec son calendrier de l'Avent : une case par jour jusqu'à Noël, et peut-être une visite le grand soir. Merci Aude et Ben pour les idées !
