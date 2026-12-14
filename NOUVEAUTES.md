@@ -1,8 +1,9 @@
 # Nouveautés
 
-## 2026-12-09
+## 2026-12-14
 
-- Le village compte tes visites, même quand tu sautes des jours… et le soir du 31, garde un œil sur le ciel.
+- Le soir du 31, une surprise se prépare.
+- Chocolutin prépare un petit tour au Père Noël… chut.
 
 ## 2026-11-30
 
