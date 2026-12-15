@@ -10,6 +10,7 @@ mod config;
 mod demo;
 mod diagnostic;
 mod error;
+mod feedback;
 mod geolocation;
 mod holiday;
 mod hud;
@@ -170,6 +171,12 @@ struct Cli {
 
     #[arg(
         long,
+        help = "Send your opinion, an idea or a problem to the weathr team"
+    )]
+    feedback: bool,
+
+    #[arg(
+        long,
         value_name = "FICHIER",
         conflicts_with = "import",
         help = "Save your progress and settings to a backup file, to move to another Mac"
@@ -251,6 +258,11 @@ async fn main() -> io::Result<()> {
         if !diagnostic::run().await {
             std::process::exit(1);
         }
+        return Ok(());
+    }
+
+    if cli.feedback {
+        feedback::run();
         return Ok(());
     }
 
