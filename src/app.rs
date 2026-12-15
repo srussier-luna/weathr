@@ -1,5 +1,5 @@
 use crate::advent::{self, Delivery, chocolutin, view as advent_view};
-use crate::animation::arcane::{Round, Visit};
+use crate::animation::arcane::Round;
 use crate::animation::lore::{Choices, Unlocks};
 use crate::animation::neighbours_party::Neighbour;
 use crate::animation::trophies::Trophy;
@@ -23,7 +23,7 @@ use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
 use crate::scene::tree::Growth;
 use crate::settings::{self, AutoLocation, CitySearch, Row, Settings};
-use crate::story::arcane::{self, ArcanePost, ArcaneRound, Delivery as ArcaneDelivery};
+use crate::story::arcane::{self, ArcanePost};
 use crate::story::content::chronicles::{self, BOTTLE_MESSAGES, CITIES, OBJECTS, RIDDLES};
 use crate::story::content::letters::{self, Choice, Letter};
 use crate::story::content::neighbours_note::NeighboursNote;
@@ -83,18 +83,6 @@ fn count_read(timeline: &Timeline, progress: &Progress, kind: fn(&Entry) -> bool
         .take(progress.letters_read)
         .filter(|(_, entry)| kind(entry))
         .count()
-}
-
-fn mage_round(round: ArcaneRound) -> Round {
-    Round {
-        hour: round.hour,
-        visit: match round.delivery {
-            ArcaneDelivery::Nothing => Visit::PassesBy,
-            ArcaneDelivery::Due => Visit::Drops,
-            ArcaneDelivery::Done => Visit::HasDropped,
-        },
-        is_arcane_waiting: round.is_arcane_waiting,
-    }
 }
 
 fn unlocks_on(timeline: &Timeline, day: usize, answers: &BTreeMap<String, u8>) -> Unlocks {
@@ -1228,23 +1216,24 @@ impl App {
             badges::collection_progress(&self.progress.badges, self.state.holiday.is_december);
         self.state
             .set_progress_summary(is_mail_waiting, earned, total);
+        self.state.is_arcane_waiting = self.arcanes.waiting().is_some() && !self.hides_mail();
         self.state
             .set_new_badge(!self.progress.unseen_badges.is_empty());
     }
 
     fn refresh_arcanes(&mut self) {
         let now = real_time::now().naive_local();
-        if self.arcanes.pass(&self.clock, now) {
+        if self.arcanes.pass(now) {
             self.save_arcanes();
         }
         let invocation = self.invocation_step();
         self.scene
             .set_violet_mailbox(self.arcanes.is_unlocked() && invocation.is_none());
         self.animations.set_arcane_round(
-            self.arcanes
-                .round(&self.clock, now)
-                .filter(|_| invocation.is_none())
-                .map(mage_round),
+            (self.arcanes.is_unlocked() && invocation.is_none()).then(|| Round {
+                is_arcane_waiting: self.arcanes.waiting().is_some(),
+                is_postman_here: self.arcanes.is_postman_here(now),
+            }),
         );
         self.animations
             .set_invocation(invocation.map(invocation::Step::scene));
@@ -1970,8 +1959,7 @@ impl App {
             Some(Overlay::Bottle(index)) => views::bottle_view(index),
             Some(Overlay::TarotCard) => content::secret_trail::tarot_card_view(
                 self.riddle_input.as_deref(),
-                self.arcanes
-                    .next_passage(&self.clock, real_time::now().naive_local()),
+                self.arcanes.next_passage(real_time::now().naive_local()),
                 self.is_tarot_card_cold,
             ),
             Some(Overlay::KnockingCard) => content::second_trail::knocking_card_view(
@@ -1979,10 +1967,7 @@ impl App {
                 self.riddle_input.as_deref(),
                 self.progress
                     .is_second_secret_unlocked()
-                    .then(|| {
-                        self.arcanes
-                            .next_passage(&self.clock, real_time::now().naive_local())
-                    })
+                    .then(|| self.arcanes.next_passage(real_time::now().naive_local()))
                     .flatten(),
                 self.is_tarot_card_cold,
             ),
@@ -2377,12 +2362,9 @@ impl App {
             return;
         };
         if matches!(self.overlay, Some(Overlay::KnockingCard)) {
-            let now = real_time::now().naive_local();
-            if self
-                .knocking_card
-                .answer(&input, &mut self.progress, now.date())
-            {
-                self.arcanes.unlock_pocket(&self.clock, now);
+            let today = real_time::now().date_naive();
+            if self.knocking_card.answer(&input, &mut self.progress, today) {
+                self.arcanes.unlock_pocket(today);
                 self.arcanes.write_to(&mut self.progress);
                 self.progress.save();
             } else {
@@ -2397,10 +2379,7 @@ impl App {
             .filter(|week| !self.progress.riddles_solved.contains(week));
         let is_on_card = matches!(self.overlay, Some(Overlay::TarotCard));
         let now = real_time::now().naive_local();
-        let answer = if self
-            .tarot_card
-            .answer(&input, &mut self.arcanes, &self.clock, now)
-        {
+        let answer = if self.tarot_card.answer(&input, &mut self.arcanes, now) {
             self.save_arcanes();
             Answer::CardSolved
         } else if let Some(week) = week
@@ -3352,22 +3331,6 @@ mod tests {
         progress.welcome_seen = true;
         assert!(!welcome_on_launch(&progress, Launch::Fresh));
         assert!(!welcome_on_launch(&progress, Launch::Normal));
-    }
-
-    #[test]
-    fn test_mage_round_follows_the_arcane_delivery() {
-        let visit = |delivery| {
-            mage_round(ArcaneRound {
-                hour: 21,
-                delivery,
-                is_arcane_waiting: true,
-            })
-        };
-        assert_eq!(visit(ArcaneDelivery::Nothing).visit, Visit::PassesBy);
-        assert_eq!(visit(ArcaneDelivery::Due).visit, Visit::Drops);
-        assert_eq!(visit(ArcaneDelivery::Done).visit, Visit::HasDropped);
-        assert_eq!(visit(ArcaneDelivery::Done).hour, 21);
-        assert!(visit(ArcaneDelivery::Done).is_arcane_waiting);
     }
 
     #[test]

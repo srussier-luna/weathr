@@ -43,7 +43,8 @@ created: 2026-12-15
 - Textes définitifs dans `src/story/content/pocket_arcanes.rs` (les brouillons ci-dessous s'arrêtent au lot 1). Options à l'impératif adressé à l'habitant, comme en saison 1 (« Perce le couvercle »).
 - Intégration : saison 2 = suite de numéros du même `ArcanePost` (n° 22 à 42, affichés « Arcane de poche n° 1 à 21 »). Voir [[mail]]. Branché sur #238 (#119), fusionnée dans cette branche.
 - Ouvert (hérité de #116) : une Arcane fait plus de 40 lignes d'écran avec l'en-tête de saison ; terminal court → bas coupé.
-- Preuve : `cargo fmt -- --check` ok · clippy `-D warnings` 0 · `cargo test --bin weathr` 913/913.
+- 2026-12-15, après les tests : passage du mage changé (décision de l'utilisateur·rice) : à partir de 17 h quelle que soit l'Heure du Facteur, livré à la première ouverture du soir ; le mage reste jusqu'à la lecture ou minuit, puis part (soir sans ouverture = pas d'Arcane, l'histoire prend un jour de plus, voulu). « [c] Courrier » clignote en violet quand les Lettres sont lues mais pas l'Arcane. Carte du tarot et carte qui frappe : « Ce soir, à partir de 17 h » / « Dès maintenant » / « Demain soir, à partir de 17 h ».
+- Preuve : `cargo fmt -- --check` ok · clippy `-D warnings` 0 · `cargo test --bin weathr` 910/910.
 
 ### Brouillon — Saison 2 « Le Paradoxe du Magicien de poche »
 

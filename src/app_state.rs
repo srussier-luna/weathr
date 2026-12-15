@@ -16,6 +16,8 @@ pub struct AppState {
     pub story_day: usize,
     pub demo_label: Option<String>,
     pub is_mail_waiting: bool,
+    /// Village mail all read, an Arcane still unread: `c` glows violet.
+    pub is_arcane_waiting: bool,
     pub umbrella: Option<String>,
     pub finds_hint: Option<&'static str>,
     pub badges_earned: usize,
@@ -47,6 +49,7 @@ impl AppState {
             story_day: 1,
             demo_label: None,
             is_mail_waiting: false,
+            is_arcane_waiting: false,
             umbrella: None,
             finds_hint: None,
             badges_earned: 0,

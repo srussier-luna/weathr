@@ -3,45 +3,32 @@ use super::content::arcanes::{ARCANES, FIRST_NUMBER, POCKET_FIRST_NUMBER, SAMPLE
 use super::event::Entry;
 use super::postman_note::MailStep;
 use crate::progress::Progress;
-use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 
-const HOURS_AFTER_MAIL: u32 = 12;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Delivery {
-    Nothing,
-    Due,
-    Done,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ArcaneRound {
-    pub hour: u32,
-    pub delivery: Delivery,
-    pub is_arcane_waiting: bool,
-}
+/// From this time on, every evening, opening weathr brings the Arcano-Facteur if an Arcane is
+/// due. He stays by the violet mailbox until it is read or until midnight: an evening without
+/// opening weathr is an evening without Arcane.
+pub const PASSAGE: NaiveTime = match NaiveTime::from_hms_opt(17, 0, 0) {
+    Some(time) => time,
+    None => NaiveTime::MIN,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NextPassage {
-    Tonight(u32),
-    Tomorrow(u32),
+    /// Before tonight's passage time.
+    Tonight,
+    /// Past it, and nothing came yet today: the next opening brings it.
+    Now,
+    /// Today's Arcane already came.
+    Tomorrow,
 }
 
-fn passage_hour(clock: &StoryClock, date: NaiveDate) -> u32 {
-    (clock.mail_hour_on(date) + HOURS_AFTER_MAIL) % 24
+fn passage_at(date: NaiveDate) -> NaiveDateTime {
+    date.and_time(PASSAGE)
 }
 
-fn passage_at(clock: &StoryClock, date: NaiveDate) -> NaiveDateTime {
-    date.and_time(NaiveTime::MIN) + Duration::hours(i64::from(passage_hour(clock, date)))
-}
-
-fn nearest_passage(clock: &StoryClock, now: NaiveDateTime) -> NaiveDate {
-    let today = now.date();
-    let distance = |date: NaiveDate| (passage_at(clock, date) - now).abs();
-    today
-        .succ_opt()
-        .filter(|tomorrow| distance(*tomorrow) < distance(today))
-        .unwrap_or(today)
+fn is_past_passage(now: NaiveDateTime) -> bool {
+    now.time() >= PASSAGE
 }
 
 pub fn reopened(courrier: &[(usize, Entry)], selected: usize) -> Option<MailStep> {
@@ -121,41 +108,32 @@ impl ArcanePost {
         self.unlocked_on.is_some()
     }
 
-    pub fn next_passage(&self, clock: &StoryClock, now: NaiveDateTime) -> Option<NextPassage> {
-        let today = now.date();
-        let tonight = passage_hour(clock, today);
-        let tomorrow = today
-            .succ_opt()
-            .map_or(tonight, |date| passage_hour(clock, date));
-        self.is_unlocked().then_some(if now.hour() < tonight {
-            NextPassage::Tonight(tonight)
-        } else {
-            NextPassage::Tomorrow(tomorrow)
-        })
+    pub fn next_passage(&self, now: NaiveDateTime) -> Option<NextPassage> {
+        self.is_unlocked()
+            .then_some(if self.passed_on == Some(now.date()) {
+                NextPassage::Tomorrow
+            } else if is_past_passage(now) {
+                NextPassage::Now
+            } else {
+                NextPassage::Tonight
+            })
     }
 
-    pub fn unlock(&mut self, clock: &StoryClock, now: NaiveDateTime) -> bool {
+    pub fn unlock(&mut self, now: NaiveDateTime) -> bool {
         let today = now.date();
         let is_locked = self.unlocked_on.is_none();
         if is_locked {
             self.unlocked_on = Some(today);
-            if now.hour() >= passage_hour(clock, today) {
-                self.passed_on = Some(today);
-            }
         }
         is_locked
     }
 
     /// Opens the second season once its secret is solved. Its own date is saved by the second
-    /// trail; like the first unlock, past tonight's passage the first Arcane waits a day.
-    pub fn unlock_pocket(&mut self, clock: &StoryClock, now: NaiveDateTime) -> bool {
-        let today = now.date();
+    /// trail; its first Arcane comes at the next passage, tonight if no Arcane came today.
+    pub fn unlock_pocket(&mut self, today: NaiveDate) -> bool {
         let is_locked = self.pocket_unlocked_on.is_none();
         if is_locked {
             self.pocket_unlocked_on = Some(today);
-            if now.hour() >= passage_hour(clock, today) {
-                self.passed_on = Some(today);
-            }
         }
         is_locked
     }
@@ -182,23 +160,12 @@ impl ArcanePost {
             && self.received_on.len() < self.count_on(date)
     }
 
-    fn delivery_on(&self, date: NaiveDate) -> Delivery {
-        if self.received_on.last() == Some(&date) {
-            Delivery::Done
-        } else if self.delivers_on(date) {
-            Delivery::Due
-        } else {
-            Delivery::Nothing
-        }
-    }
-
-    pub fn round(&self, clock: &StoryClock, now: NaiveDateTime) -> Option<ArcaneRound> {
-        let date = nearest_passage(clock, now);
-        self.is_unlocked().then(|| ArcaneRound {
-            hour: passage_hour(clock, date),
-            delivery: self.delivery_on(date),
-            is_arcane_waiting: self.waiting().is_some(),
-        })
+    /// The Arcano-Facteur stays by the violet mailbox the evening he brought an Arcane, from the
+    /// passage time to midnight, while it waits to be read.
+    pub fn is_postman_here(&self, now: NaiveDateTime) -> bool {
+        is_past_passage(now)
+            && self.received_on.last() == Some(&now.date())
+            && self.waiting().is_some()
     }
 
     pub fn waiting(&self) -> Option<usize> {
@@ -241,7 +208,7 @@ impl ArcanePost {
                 .take(self.read)
                 .zip(self.first_number..)
                 .map(|(date, number)| {
-                    let day = clock.day_of(clock.mail_date(passage_at(clock, *date)));
+                    let day = clock.day_of(clock.mail_date(passage_at(*date)));
                     (day, Entry::Arcane(number))
                 }),
         );
@@ -249,19 +216,16 @@ impl ArcanePost {
         courrier
     }
 
-    pub fn pass(&mut self, clock: &StoryClock, now: NaiveDateTime) -> bool {
+    /// From the passage time on, the first opening of the evening brings the next Arcane, at
+    /// most one a day. `passed_on` keeps the day of the last one.
+    pub fn pass(&mut self, now: NaiveDateTime) -> bool {
         let today = now.date();
-        if now.hour() < passage_hour(clock, today)
-            || !self.is_unlocked_on(today)
-            || self.passed_on == Some(today)
-        {
-            return false;
-        }
-        if self.delivers_on(today) {
+        let is_due = is_past_passage(now) && self.delivers_on(today);
+        if is_due {
             self.received_on.push(today);
+            self.passed_on = Some(today);
         }
-        self.passed_on = Some(today);
-        true
+        is_due
     }
 }
 
@@ -298,12 +262,8 @@ mod tests {
         }
     }
 
-    fn clock() -> StoryClock {
-        StoryClock::new(date(1), 9)
-    }
-
     fn open(post: &mut ArcanePost, day: u32, hour: u32) {
-        post.pass(&clock(), at(day, hour));
+        post.pass(at(day, hour));
     }
 
     fn read_and_answer(post: &mut ArcanePost, number: usize) {
@@ -321,36 +281,16 @@ mod tests {
     #[test]
     fn test_unlock_before_the_passage_brings_an_arcane_that_evening() {
         let mut post = locked(3);
-        assert!(post.unlock(&clock(), at(FRIDAY, 0)));
+        assert!(post.unlock(at(FRIDAY, 0)));
         open(&mut post, FRIDAY, 21);
         assert_eq!(post.received_on, [date(FRIDAY)]);
-    }
-
-    #[test]
-    fn test_unlock_after_the_passage_waits_for_the_next_evening() {
-        let mut post = locked(3);
-        assert!(post.unlock(&clock(), at(FRIDAY, 22)));
-        assert!(!post.pass(&clock(), at(FRIDAY, 22)));
-        assert!(!post.pass(&clock(), at(FRIDAY, 23)));
-        assert!(post.received_on.is_empty());
-        assert!(!post.pass(&clock(), at(SATURDAY, 20)));
-        open(&mut post, SATURDAY, 21);
-        assert_eq!(post.received_on, [date(SATURDAY)]);
-    }
-
-    #[test]
-    fn test_passage_comes_twelve_hours_after_the_mail() {
-        let passage = |mail_hour| passage_hour(&StoryClock::new(date(1), mail_hour), date(FRIDAY));
-        assert_eq!(passage(9), 21);
-        assert_eq!(passage(12), 0);
-        assert_eq!(passage(14), 2);
     }
 
     #[test]
     fn test_first_arcane_waits_for_the_evening_passage() {
         assert_eq!(date(FRIDAY).format("%A").to_string(), "Friday");
         let mut post = unlocked(3);
-        open(&mut post, FRIDAY, 20);
+        open(&mut post, FRIDAY, 16);
         assert!(post.received_on.is_empty());
         open(&mut post, FRIDAY, 21);
         assert_eq!(post.received_on, [date(FRIDAY)]);
@@ -367,33 +307,14 @@ mod tests {
     }
 
     #[test]
-    fn test_reading_after_the_passage_waits_for_the_next_evening() {
-        let mut post = unlocked(3);
-        open(&mut post, FRIDAY, 21);
-        open(&mut post, SUNDAY, 22);
-        read_and_answer(&mut post, 1);
-        open(&mut post, SUNDAY, 23);
-        assert_eq!(post.received_on.len(), 1);
-        open(&mut post, MONDAY, 20);
-        assert_eq!(post.received_on.len(), 1);
-        open(&mut post, MONDAY, 21);
-        assert_eq!(post.received_on, [date(FRIDAY), date(MONDAY)]);
-        assert_eq!(post.waiting(), Some(2));
-    }
-
-    #[test]
     fn test_unanswered_arcane_holds_back_the_next_one() {
         let mut post = unlocked(3);
         open(&mut post, FRIDAY, 21);
         assert!(post.mark_read(1));
         open(&mut post, SATURDAY, 21);
         assert_eq!(post.received_on, [date(FRIDAY)]);
-        assert_eq!(
-            post.round(&clock(), at(SUNDAY, 20)).unwrap().delivery,
-            Delivery::Nothing
-        );
         assert!(post.answer(1, 2));
-        open(&mut post, SUNDAY, 20);
+        open(&mut post, SUNDAY, 16);
         assert_eq!(post.received_on.len(), 1);
         open(&mut post, SUNDAY, 21);
         assert_eq!(post.received_on, [date(FRIDAY), date(SUNDAY)]);
@@ -447,7 +368,7 @@ mod tests {
         open(&mut post, FRIDAY, 21);
         assert!(post.mark_read(1));
         open(&mut post, SATURDAY, 21);
-        assert_eq!(post.passed_on, Some(date(SATURDAY)));
+        assert_eq!(post.passed_on, Some(date(FRIDAY)));
         assert_eq!(post.received_on, [date(FRIDAY)]);
     }
 
@@ -459,14 +380,109 @@ mod tests {
     }
 
     #[test]
+    fn test_passage_is_at_five_in_the_evening_whatever_the_mail_hour() {
+        assert_eq!(PASSAGE, NaiveTime::from_hms_opt(17, 0, 0).unwrap());
+        let mut post = unlocked(3);
+        assert!(!post.pass(date(FRIDAY).and_hms_opt(16, 59, 59).unwrap()));
+        assert!(post.pass(date(FRIDAY).and_hms_opt(17, 0, 0).unwrap()));
+    }
+
+    #[test]
+    fn test_unlock_in_the_evening_brings_an_arcane_at_once() {
+        let mut post = locked(3);
+        assert!(post.unlock(at(FRIDAY, 22)));
+        assert!(!post.unlock(at(FRIDAY, 23)));
+        assert!(post.pass(at(FRIDAY, 22)));
+        assert_eq!(post.received_on, [date(FRIDAY)]);
+        assert!(!post.pass(at(FRIDAY, 23)));
+    }
+
+    #[test]
+    fn test_reading_and_answering_the_same_evening_waits_for_the_next_one() {
+        let mut post = unlocked(3);
+        open(&mut post, FRIDAY, 18);
+        read_and_answer(&mut post, 1);
+        open(&mut post, FRIDAY, 19);
+        assert_eq!(post.received_on.len(), 1);
+        open(&mut post, SATURDAY, 16);
+        assert_eq!(post.received_on.len(), 1);
+        open(&mut post, SATURDAY, 17);
+        assert_eq!(post.received_on, [date(FRIDAY), date(SATURDAY)]);
+    }
+
+    #[test]
+    fn test_an_evening_without_opening_is_an_evening_without_arcane() {
+        let mut post = unlocked(3);
+        open(&mut post, FRIDAY, 18);
+        read_and_answer(&mut post, 1);
+        open(&mut post, SUNDAY, 9);
+        assert_eq!(post.received_on, [date(FRIDAY)]);
+        open(&mut post, SUNDAY, 23);
+        assert_eq!(post.received_on, [date(FRIDAY), date(SUNDAY)]);
+    }
+
+    #[test]
+    fn test_postman_stays_from_the_passage_to_midnight_while_unread() {
+        let mut post = unlocked(3);
+        assert!(!post.is_postman_here(at(FRIDAY, 18)));
+        open(&mut post, FRIDAY, 18);
+        assert!(post.is_postman_here(at(FRIDAY, 18)));
+        assert!(post.is_postman_here(date(FRIDAY).and_hms_opt(23, 59, 59).unwrap()));
+        assert!(!post.is_postman_here(at(SATURDAY, 0)));
+        assert!(!post.is_postman_here(at(SATURDAY, 18)));
+        assert_eq!(post.waiting(), Some(1));
+        assert!(post.mark_read(1));
+        assert!(!post.is_postman_here(at(FRIDAY, 19)));
+    }
+
+    #[test]
+    fn test_next_passage_says_tonight_now_or_tomorrow() {
+        let mut post = unlocked(3);
+        assert_eq!(
+            post.next_passage(at(FRIDAY, 10)),
+            Some(NextPassage::Tonight)
+        );
+        assert_eq!(post.next_passage(at(FRIDAY, 18)), Some(NextPassage::Now));
+        open(&mut post, FRIDAY, 18);
+        assert_eq!(
+            post.next_passage(at(FRIDAY, 19)),
+            Some(NextPassage::Tomorrow)
+        );
+        assert_eq!(
+            post.next_passage(at(SATURDAY, 10)),
+            Some(NextPassage::Tonight)
+        );
+        assert_eq!(locked(3).next_passage(at(FRIDAY, 10)), None);
+    }
+
+    #[test]
+    fn test_pocket_unlock_in_the_evening_brings_its_first_arcane_unless_one_came_today() {
+        let mut post = with_pocket(1, 2);
+        open(&mut post, FRIDAY, 21);
+        read_and_answer(&mut post, 1);
+        assert!(post.unlock_pocket(date(SATURDAY)));
+        open(&mut post, SATURDAY, 23);
+        assert_eq!(post.received_on, [date(FRIDAY), date(SATURDAY)]);
+
+        let mut same_day = with_pocket(1, 2);
+        open(&mut same_day, FRIDAY, 18);
+        read_and_answer(&mut same_day, 1);
+        same_day.unlock_pocket(date(FRIDAY));
+        open(&mut same_day, FRIDAY, 23);
+        assert_eq!(same_day.received_on, [date(FRIDAY)]);
+        open(&mut same_day, SATURDAY, 17);
+        assert_eq!(same_day.received_on, [date(FRIDAY), date(SATURDAY)]);
+    }
+
+    #[test]
     fn test_pocket_season_waits_for_its_unlock_then_follows_on() {
         let mut post = with_pocket(1, 2);
         open(&mut post, FRIDAY, 21);
         read_and_answer(&mut post, 1);
         open(&mut post, SATURDAY, 21);
         assert_eq!(post.received_on, [date(FRIDAY)]);
-        assert!(post.unlock_pocket(&clock(), at(SUNDAY, 10)));
-        assert!(!post.unlock_pocket(&clock(), at(SUNDAY, 11)));
+        assert!(post.unlock_pocket(date(SUNDAY)));
+        assert!(!post.unlock_pocket(date(SUNDAY)));
         open(&mut post, SUNDAY, 21);
         assert_eq!(post.received_on, [date(FRIDAY), date(SUNDAY)]);
         assert_eq!(post.waiting(), Some(2));
@@ -480,24 +496,12 @@ mod tests {
     }
 
     #[test]
-    fn test_pocket_unlock_after_the_passage_waits_for_the_next_evening() {
-        let mut post = with_pocket(1, 2);
-        open(&mut post, FRIDAY, 21);
-        read_and_answer(&mut post, 1);
-        assert!(post.unlock_pocket(&clock(), at(SATURDAY, 23)));
-        open(&mut post, SATURDAY, 23);
-        assert_eq!(post.received_on.len(), 1);
-        open(&mut post, SUNDAY, 21);
-        assert_eq!(post.received_on, [date(FRIDAY), date(SUNDAY)]);
-    }
-
-    #[test]
     fn test_pocket_season_does_not_refinish_the_first_one() {
         let mut post = with_pocket(1, 1);
         open(&mut post, FRIDAY, 21);
         read_and_answer(&mut post, 1);
         assert!(post.finish(date(FRIDAY)));
-        post.unlock_pocket(&clock(), at(SATURDAY, 10));
+        post.unlock_pocket(date(SATURDAY));
         open(&mut post, SATURDAY, 21);
         read_and_answer(&mut post, 2);
         assert!(!post.finish(date(SATURDAY)));
@@ -534,8 +538,8 @@ mod tests {
     #[test]
     fn test_locked_post_never_delivers() {
         let mut post = ArcanePost::saved(&Progress::default());
-        assert!(!post.pass(&clock(), at(FRIDAY, 22)));
-        assert_eq!(post.round(&clock(), at(FRIDAY, 22)), None);
+        assert!(!post.pass(at(FRIDAY, 22)));
+        assert!(!post.is_postman_here(at(FRIDAY, 22)));
         assert!(post.received_on.is_empty());
     }
 
@@ -580,27 +584,6 @@ mod tests {
     }
 
     #[test]
-    fn test_midnight_arcane_sorts_with_the_mail_day_of_its_passage() {
-        let clock = StoryClock::new(date(1), 12);
-        let mut post = unlocked(1);
-        assert!(post.pass(&clock, at(SATURDAY, 0)));
-        assert!(post.mark_read(1));
-        let letters = [
-            (clock.day_of(date(FRIDAY)), Entry::Main(19)),
-            (clock.day_of(date(SATURDAY)), Entry::Main(20)),
-        ];
-        let entries: Vec<Entry> = post
-            .courrier(&letters, &clock)
-            .iter()
-            .map(|(_, entry)| *entry)
-            .collect();
-        assert_eq!(
-            entries,
-            [Entry::Main(19), Entry::Arcane(1), Entry::Main(20)]
-        );
-    }
-
-    #[test]
     fn test_courrier_lists_read_arcanes_by_arrival() {
         let clock = StoryClock::new(date(1), 9);
         let mut post = unlocked(3);
@@ -639,40 +622,5 @@ mod tests {
         assert_eq!(reopened(&courrier, 2), Some(MailStep::Letter(1)));
         assert_eq!(reopened(&courrier, 3), Some(MailStep::Arcane(2)));
         assert_eq!(reopened(&courrier, 4), None);
-    }
-
-    #[test]
-    fn test_round_tells_the_mage_whether_to_stop() {
-        let mut post = unlocked(2);
-        let delivery =
-            |post: &ArcanePost, day, hour| post.round(&clock(), at(day, hour)).unwrap().delivery;
-        assert_eq!(delivery(&post, FRIDAY, 20), Delivery::Due);
-        open(&mut post, FRIDAY, 21);
-        assert_eq!(delivery(&post, FRIDAY, 21), Delivery::Done);
-        assert!(
-            post.round(&clock(), at(FRIDAY, 21))
-                .unwrap()
-                .is_arcane_waiting
-        );
-        assert_eq!(delivery(&post, SATURDAY, 20), Delivery::Nothing);
-        read_and_answer(&mut post, 1);
-        open(&mut post, SATURDAY, 21);
-        assert!(post.mark_read(2));
-        assert_eq!(delivery(&post, SUNDAY, 20), Delivery::Nothing);
-    }
-
-    #[test]
-    fn test_midnight_passage_belongs_to_the_coming_day() {
-        let clock = StoryClock::new(date(1), 12);
-        let post = unlocked(2);
-        let just_before = date(FRIDAY).and_hms_opt(23, 59, 50).unwrap();
-        let round = post.round(&clock, just_before).unwrap();
-        assert_eq!(round.hour, 0);
-        assert_eq!(nearest_passage(&clock, just_before), date(SATURDAY));
-        assert_eq!(nearest_passage(&clock, at(FRIDAY, 0)), date(FRIDAY));
-        assert_eq!(
-            nearest_passage(&StoryClock::new(date(1), 9), at(FRIDAY, 23)),
-            date(FRIDAY)
-        );
     }
 }
