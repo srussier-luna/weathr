@@ -7,6 +7,7 @@ use std::io;
 
 pub const PINE_OFFSET: u16 = 18;
 pub const PINE_WIDTH: u16 = 10;
+pub const FENCE_GAP: u16 = 2;
 const MAILBOX_WIDTH: u16 = 7;
 const MAILBOX_DAY: Color = Color::Rgb {
     r: 255,
@@ -67,6 +68,7 @@ pub struct DecorationRenderConfig {
     pub holiday: Holiday,
     pub tree_growth: Growth,
     pub has_violet_mailbox: bool,
+    pub is_tree_bare: bool,
 }
 
 impl Decorations {
@@ -83,14 +85,20 @@ impl Decorations {
 
         // Render Tree (Left of house)
         if let Some(tree) = plan.tree {
-            tree.render(renderer, config.is_day, &config.holiday, config.is_snowing)?;
+            tree.render(
+                renderer,
+                config.is_day,
+                &config.holiday,
+                config.is_snowing,
+                config.is_tree_bare,
+            )?;
         }
 
         // Render Fence (Right of house)
         let (fence_lines, fence_color) = self.get_fence(config.is_day);
         let fence_height = fence_lines.len() as u16;
         let fence_y = config.horizon_y.saturating_sub(fence_height); // Sitting on ground
-        let fence_x = config.house_x + config.house_width + 2; // Slight gap
+        let fence_x = config.house_x + config.house_width + FENCE_GAP; // Slight gap
 
         if fence_x < config.width {
             for (i, line) in fence_lines.iter().enumerate() {

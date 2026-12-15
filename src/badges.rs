@@ -1,12 +1,17 @@
 use crate::weather::WeatherCondition;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BadgeKind {
     Weather,
     Holiday,
-    Rare,
     Loyalty,
+    Common,
+    Rare,
+    Epic,
     Secret,
+    Contribution,
+    Demerit,
 }
 
 impl BadgeKind {
@@ -14,9 +19,13 @@ impl BadgeKind {
         match self {
             Self::Weather => "Météo",
             Self::Holiday => "Fêtes",
-            Self::Rare => "Rares",
             Self::Loyalty => "Fidélité",
+            Self::Common => "Commun",
+            Self::Rare => "Rares",
+            Self::Epic => "Épique",
             Self::Secret => "Secrets",
+            Self::Contribution => "Contribution",
+            Self::Demerit => "Mauvais points",
         }
     }
 }
@@ -27,6 +36,7 @@ pub struct Badge {
     pub kind: BadgeKind,
     pub hint: Option<&'static str>,
     pub icon: [&'static str; 3],
+    pub only_in_december: bool,
 }
 
 const fn badge(
@@ -41,6 +51,37 @@ const fn badge(
         kind,
         hint: None,
         icon,
+        only_in_december: false,
+    }
+}
+
+const fn hinted(
+    id: &'static str,
+    name: &'static str,
+    kind: BadgeKind,
+    hint: &'static str,
+    icon: [&'static str; 3],
+) -> Badge {
+    Badge {
+        id,
+        name,
+        kind,
+        hint: Some(hint),
+        icon,
+        only_in_december: false,
+    }
+}
+
+const fn december_only(
+    id: &'static str,
+    name: &'static str,
+    kind: BadgeKind,
+    hint: &'static str,
+    icon: [&'static str; 3],
+) -> Badge {
+    Badge {
+        only_in_december: true,
+        ..hinted(id, name, kind, hint, icon)
     }
 }
 
@@ -50,26 +91,164 @@ const fn secret(
     hint: &'static str,
     icon: [&'static str; 3],
 ) -> Badge {
-    Badge {
-        id,
-        name,
-        kind: BadgeKind::Secret,
-        hint: Some(hint),
-        icon,
+    hinted(id, name, BadgeKind::Secret, hint, icon)
+}
+
+const fn contribution(
+    id: &'static str,
+    name: &'static str,
+    hint: &'static str,
+    icon: [&'static str; 3],
+) -> Badge {
+    hinted(id, name, BadgeKind::Contribution, hint, icon)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tier {
+    Chocolate,
+    Bronze,
+    Silver,
+    Gold,
+    Platinum,
+}
+
+impl Tier {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Chocolate => "chocolat",
+            Self::Bronze => "bronze",
+            Self::Silver => "argent",
+            Self::Gold => "or",
+            Self::Platinum => "platine",
+        }
+    }
+
+    pub fn threshold(&self) -> usize {
+        match self {
+            Self::Chocolate => 1,
+            Self::Bronze => 5,
+            Self::Silver => 15,
+            Self::Gold => 30,
+            Self::Platinum => 40,
+        }
+    }
+
+    pub fn reached(sam_cities: usize) -> Option<Self> {
+        TIERS
+            .into_iter()
+            .rev()
+            .find(|tier| sam_cities >= tier.threshold())
+    }
+
+    pub fn crossed(before: usize, after: usize) -> Vec<Self> {
+        TIERS
+            .into_iter()
+            .filter(|tier| (before + 1..=after).contains(&tier.threshold()))
+            .collect()
+    }
+
+    fn next(&self) -> Option<Self> {
+        TIERS
+            .into_iter()
+            .find(|tier| tier.threshold() > self.threshold())
     }
 }
 
-const SKY_LOOKOUT_LOGIN: &str = "drichard-luna";
+#[derive(Clone, Copy)]
+pub struct Award {
+    pub badge: &'static Badge,
+    tier: Option<Tier>,
+}
 
-pub const KINDS: [BadgeKind; 5] = [
-    BadgeKind::Weather,
-    BadgeKind::Holiday,
-    BadgeKind::Rare,
-    BadgeKind::Loyalty,
-    BadgeKind::Secret,
+impl From<&'static Badge> for Award {
+    fn from(badge: &'static Badge) -> Self {
+        Self { badge, tier: None }
+    }
+}
+
+impl Award {
+    pub fn sam_trail(tier: Tier) -> Self {
+        Self {
+            badge: &SAM_TRAIL,
+            tier: Some(tier),
+        }
+    }
+
+    pub fn is_new_tier(&self) -> bool {
+        self.tier.is_some_and(|tier| tier != Tier::Chocolate)
+    }
+
+    pub fn name(&self) -> String {
+        self.tier
+            .map_or_else(|| self.badge.name.to_string(), sam_trail_name)
+    }
+
+    pub fn hint(&self) -> Option<String> {
+        match self.tier {
+            Some(tier) if self.is_new_tier() => {
+                Some(format!("{} villes de Sam visitées", tier.threshold()))
+            }
+            _ => self.badge.hint.map(str::to_string),
+        }
+    }
+}
+
+fn sam_trail_name(tier: Tier) -> String {
+    format!("{} · {}", SAM_TRAIL.name, tier.name())
+}
+
+pub fn sam_trail_line(sam_cities: usize) -> Option<String> {
+    let tier = Tier::reached(sam_cities)?;
+    let cities = if sam_cities > 1 { "villes" } else { "ville" };
+    let name = sam_trail_name(tier);
+    Some(match tier.next() {
+        Some(next) => format!(
+            "{name} ({sam_cities} {cities}, prochain palier\u{202F}: {} à {})",
+            next.name(),
+            next.threshold()
+        ),
+        None => format!("{name} ({sam_cities} {cities})"),
+    })
+}
+
+pub const CHEATER: &str = "cheater";
+pub const CHOCOLUTIN_FRIEND: &str = "streak_advent";
+
+const TIERS: [Tier; 5] = [
+    Tier::Chocolate,
+    Tier::Bronze,
+    Tier::Silver,
+    Tier::Gold,
+    Tier::Platinum,
 ];
 
-pub const BADGES: [Badge; 43] = [
+pub const SAM_TRAIL: Badge = secret(
+    "sam_trail",
+    "Sur les traces de Sam",
+    "visité la même ville que Sam",
+    ["   ::", " ::  ", "::   "],
+);
+
+// Kept on purpose for future contributor Badges: do not remove.
+const CONTRIBUTORS: &[&str] = &[];
+
+const WRITERS: &[&str] = &["bpisano"];
+
+const CREATORS: &[&str] = &["srussier-luna"];
+
+pub const KINDS: [BadgeKind; 9] = [
+    BadgeKind::Weather,
+    BadgeKind::Holiday,
+    BadgeKind::Loyalty,
+    BadgeKind::Common,
+    BadgeKind::Rare,
+    BadgeKind::Epic,
+    BadgeKind::Secret,
+    BadgeKind::Contribution,
+    BadgeKind::Demerit,
+];
+
+pub const BADGES: &[Badge] = &[
     badge(
         "clear",
         "Ciel dégagé",
@@ -209,34 +388,16 @@ pub const BADGES: [Badge; 43] = [
         ["* *  ", " \\ \\ ", "  \\ \\"],
     ),
     badge(
-        "rainbow",
-        "Arc-en-ciel",
-        BadgeKind::Rare,
-        [" ___ ", "/ _ \\", "|/ \\|"],
+        "candlemas",
+        "Chandeleur",
+        BadgeKind::Holiday,
+        [" _._ ", "(o .)", " '-' "],
     ),
     badge(
-        "shooting_star",
-        "Étoile filante",
-        BadgeKind::Rare,
-        ["    *", " .*' ", "*'   "],
-    ),
-    badge(
-        "postman",
-        "Facteur",
-        BadgeKind::Rare,
-        [" .-. ", "|__|>", "  |  "],
-    ),
-    badge(
-        "snowman",
-        "Bonhomme de neige",
-        BadgeKind::Rare,
-        [" _|_ ", " (o) ", "(   )"],
-    ),
-    badge(
-        "first_bottle",
-        "Bouteille à la mer",
-        BadgeKind::Rare,
-        ["  _  ", " | | ", "~[_]~"],
+        "may_day",
+        "1er mai",
+        BadgeKind::Holiday,
+        [" .--.", " |o o", "\\|/  "],
     ),
     badge(
         "streak_3",
@@ -257,28 +418,125 @@ pub const BADGES: [Badge; 43] = [
         ["[===]", "|30 |", "|___|"],
     ),
     badge(
-        "all_letters",
-        "Toutes les lettres",
+        "streak_60",
+        "60 jours d'affilée",
         BadgeKind::Loyalty,
-        ["_____", "|\\_/|", "|___|"],
+        ["[===]", "|60 |", "|___|"],
+    ),
+    badge(
+        "streak_100",
+        "100 jours d'affilée",
+        BadgeKind::Loyalty,
+        ["[===]", "|100|", "|___|"],
+    ),
+    badge(
+        "streak_365",
+        "365 jours d'affilée",
+        BadgeKind::Loyalty,
+        ["[===]", "|365|", "|___|"],
+    ),
+    badge(
+        "visit_150",
+        "Habitué",
+        BadgeKind::Loyalty,
+        [" /^\\ ", "|150|", "|___|"],
+    ),
+    badge(
+        "visit_365",
+        "Pilier du village",
+        BadgeKind::Loyalty,
+        [" /^\\ ", "|365|", "|___|"],
+    ),
+    december_only(
+        CHOCOLUTIN_FRIEND,
+        "Ami de Chocolutin",
+        BadgeKind::Loyalty,
+        "accueilli Chocolutin 24 jours",
+        ["  /\\*", " (oo)", "[###]"],
+    ),
+    badge(
+        "traveller",
+        "Voyageur",
+        BadgeKind::Common,
+        [" .-. ", "|===|", "|___|"],
     ),
     badge(
         "riddle_1",
         "Première énigme",
-        BadgeKind::Loyalty,
+        BadgeKind::Common,
         [" .-. ", "  .' ", "  .  "],
     ),
     badge(
         "riddle_10",
         "Dix énigmes",
-        BadgeKind::Loyalty,
+        BadgeKind::Common,
         ["?   ?", " 10  ", "?   ?"],
+    ),
+    badge(
+        "postman",
+        "Facteur",
+        BadgeKind::Common,
+        [" .-. ", "|__|>", "  |  "],
+    ),
+    badge(
+        "snowman",
+        "Bonhomme de neige",
+        BadgeKind::Common,
+        [" _|_ ", " (o) ", "(   )"],
+    ),
+    badge(
+        "first_bottle",
+        "Bouteille à la mer",
+        BadgeKind::Common,
+        ["  _  ", " | | ", "~[_]~"],
+    ),
+    badge(
+        "compass",
+        "Boussole",
+        BadgeKind::Common,
+        ["  N  ", "W-o-E", "  S  "],
+    ),
+    badge(
+        "rainbow",
+        "Arc-en-ciel",
+        BadgeKind::Rare,
+        [" ___ ", "/ _ \\", "|/ \\|"],
+    ),
+    badge(
+        "shooting_star",
+        "Étoile filante",
+        BadgeKind::Rare,
+        ["    *", " .*' ", "*'   "],
+    ),
+    badge(
+        "backpacker",
+        "Baroudeur",
+        BadgeKind::Rare,
+        [" .-. ", "/[_]\\", "\\___/"],
+    ),
+    badge(
+        "all_letters",
+        "Toutes les lettres",
+        BadgeKind::Epic,
+        ["_____", "|\\_/|", "|___|"],
     ),
     badge(
         "all_objects",
         "Tous les objets",
-        BadgeKind::Loyalty,
+        BadgeKind::Epic,
         ["_____", "|_$_|", "|___|"],
+    ),
+    badge(
+        "all_riddles",
+        "Toutes les énigmes",
+        BadgeKind::Epic,
+        ["?_?_?", "|???|", "|___|"],
+    ),
+    badge(
+        "all_recipes",
+        "Toutes les recettes",
+        BadgeKind::Epic,
+        [" ___ ", "(___)", " \\_/ "],
     ),
     secret(
         "night_owl",
@@ -322,13 +580,67 @@ pub const BADGES: [Badge; 43] = [
         "boîte aux lettres pleine",
         [" _n_ ", "| | |", "|_|_|"],
     ),
-    secret(
+    SAM_TRAIL,
+    contribution(
         "sky_lookout",
         "Vigie du ciel",
         "a repéré les nuages pressés",
         [" .-. ", "(___)", "  \\o "],
     ),
+    contribution(
+        "time_master",
+        "Maître du temps",
+        "a mis le village à l'heure",
+        ["\\___/", " )_( ", "/___\\"],
+    ),
+    contribution(
+        "village_quill",
+        "Plume du village",
+        "a prêté sa plume au village",
+        ["   //", "  // ", " /'  "],
+    ),
+    contribution(
+        "village_creator",
+        "Créateur du village",
+        "a fait naître le village",
+        [" *^* ", " /_\\ ", " |_| "],
+    ),
+    hinted(
+        CHEATER,
+        "Tricheur",
+        BadgeKind::Demerit,
+        "pris la main dans le sac",
+        ["  ^  ", " /=\\ ", "(-_-)"],
+    ),
 ];
+
+pub fn collection(
+    earned: &BTreeSet<String>,
+    is_december: bool,
+) -> impl Iterator<Item = &'static Badge> + '_ {
+    BADGES.iter().filter(move |badge| {
+        badge.kind != BadgeKind::Demerit && is_shown(badge, earned, is_december)
+    })
+}
+
+pub fn collection_progress(earned: &BTreeSet<String>, is_december: bool) -> (usize, usize) {
+    let shown: Vec<&Badge> = collection(earned, is_december).collect();
+    let owned = shown
+        .iter()
+        .filter(|badge| earned.contains(badge.id))
+        .count();
+    (owned, shown.len())
+}
+
+pub fn is_shown(badge: &Badge, earned: &BTreeSet<String>, is_december: bool) -> bool {
+    if earned.contains(badge.id) {
+        return true;
+    }
+    if badge.only_in_december {
+        return is_december;
+    }
+    !matches!(badge.kind, BadgeKind::Demerit | BadgeKind::Contribution)
+}
 
 pub fn weather_badges() -> impl Iterator<Item = &'static Badge> {
     BADGES
@@ -363,8 +675,20 @@ pub fn name(id: &str) -> &'static str {
     find(id).map_or("?", |badge| badge.name)
 }
 
-pub fn is_sky_lookout(user_name: Option<&str>) -> bool {
-    user_name.is_some_and(|name| name.trim() == SKY_LOOKOUT_LOGIN)
+pub fn is_time_master(user_name: Option<&str>) -> bool {
+    is_listed(user_name, CONTRIBUTORS)
+}
+
+pub fn is_village_quill(user_name: Option<&str>) -> bool {
+    is_listed(user_name, WRITERS)
+}
+
+pub fn is_village_creator(user_name: Option<&str>) -> bool {
+    is_listed(user_name, CREATORS)
+}
+
+fn is_listed(user_name: Option<&str>, logins: &[&str]) -> bool {
+    user_name.is_some_and(|name| logins.contains(&name.trim()))
 }
 
 #[cfg(test)]
@@ -373,7 +697,7 @@ mod tests {
 
     #[test]
     fn test_every_badge_icon_is_three_lines_of_five_chars() {
-        for badge in &BADGES {
+        for badge in BADGES {
             assert!(
                 badge.icon.iter().all(|line| line.chars().count() == 5),
                 "{}",
@@ -383,24 +707,349 @@ mod tests {
     }
 
     #[test]
-    fn test_sky_lookout_matches_exact_login() {
-        assert!(is_sky_lookout(Some("drichard-luna")));
+    fn test_cheater_badge_is_alone_in_its_family_and_out_of_the_collection() {
+        let demerits: Vec<_> = BADGES
+            .iter()
+            .filter(|badge| badge.kind == BadgeKind::Demerit)
+            .map(|badge| badge.id)
+            .collect();
+        assert_eq!(demerits, [CHEATER]);
+        assert!(find(CHEATER).is_some_and(|badge| badge.hint.is_some()));
+        let cheater = BTreeSet::from([CHEATER.to_string()]);
+        assert!(collection(&cheater, false).all(|badge| badge.id != CHEATER));
     }
 
     #[test]
-    fn test_sky_lookout_ignores_surrounding_whitespace() {
-        assert!(is_sky_lookout(Some("drichard-luna\n")));
-        assert!(is_sky_lookout(Some("drichard-luna ")));
+    fn test_tier_follows_sam_cities_count() {
+        let tiers: Vec<_> = [0, 1, 4, 5, 14, 15, 29, 30, 39, 40]
+            .into_iter()
+            .map(Tier::reached)
+            .collect();
+        assert_eq!(
+            tiers,
+            [
+                None,
+                Some(Tier::Chocolate),
+                Some(Tier::Chocolate),
+                Some(Tier::Bronze),
+                Some(Tier::Bronze),
+                Some(Tier::Silver),
+                Some(Tier::Silver),
+                Some(Tier::Gold),
+                Some(Tier::Gold),
+                Some(Tier::Platinum),
+            ]
+        );
     }
 
     #[test]
-    fn test_sky_lookout_rejects_other_name() {
-        assert!(!is_sky_lookout(Some("srussier-luna")));
+    fn test_crossed_tiers_are_the_new_ones_only() {
+        assert_eq!(Tier::crossed(0, 1), [Tier::Chocolate]);
+        assert_eq!(Tier::crossed(4, 5), [Tier::Bronze]);
+        assert!(Tier::crossed(5, 5).is_empty());
+        assert!(Tier::crossed(5, 6).is_empty());
+        assert_eq!(Tier::crossed(0, 5), [Tier::Chocolate, Tier::Bronze]);
+        assert_eq!(Tier::crossed(39, 40), [Tier::Platinum]);
     }
 
     #[test]
-    fn test_sky_lookout_rejects_missing_name() {
-        assert!(!is_sky_lookout(None));
-        assert!(!is_sky_lookout(Some("")));
+    fn test_sam_trail_line_shows_tier_and_next_one() {
+        assert_eq!(sam_trail_line(0), None);
+        assert_eq!(
+            sam_trail_line(1).as_deref(),
+            Some("Sur les traces de Sam · chocolat (1 ville, prochain palier\u{202F}: bronze à 5)")
+        );
+        assert_eq!(
+            sam_trail_line(12).as_deref(),
+            Some(
+                "Sur les traces de Sam · bronze (12 villes, prochain palier\u{202F}: argent à 15)"
+            )
+        );
+        assert_eq!(
+            sam_trail_line(20).as_deref(),
+            Some("Sur les traces de Sam · argent (20 villes, prochain palier\u{202F}: or à 30)")
+        );
+        assert_eq!(
+            sam_trail_line(40).as_deref(),
+            Some("Sur les traces de Sam · platine (40 villes)")
+        );
+    }
+
+    #[test]
+    fn test_first_tier_is_a_new_badge_then_new_tiers() {
+        let chocolate = Award::sam_trail(Tier::Chocolate);
+        assert!(!chocolate.is_new_tier());
+        assert_eq!(chocolate.name(), "Sur les traces de Sam · chocolat");
+        assert_eq!(
+            chocolate.hint().as_deref(),
+            Some("visité la même ville que Sam")
+        );
+
+        let bronze = Award::sam_trail(Tier::Bronze);
+        assert!(bronze.is_new_tier());
+        assert_eq!(bronze.name(), "Sur les traces de Sam · bronze");
+        assert_eq!(bronze.hint().as_deref(), Some("5 villes de Sam visitées"));
+    }
+
+    #[test]
+    fn test_plain_badge_award_keeps_its_name_and_hint() {
+        let patience = Award::from(find("patience").unwrap());
+        assert!(!patience.is_new_tier());
+        assert_eq!(patience.name(), "Patience");
+        assert_eq!(
+            patience.hint().as_deref(),
+            Some("weathr ouvert 1 h d'affilée")
+        );
+    }
+
+    #[test]
+    fn test_sam_trail_is_one_secret_badge() {
+        let sam_trail = BADGES.iter().filter(|badge| badge.id == SAM_TRAIL.id);
+        assert_eq!(sam_trail.count(), 1);
+        assert!(find(SAM_TRAIL.id).is_some_and(|badge| badge.kind == BadgeKind::Secret));
+    }
+
+    fn row(kind: BadgeKind) -> Vec<&'static str> {
+        BADGES
+            .iter()
+            .filter(|badge| badge.kind == kind)
+            .map(|badge| badge.name)
+            .collect()
+    }
+
+    #[test]
+    fn test_rows_are_ordered_from_weather_to_secrets() {
+        let titles: Vec<_> = KINDS.iter().map(BadgeKind::title).collect();
+        assert_eq!(
+            titles,
+            [
+                "Météo",
+                "Fêtes",
+                "Fidélité",
+                "Commun",
+                "Rares",
+                "Épique",
+                "Secrets",
+                "Contribution",
+                "Mauvais points",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_loyalty_keeps_only_the_streaks_and_visit_days() {
+        assert!(
+            BADGES
+                .iter()
+                .filter(|badge| badge.kind == BadgeKind::Loyalty)
+                .all(|badge| badge.id.starts_with("streak_") || badge.id.starts_with("visit_"))
+        );
+        for id in ["streak_3", "streak_7", "streak_30"] {
+            assert!(find(id).is_some_and(|badge| badge.kind == BadgeKind::Loyalty));
+        }
+    }
+
+    #[test]
+    fn test_common_row_holds_the_easiest_badges() {
+        assert_eq!(
+            row(BadgeKind::Common),
+            [
+                "Voyageur",
+                "Première énigme",
+                "Dix énigmes",
+                "Facteur",
+                "Bonhomme de neige",
+                "Bouteille à la mer",
+                "Boussole",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_backpacker_joins_the_rare_row() {
+        assert_eq!(
+            row(BadgeKind::Rare),
+            ["Arc-en-ciel", "Étoile filante", "Baroudeur"]
+        );
+    }
+
+    #[test]
+    fn test_epic_row_collects_everything() {
+        assert_eq!(
+            row(BadgeKind::Epic),
+            [
+                "Toutes les lettres",
+                "Tous les objets",
+                "Toutes les énigmes",
+                "Toutes les recettes",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_streak_badges_follow_each_other_in_loyalty() {
+        let streaks: Vec<_> = BADGES
+            .iter()
+            .filter(|badge| badge.id.starts_with("streak_"))
+            .map(|badge| (badge.id, badge.kind == BadgeKind::Loyalty))
+            .collect();
+        assert_eq!(
+            streaks,
+            [
+                ("streak_3", true),
+                ("streak_7", true),
+                ("streak_30", true),
+                ("streak_60", true),
+                ("streak_100", true),
+                ("streak_365", true),
+                ("streak_advent", true),
+            ]
+        );
+        assert_eq!(find("streak_60").unwrap().name, "60 jours d'affilée");
+        assert_eq!(find("streak_100").unwrap().name, "100 jours d'affilée");
+        assert_eq!(find("streak_365").unwrap().name, "365 jours d'affilée");
+    }
+
+    #[test]
+    fn test_visit_day_badges_come_after_the_streaks_in_loyalty() {
+        let loyalty: Vec<_> = BADGES
+            .iter()
+            .filter(|badge| badge.kind == BadgeKind::Loyalty)
+            .map(|badge| badge.name)
+            .collect();
+        assert_eq!(
+            loyalty[loyalty.len() - 4..],
+            [
+                "365 jours d'affilée",
+                "Habitué",
+                "Pilier du village",
+                "Ami de Chocolutin"
+            ]
+        );
+        assert_eq!(find("visit_150").unwrap().name, "Habitué");
+        assert_eq!(find("visit_365").unwrap().name, "Pilier du village");
+    }
+
+    #[test]
+    fn test_candlemas_badge_is_a_fete() {
+        let badge = find("candlemas").unwrap();
+        assert_eq!(badge.name, "Chandeleur");
+        assert!(badge.kind == BadgeKind::Holiday);
+        assert!(badge.hint.is_none());
+    }
+
+    #[test]
+    fn test_may_day_badge_is_a_fete() {
+        let badge = find("may_day").unwrap();
+        assert_eq!(badge.name, "1er mai");
+        assert!(badge.kind == BadgeKind::Holiday);
+        assert!(badge.hint.is_none());
+    }
+
+    #[test]
+    fn test_is_listed_matches_exact_name() {
+        assert!(is_listed(Some("Alex Martin"), &["Alex Martin"]));
+    }
+
+    #[test]
+    fn test_is_listed_ignores_surrounding_whitespace() {
+        assert!(is_listed(Some(" Alex Martin\n"), &["Alex Martin"]));
+    }
+
+    #[test]
+    fn test_is_listed_rejects_other_name() {
+        assert!(!is_listed(Some("Alex Martinez"), &["Alex Martin"]));
+    }
+
+    #[test]
+    fn test_is_listed_rejects_missing_name() {
+        assert!(!is_listed(None, &["Alex Martin"]));
+        assert!(!is_listed(Some(""), &["Alex Martin"]));
+    }
+
+    #[test]
+    fn test_time_master_is_out_of_reach_while_contributors_is_empty() {
+        assert!(CONTRIBUTORS.is_empty());
+        assert!(!is_time_master(Some("Alex Martin")));
+        assert!(!is_time_master(Some("")));
+        assert!(!is_time_master(None));
+    }
+
+    #[test]
+    fn test_village_quill_goes_to_the_listed_writer() {
+        assert!(is_village_quill(Some("bpisano")));
+        assert!(is_village_quill(Some(" bpisano\n")));
+        assert!(!is_village_quill(Some("Alex Martin")));
+        assert!(!is_village_quill(Some("")));
+        assert!(!is_village_quill(None));
+    }
+
+    #[test]
+    fn test_village_creator_goes_to_the_listed_creator() {
+        assert!(is_village_creator(Some("srussier-luna")));
+        assert!(is_village_creator(Some(" srussier-luna\n")));
+        assert!(!is_village_creator(Some("bpisano")));
+        assert!(!is_village_creator(Some("")));
+        assert!(!is_village_creator(None));
+    }
+
+    #[test]
+    fn test_contribution_row_holds_the_badges_given_to_people() {
+        assert_eq!(
+            row(BadgeKind::Contribution),
+            [
+                "Vigie du ciel",
+                "Maître du temps",
+                "Plume du village",
+                "Créateur du village"
+            ]
+        );
+        assert!(
+            BADGES
+                .iter()
+                .filter(|badge| badge.kind == BadgeKind::Contribution)
+                .all(|badge| badge.hint.is_some())
+        );
+    }
+
+    #[test]
+    fn test_contribution_badges_leave_the_collection_unless_owned() {
+        let none = BTreeSet::new();
+        let owned = BTreeSet::from(["sky_lookout".to_string(), "village_quill".to_string()]);
+        assert!(collection(&none, true).all(|badge| badge.kind != BadgeKind::Contribution));
+        assert_eq!(collection(&none, true).count(), BADGES.len() - 5);
+        assert_eq!(collection(&owned, true).count(), BADGES.len() - 3);
+        assert_eq!(collection_progress(&owned, true), (2, BADGES.len() - 3));
+        assert!(is_shown(find("village_quill").unwrap(), &owned, true));
+        assert!(!is_shown(find("time_master").unwrap(), &owned, true));
+    }
+
+    #[test]
+    fn test_chocolutin_friend_stays_hidden_outside_december_until_owned() {
+        let december_only: Vec<_> = BADGES
+            .iter()
+            .filter(|badge| badge.only_in_december)
+            .map(|badge| badge.id)
+            .collect();
+        assert_eq!(december_only, [CHOCOLUTIN_FRIEND]);
+        let badge = find(CHOCOLUTIN_FRIEND).unwrap();
+        let none = BTreeSet::new();
+        assert!(!is_shown(badge, &none, false));
+        assert!(collection(&none, false).all(|badge| badge.id != CHOCOLUTIN_FRIEND));
+        assert_eq!(collection_progress(&none, false), (0, BADGES.len() - 6));
+    }
+
+    #[test]
+    fn test_chocolutin_friend_shows_in_december_even_when_not_owned() {
+        let none = BTreeSet::new();
+        assert!(is_shown(find(CHOCOLUTIN_FRIEND).unwrap(), &none, true));
+        assert_eq!(collection_progress(&none, true), (0, BADGES.len() - 5));
+    }
+
+    #[test]
+    fn test_owned_chocolutin_friend_shows_all_year() {
+        let owned = BTreeSet::from([CHOCOLUTIN_FRIEND.to_string()]);
+        assert!(is_shown(find(CHOCOLUTIN_FRIEND).unwrap(), &owned, false));
+        assert_eq!(collection_progress(&owned, false), (1, BADGES.len() - 5));
     }
 }

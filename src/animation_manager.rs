@@ -4,8 +4,10 @@ use crate::animation::{
     airplanes::AirplaneSystem,
     arcane::{ArcanoPostman, Round},
     birds::BirdSystem,
+    candlemas::GiantCrepe,
     cat::Cat,
     chimney::ChimneySmoke,
+    chocolutin::Chocolutin,
     cloud_bank::CloudBank,
     clouds::{self, CloudSystem},
     constellation::StarGazing,
@@ -25,6 +27,7 @@ use crate::animation::{
     kid::Kid,
     leaves::FallingLeaves,
     lore::{Lore, Unlocks},
+    may_day::GiantMuguet,
     moon::MoonSystem,
     music::{MusicNotes, SkyNotes},
     neighbours_party::{self, Neighbour},
@@ -33,6 +36,9 @@ use crate::animation::{
     postman::Postman,
     rainbow::Rainbow,
     raindrops::RaindropSystem,
+    reindeer::Reindeer,
+    santa::Sleigh,
+    sky_sprite::{self, SkySprite},
     snail::Snail,
     snow::SnowSystem,
     snow_cover::SnowCover,
@@ -43,6 +49,7 @@ use crate::animation::{
     sunny::SunnyAnimation,
     tarot_card,
     thunderstorm::ThunderstormSystem,
+    trophies::{Trophies, Trophy},
 };
 use crate::app_state::AppState;
 use crate::holiday::{Holiday, Season};
@@ -66,6 +73,27 @@ const TWILIGHT_SUN: Color = Color::Rgb {
     g: 140,
     b: 0,
 };
+
+#[derive(Clone, Copy)]
+enum SkySpriteKind {
+    Notes,
+    Crepe,
+    Muguet,
+}
+
+impl SkySpriteKind {
+    fn on(holiday: &Holiday, horizon_y: u16) -> Option<Self> {
+        if SkyNotes::shows(holiday, horizon_y) {
+            Some(Self::Notes)
+        } else if GiantCrepe::shows(holiday, horizon_y) {
+            Some(Self::Crepe)
+        } else if GiantMuguet::shows(holiday, horizon_y) {
+            Some(Self::Muguet)
+        } else {
+            None
+        }
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 pub struct Sightings {
@@ -92,6 +120,9 @@ pub struct AnimationManager {
     sunny_animation: SunnyAnimation,
     cat: Cat,
     dog: Dog,
+    trophies: Trophies,
+    reindeer: Reindeer,
+    sleigh: Sleigh,
     duck: Duck,
     owl: Owl,
     snowman: Snowman,
@@ -102,9 +133,12 @@ pub struct AnimationManager {
     postman: Postman,
     arcano_postman: ArcanoPostman,
     invocation: Option<Invocation>,
+    chocolutin: Chocolutin,
     halloween: Halloween,
     music_notes: MusicNotes,
     sky_notes: SkyNotes,
+    giant_crepe: GiantCrepe,
+    giant_muguet: GiantMuguet,
     spring: Spring,
     new_year_banner: NewYearBanner,
     rainbow: Rainbow,
@@ -149,6 +183,9 @@ impl AnimationManager {
             sunny_animation: SunnyAnimation::new(),
             cat: Cat::new(),
             dog: Dog::new(),
+            trophies: Trophies::new(),
+            reindeer: Reindeer::new(),
+            sleigh: Sleigh::new(),
             duck: Duck::new(),
             owl: Owl::new(),
             snowman: Snowman,
@@ -159,9 +196,12 @@ impl AnimationManager {
             postman: Postman::new(),
             arcano_postman: ArcanoPostman::new(),
             invocation: None,
+            chocolutin: Chocolutin::new(),
             halloween: Halloween::new(),
             music_notes: MusicNotes::new(),
             sky_notes: SkyNotes::new(),
+            giant_crepe: GiantCrepe::new(),
+            giant_muguet: GiantMuguet,
             spring: Spring::new(),
             new_year_banner: NewYearBanner::new(),
             rainbow: Rainbow,
@@ -214,6 +254,22 @@ impl AnimationManager {
         self.lore.set_unlocks(unlocks);
         self.postman.set_bell(unlocks.choices.postman_bell);
         self.kid.set_avoids_puddles(unlocks.choices.avoids_puddles);
+    }
+
+    pub fn set_trophies(&mut self, shown: Vec<Trophy>) {
+        self.trophies.set_shown(shown);
+    }
+
+    pub fn set_reindeer_home(&mut self, is_home: bool) {
+        self.reindeer.set_home(is_home);
+    }
+
+    pub fn send_santa(&mut self) {
+        self.sleigh.take_off();
+    }
+
+    pub fn is_santa_flying(&self) -> bool {
+        self.sleigh.is_flying()
     }
 
     pub fn set_guests(&mut self, guests: Vec<Neighbour>) {
@@ -278,6 +334,27 @@ impl AnimationManager {
             .is_arriving(&self.garden_layout(term_width, term_height))
     }
 
+    pub fn chocolutin_visit(&mut self) {
+        self.chocolutin.visit();
+    }
+
+    pub fn chocolutin_leave(&mut self) {
+        self.chocolutin.leave();
+    }
+
+    pub fn is_chocolutin_visiting(&self) -> bool {
+        self.chocolutin.is_visiting()
+    }
+
+    pub fn chocolutin_head(&self, term_width: u16, term_height: u16) -> Option<(u16, u16)> {
+        self.chocolutin
+            .head(&self.garden_layout(term_width, term_height))
+    }
+
+    pub fn has_chocolutin_arrived(&self) -> bool {
+        self.chocolutin.has_arrived()
+    }
+
     pub fn postman_head(&self, term_width: u16, term_height: u16) -> Option<(u16, u16)> {
         self.postman
             .head(&self.garden_layout(term_width, term_height))
@@ -307,7 +384,7 @@ impl AnimationManager {
         // Calculate horizon_y early so it's available for all systems
         let ground_height = WorldScene::GROUND_HEIGHT;
         let horizon_y = term_height.saturating_sub(ground_height);
-        let shows_sky_notes = SkyNotes::shows(&state.holiday, horizon_y);
+        let sky_sprite = SkySpriteKind::on(&state.holiday, horizon_y);
 
         if !conditions.is_day {
             self.star_system.set_sky(if !conditions.is_clear_sky() {
@@ -320,7 +397,7 @@ impl AnimationManager {
             self.star_system.update(term_width, term_height, &mut rng);
             self.star_system.render(renderer)?;
             self.moon_system.update(term_width, term_height);
-            if !shows_sky_notes {
+            if sky_sprite.is_none() {
                 self.moon_system.render(renderer)?;
             }
 
@@ -345,7 +422,7 @@ impl AnimationManager {
             self.bird_system.render(renderer)?;
         }
 
-        if !shows_sky_notes
+        if sky_sprite.is_none()
             && conditions.is_day
             && state.should_show_sun()
             && !conditions.is_raining
@@ -391,9 +468,17 @@ impl AnimationManager {
             self.cloud_bank.render(renderer, term_width, conditions)?;
         }
 
-        if shows_sky_notes {
-            self.render_sky_notes(renderer, state, conditions.is_day, term_width, horizon_y)?;
-        }
+        self.render_sky_sprite(
+            renderer,
+            sky_sprite,
+            state,
+            conditions.is_day,
+            term_width,
+            horizon_y,
+        )?;
+
+        self.sleigh.update(term_width);
+        self.sleigh.render(renderer, horizon_y)?;
 
         if let Some(invocation) = self.invocation {
             invocation.render_sky(renderer, &self.garden_layout(term_width, term_height))?;
@@ -419,7 +504,7 @@ impl AnimationManager {
         let progress = day_progress(
             state.location.latitude,
             state.location.longitude,
-            chrono::Utc::now(),
+            crate::real_time::now().to_utc(),
         );
 
         let Some(progress) = progress else {
@@ -441,31 +526,41 @@ impl AnimationManager {
         garden::draw(renderer, x, y, &frame, color)
     }
 
-    fn render_sky_notes(
+    fn sky_sprite(&mut self, kind: SkySpriteKind) -> &mut dyn SkySprite {
+        match kind {
+            SkySpriteKind::Notes => &mut self.sky_notes,
+            SkySpriteKind::Crepe => &mut self.giant_crepe,
+            SkySpriteKind::Muguet => &mut self.giant_muguet,
+        }
+    }
+
+    fn render_sky_sprite(
         &mut self,
         renderer: &mut TerminalRenderer,
+        kind: Option<SkySpriteKind>,
         state: &AppState,
         is_day: bool,
         term_width: u16,
         horizon_y: u16,
     ) -> io::Result<()> {
-        let width = SkyNotes::WIDTH;
-        let lowest = horizon_y.saturating_sub(SkyNotes::HEIGHT);
+        let Some(kind) = kind else {
+            return Ok(());
+        };
+        let moon = self.moon_system.position();
+        let sprite = self.sky_sprite(kind);
+        let size = sprite.size();
         let (x, y) = if is_day {
-            match day_progress(
+            let progress = day_progress(
                 state.location.latitude,
                 state.location.longitude,
-                chrono::Utc::now(),
-            ) {
-                Some(progress) => on_sun_path(progress, width, lowest, term_width),
-                None => (term_width.saturating_sub(width) / 2, CloudBank::TOP),
-            }
+                crate::real_time::now().to_utc(),
+            );
+            sky_sprite::in_place_of_sun(progress, size, term_width, horizon_y)
         } else {
-            let (x, y) = self.moon_system.position();
-            (x.min(term_width.saturating_sub(width)), y.min(lowest))
+            sky_sprite::in_place_of_moon(moon, size, term_width, horizon_y)
         };
-        self.sky_notes.update();
-        self.sky_notes.render(renderer, x, y)
+        sprite.update();
+        sprite.render(renderer, x, y)
     }
 
     pub fn render_chimney_smoke(
@@ -527,6 +622,12 @@ impl AnimationManager {
         self.lore.update(&layout, conditions, &mut rng);
         self.lore.render_balloon(renderer)?;
         self.lore.render_scenery(renderer, &layout, conditions)?;
+        self.trophies
+            .render(renderer, &layout, &river, conditions.is_day)?;
+        if !self.sleigh.is_flying() {
+            self.reindeer.update(&layout, &river, &mut rng);
+            self.reindeer.render(renderer, &layout, conditions.is_day)?;
+        }
 
         if holiday.is_epiphany {
             epiphany::render_crown(renderer, &layout)?;
@@ -543,7 +644,7 @@ impl AnimationManager {
             holiday.is_winter,
             &mut rng,
         );
-        self.finds.render(renderer, &layout, &river)?;
+        self.finds.render_bottle(renderer, &river)?;
         if self.has_tarot_card {
             tarot_card::render(renderer, &layout)?;
         }
@@ -567,8 +668,10 @@ impl AnimationManager {
         }
 
         if unlocks.dog {
-            self.dog.update(&layout, conditions, &mut rng);
-            self.dog.render(renderer, &layout, conditions)?;
+            self.dog
+                .update(&layout, conditions, holiday.is_winter, &mut rng);
+            self.dog
+                .render(renderer, &layout, conditions, holiday.is_winter)?;
         }
 
         if unlocks.duck {
@@ -611,6 +714,8 @@ impl AnimationManager {
         self.postman.render(renderer, &layout)?;
         self.arcano_postman.update(&layout);
         self.arcano_postman.render(renderer, &layout)?;
+        self.chocolutin.update(&layout);
+        self.chocolutin.render(renderer, &layout)?;
 
         if !is_leo_at_table {
             self.kid.update(&layout, conditions, &mut rng);
@@ -641,9 +746,17 @@ impl AnimationManager {
 
         self.spring.render_butterflies(renderer)?;
 
+        self.finds.render_object(renderer, &layout)?;
+
         if let Some(year) = holiday.new_year {
             self.new_year_banner.update();
-            self.new_year_banner.render(renderer, term_width, year)?;
+            if holiday.is_new_year_eve_or_day {
+                let horizon_y = term_height.saturating_sub(WorldScene::GROUND_HEIGHT);
+                self.new_year_banner
+                    .render_big(renderer, term_width, horizon_y)?;
+            } else {
+                self.new_year_banner.render(renderer, term_width, year)?;
+            }
         }
 
         if let Some(invocation) = self.invocation {

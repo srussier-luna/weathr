@@ -2,7 +2,7 @@ use crate::animation::garden::{self, GardenLayout};
 use crate::animation::postman::{ride_time, round_due};
 use crate::render::TerminalRenderer;
 use crate::scene::decorations::{ARCANE_VIOLET, VIOLET_MAILBOX_WIDTH, violet_mailbox_at};
-use chrono::{Local, NaiveDate, NaiveDateTime};
+use chrono::{NaiveDate, NaiveDateTime};
 use crossterm::style::Color;
 use std::io;
 use std::ops::Range;
@@ -101,7 +101,7 @@ impl ArcanoPostman {
     }
 
     pub fn update(&mut self, layout: &GardenLayout) {
-        self.fly(layout, Local::now().naive_local());
+        self.fly(layout, crate::real_time::now().naive_local());
     }
 
     fn fly(&mut self, layout: &GardenLayout, now: NaiveDateTime) {

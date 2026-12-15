@@ -17,6 +17,7 @@ pub struct WorldScene {
     decorations: decorations::Decorations,
     tree_growth: tree::Growth,
     has_violet_mailbox: bool,
+    is_tree_bare: bool,
     width: u16,
     height: u16,
 }
@@ -35,6 +36,7 @@ impl WorldScene {
             decorations,
             tree_growth: tree::Growth::default(),
             has_violet_mailbox: false,
+            is_tree_bare: false,
             width,
             height,
         }
@@ -52,6 +54,10 @@ impl WorldScene {
 
     pub fn set_violet_mailbox(&mut self, is_shown: bool) {
         self.has_violet_mailbox = is_shown;
+    }
+
+    pub fn set_bare_tree(&mut self, is_bare: bool) {
+        self.is_tree_bare = is_bare;
     }
 
     pub fn render(
@@ -111,6 +117,7 @@ impl WorldScene {
                 holiday: *holiday,
                 tree_growth: self.tree_growth,
                 has_violet_mailbox: self.has_violet_mailbox,
+                is_tree_bare: self.is_tree_bare,
             },
         )?;
 

@@ -1,5 +1,32 @@
 # Nouveautés
 
+## 2026-12-14
+
+- Le soir du 31, une surprise se prépare.
+- Chocolutin prépare un petit tour au Père Noël… chut.
+
+## 2026-11-30
+
+- Décembre arrive avec son calendrier de l'Avent : une case par jour jusqu'à Noël, et peut-être une visite le grand soir. Merci Aude et Ben pour les idées !
+- Une bouteille t'a filé sous le nez ? Pas de panique, elle t'attend sagement dans la mare.
+
+## 2026-11-26
+
+- La barre de statut a fait peau neuve : plus claire, plus colorée, et toujours à l'heure.
+- Les voisins ont repris la plume : toutes leurs Lettres ont été réécrites, chacun avec sa propre voix. Ça vaut le coup de les relire.
+- Gaston a mis de l'ordre dans ton Courrier : chaque chose à sa place, et les Lettres du jour sur le dessus.
+- Rester fidèle finit par payer : certains Badges t'offrent maintenant de quoi décorer ton jardin. Ouvre l'œil !
+- Grand ménage dans tes Badges : on a tout sorti, tout épousseté, et chacun a retrouvé son étagère selon sa rareté.
+
+## 2026-11-23
+
+- Rose t'écrit : dis-lui ce que tu manges, ses recettes s'adapteront à ton assiette.
+- Envie de revenir sur un choix visuel ? Direction l'Album, tu peux le changer quand tu veux.
+- Biscuit fait trempette dans la mare. Et quand elle gèle, attention aux glissades !
+- Le 2 février, le ciel a un goût de beurre. Le 1er mai, il sent bon le muguet.
+- Tu voyages ? Le village le remarque, et ta curiosité pourrait bien être récompensée.
+- Tu changes d'ordi ? « weathr --export » et « weathr --import » emportent tout ton village.
+
 ## 2026-11-05
 
 - De nouvelles petites bouilles pourraient bien s'installer au jardin. Ouvre l'œil !

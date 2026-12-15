@@ -9,6 +9,8 @@ pub enum Entry {
     Recipe(usize),
     Postcard(usize),
     Creepy(usize),
+    DietLetter,
+    DietRecipe(usize),
     Arcane(usize),
 }
 
@@ -21,10 +23,18 @@ impl Entry {
             Self::Marcel(_) => 3,
             Self::Archive(_) => 4,
             Self::Gazette(_) => 5,
-            Self::Recipe(_) => 6,
+            Self::Recipe(_) | Self::DietRecipe(_) => 6,
             Self::Postcard(_) => 7,
             Self::Creepy(_) => 8,
-            Self::Arcane(_) => 9,
+            Self::DietLetter => 9,
+            Self::Arcane(_) => 10,
+        }
+    }
+
+    pub fn recipe_index(&self) -> Option<usize> {
+        match self {
+            Self::Recipe(index) | Self::DietRecipe(index) => Some(*index),
+            _ => None,
         }
     }
 }

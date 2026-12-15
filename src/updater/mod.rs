@@ -1,6 +1,8 @@
 mod banner;
+mod forced;
 mod progress;
 
+use crate::prompt::{PREFIX, confirm};
 use progress::InstallProgress;
 use std::env;
 use std::fs;
@@ -14,14 +16,9 @@ use std::time::Duration;
 pub(crate) const SOURCE_DIR: &str = env!("CARGO_MANIFEST_DIR");
 const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
 const LOG_FILE: &str = "update.log";
-const PREFIX: &str = "[weathr]";
 const NEW_VERSION_MESSAGE: &str = "Une nouvelle version est arrivée\u{202F}!";
 
 pub async fn offer_update() {
-    if !io::stdin().is_terminal() {
-        return;
-    }
-
     let source = Path::new(SOURCE_DIR);
     if !is_git_checkout(source) || !is_clean(source) || !fetch(source).await {
         return;
@@ -30,15 +27,23 @@ pub async fn offer_update() {
         return;
     }
 
+    let interactive = io::stdin().is_terminal();
+    let forced = is_update_forced(source);
+    if !forced && !interactive {
+        return;
+    }
+
     banner::show(Some(NEW_VERSION_MESSAGE));
-    if !ask_confirmation() {
+    if !forced && !confirm("Mettre à jour maintenant\u{202F}?", true) {
         return;
     }
     match update(source) {
         Ok(()) => restart(),
         Err(error) => {
             eprintln!("{PREFIX} {error}");
-            wait_for_enter();
+            if interactive {
+                wait_for_enter();
+            }
         }
     }
 }
@@ -131,23 +136,14 @@ fn has_pending_changes(source: &Path) -> bool {
     pending_count(source).is_some_and(|count| count > 0)
 }
 
+fn is_update_forced(source: &Path) -> bool {
+    git_output(source, &["show", "@{u}:Cargo.toml"])
+        .is_some_and(|manifest| forced::is_forced(env!("CARGO_PKG_VERSION"), &manifest))
+}
+
 pub(crate) fn pending_count(source: &Path) -> Option<usize> {
     git_output(source, &["rev-list", "--count", "HEAD..@{u}"])
         .and_then(|count| count.trim().parse().ok())
-}
-
-fn ask_confirmation() -> bool {
-    print!("{PREFIX} Mettre à jour maintenant ? [O/n] ");
-    let _ = io::stdout().flush();
-    let mut answer = String::new();
-    io::stdin().read_line(&mut answer).is_ok() && accepts(&answer)
-}
-
-fn accepts(answer: &str) -> bool {
-    matches!(
-        answer.trim().to_lowercase().as_str(),
-        "" | "o" | "oui" | "y" | "yes"
-    )
 }
 
 fn update(source: &Path) -> io::Result<()> {
@@ -326,16 +322,6 @@ fn config_path(file: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_empty_or_yes_answers_accept_update() {
-        assert!(accepts("\n"));
-        assert!(accepts(" O \n"));
-        assert!(accepts("oui"));
-        assert!(accepts("Y"));
-        assert!(!accepts("n"));
-        assert!(!accepts("non"));
-    }
 
     #[test]
     fn test_cargo_artifact_line_counts_as_progress() {

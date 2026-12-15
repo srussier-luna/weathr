@@ -24,12 +24,31 @@ Version personnalisée de [Veirt/weathr](https://github.com/Veirt/weathr) : la m
 
 ## Installation
 
-Il faut [Rust](https://www.rust-lang.org/tools/install) et git. Le dépôt est privé : demander une invitation au préalable.
+Sur Mac ou Linux, une seule commande dans le terminal :
 
 ```bash
-git clone -b main git@github.com:srussier-luna/weathr.git ~/.weathr
+curl -fsSL https://raw.githubusercontent.com/srussier-luna/weathr/main/install.sh | bash
+```
+
+Ouvre ensuite un nouveau terminal et lance `weathr`.
+
+### Pas à pas
+
+1. **git** : s'il manque, le script s'arrête et donne la commande à lancer (`xcode-select --install` sur Mac, le paquet `git` sur Linux).
+2. **Rust** : s'il manque, le script l'installe tout seul avec [rustup](https://rustup.rs).
+3. **weathr** : le script clone le dépôt dans `~/.weathr`, compile, puis copie le binaire dans `~/.local/bin`.
+4. **PATH** : si `~/.local/bin` n'y est pas, le script l'ajoute une seule fois au profil de ton terminal (`~/.zshrc` en zsh, `~/.bashrc` en bash sur Linux, et en bash sur Mac le premier présent parmi `~/.bash_profile`, `~/.bash_login` et `~/.profile`, sinon `~/.bash_profile`).
+
+Si `~/.weathr` existe déjà, le script ne touche à rien : weathr se met à jour tout seul.
+
+### À la main
+
+Avec [Rust](https://www.rust-lang.org/tools/install) et git installés :
+
+```bash
+git clone -b main https://github.com/srussier-luna/weathr.git ~/.weathr
 cargo build --release --manifest-path ~/.weathr/Cargo.toml
-cp ~/.weathr/target/release/weathr ~/.local/bin/weathr
+mkdir -p ~/.local/bin && cp ~/.weathr/target/release/weathr ~/.local/bin/weathr
 ```
 
 Le dossier cloné doit rester en place : c'est lui que weathr met à jour.
@@ -79,6 +98,8 @@ weathr --simulate snow --night
 weathr --christmas
 weathr --fireworks
 weathr --music
+weathr --chandeleur    # crêpe géante dans le ciel
+weathr --muguet        # brin de muguet géant dans le ciel
 
 # Feuilles qui tombent et rafales
 weathr --simulate clear --leaves
@@ -107,6 +128,16 @@ weathr --silent          # pas de messages au démarrage
 
 `NO_COLOR=1 weathr` désactive les couleurs.
 
+### Changer de Mac
+
+```bash
+weathr --export ~/weathr.json   # sur l'ancien Mac
+weathr --import ~/weathr.json   # sur le nouveau
+```
+
+- La sauvegarde reprend `progress.json` et `config.toml` : lettres lues, badges, ville et réglages.
+- Fermer weathr avant `--import` : une partie ouverte réenregistre sa progression par-dessus.
+
 ## Le village
 
 ### Saisons et fêtes
@@ -116,6 +147,8 @@ weathr --silent          # pas de messages au démarrage
 - Noël (24–25 décembre) : sapin et cadeaux.
 - Nouvel An (± 7 jours) : bannière et feu d'artifice.
 - Pâques (± 7 jours) : décorations dans le jardin.
+- 2 février : une crêpe géante traverse le ciel.
+- 1er mai : un brin de muguet géant traverse le ciel.
 - 14 juillet : feu d'artifice la nuit.
 - Octobre : citrouilles et esprits d'Halloween.
 
@@ -194,7 +227,7 @@ wind_speed = "kmh"          # "kmh", "ms", "mph" ou "kn"
 precipitation = "mm"        # "mm" ou "inch"
 
 [courrier]
-# Heure d'arrivée du courrier (0 à 23)
+# Heure du Facteur (6 à 14)
 heure = 9
 ```
 
