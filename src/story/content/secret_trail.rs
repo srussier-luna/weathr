@@ -63,7 +63,7 @@ pub fn mystery_allusion(letter_day: usize, is_unlocked: bool) -> Option<&'static
         .then(|| MYSTERY_ALLUSIONS[since_start / ALLUSION_EVERY % MYSTERY_ALLUSIONS.len()])
 }
 
-fn evening_line(passage: NextPassage) -> String {
+pub(super) fn evening_line(passage: NextPassage) -> String {
     let (evening, hour) = match passage {
         NextPassage::Tonight(hour) | NextPassage::Tomorrow(hour)
             if NIGHT_PASSAGE_HOURS.contains(&hour) =>

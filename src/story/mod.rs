@@ -2,6 +2,7 @@ pub mod arcane;
 pub mod clock;
 pub mod content;
 pub mod event;
+pub mod knocking_card;
 pub mod pause;
 pub mod postman_note;
 pub mod punishment;
