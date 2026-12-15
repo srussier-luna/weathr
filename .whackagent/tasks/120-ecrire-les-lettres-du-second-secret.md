@@ -1,6 +1,6 @@
 ---
 issue: 120
-status: to-test
+status: to-close
 wiki: [[mail]]
 note: "Découpé de #113 (parapluie « Ajouter un secret »), sprint « Le secret ». Saison 2, débloquée par la piste de #119, après la saison 1 (#116)."
 created: 2026-12-15
