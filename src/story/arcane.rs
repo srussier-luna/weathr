@@ -1,5 +1,5 @@
 use super::clock::StoryClock;
-use super::content::arcanes::{ARCANES, FIRST_NUMBER, SAMPLE_NUMBER};
+use super::content::arcanes::{ARCANES, FIRST_NUMBER, POCKET_FIRST_NUMBER, SAMPLE_NUMBER};
 use super::event::Entry;
 use super::postman_note::MailStep;
 use crate::progress::Progress;
@@ -64,8 +64,10 @@ pub struct ArcanePost {
     passed_on: Option<NaiveDate>,
     answers: Vec<u8>,
     finished_on: Option<NaiveDate>,
+    pocket_unlocked_on: Option<NaiveDate>,
     first_number: usize,
     count: usize,
+    pocket_count: usize,
     in_memory: bool,
 }
 
@@ -78,8 +80,10 @@ impl ArcanePost {
             passed_on: progress.arcanes_passed_date(),
             answers: progress.arcane_answers().to_vec(),
             finished_on: progress.arcanes_finished_date(),
+            pocket_unlocked_on: progress.second_secret_unlocked_date(),
             first_number: FIRST_NUMBER,
             count: ARCANES.len(),
+            pocket_count: POCKET_FIRST_NUMBER - FIRST_NUMBER,
             in_memory: false,
         }
     }
@@ -92,8 +96,10 @@ impl ArcanePost {
             passed_on: None,
             answers: Vec::new(),
             finished_on: None,
+            pocket_unlocked_on: None,
             first_number: SAMPLE_NUMBER,
             count: 1,
+            pocket_count: 0,
             in_memory: true,
         }
     }
@@ -140,6 +146,29 @@ impl ArcanePost {
         is_locked
     }
 
+    /// Opens the second season once its secret is solved. Its own date is saved by the second
+    /// trail; like the first unlock, past tonight's passage the first Arcane waits a day.
+    pub fn unlock_pocket(&mut self, clock: &StoryClock, now: NaiveDateTime) -> bool {
+        let today = now.date();
+        let is_locked = self.pocket_unlocked_on.is_none();
+        if is_locked {
+            self.pocket_unlocked_on = Some(today);
+            if now.hour() >= passage_hour(clock, today) {
+                self.passed_on = Some(today);
+            }
+        }
+        is_locked
+    }
+
+    /// How many Arcanes can have arrived by that date: the first season, then the second once
+    /// unlocked.
+    fn count_on(&self, date: NaiveDate) -> usize {
+        let pocket = self
+            .pocket_unlocked_on
+            .is_some_and(|unlocked_on| unlocked_on <= date);
+        self.count + if pocket { self.pocket_count } else { 0 }
+    }
+
     fn is_unlocked_on(&self, date: NaiveDate) -> bool {
         self.unlocked_on
             .is_some_and(|unlocked_on| unlocked_on <= date)
@@ -150,7 +179,7 @@ impl ArcanePost {
             && self.passed_on != Some(date)
             && self.waiting().is_none()
             && self.answers.len() >= self.received_on.len()
-            && self.received_on.len() < self.count
+            && self.received_on.len() < self.count_on(date)
     }
 
     fn delivery_on(&self, date: NaiveDate) -> Delivery {
@@ -261,8 +290,10 @@ mod tests {
             passed_on: None,
             answers: Vec::new(),
             finished_on: None,
+            pocket_unlocked_on: None,
             first_number: FIRST_NUMBER,
             count,
+            pocket_count: 0,
             in_memory: false,
         }
     }
@@ -420,6 +451,69 @@ mod tests {
         assert_eq!(post.received_on, [date(FRIDAY)]);
     }
 
+    fn with_pocket(count: usize, pocket_count: usize) -> ArcanePost {
+        ArcanePost {
+            pocket_count,
+            ..unlocked(count)
+        }
+    }
+
+    #[test]
+    fn test_pocket_season_waits_for_its_unlock_then_follows_on() {
+        let mut post = with_pocket(1, 2);
+        open(&mut post, FRIDAY, 21);
+        read_and_answer(&mut post, 1);
+        open(&mut post, SATURDAY, 21);
+        assert_eq!(post.received_on, [date(FRIDAY)]);
+        assert!(post.unlock_pocket(&clock(), at(SUNDAY, 10)));
+        assert!(!post.unlock_pocket(&clock(), at(SUNDAY, 11)));
+        open(&mut post, SUNDAY, 21);
+        assert_eq!(post.received_on, [date(FRIDAY), date(SUNDAY)]);
+        assert_eq!(post.waiting(), Some(2));
+        read_and_answer(&mut post, 2);
+        open(&mut post, MONDAY, 21);
+        read_and_answer(&mut post, 3);
+        assert_eq!(post.received_on.len(), 3);
+        open(&mut post, MONDAY + 1, 21);
+        assert_eq!(post.received_on.len(), 3);
+        assert_eq!(post.answers, [1, 1, 1]);
+    }
+
+    #[test]
+    fn test_pocket_unlock_after_the_passage_waits_for_the_next_evening() {
+        let mut post = with_pocket(1, 2);
+        open(&mut post, FRIDAY, 21);
+        read_and_answer(&mut post, 1);
+        assert!(post.unlock_pocket(&clock(), at(SATURDAY, 23)));
+        open(&mut post, SATURDAY, 23);
+        assert_eq!(post.received_on.len(), 1);
+        open(&mut post, SUNDAY, 21);
+        assert_eq!(post.received_on, [date(FRIDAY), date(SUNDAY)]);
+    }
+
+    #[test]
+    fn test_pocket_season_does_not_refinish_the_first_one() {
+        let mut post = with_pocket(1, 1);
+        open(&mut post, FRIDAY, 21);
+        read_and_answer(&mut post, 1);
+        assert!(post.finish(date(FRIDAY)));
+        post.unlock_pocket(&clock(), at(SATURDAY, 10));
+        open(&mut post, SATURDAY, 21);
+        read_and_answer(&mut post, 2);
+        assert!(!post.finish(date(SATURDAY)));
+        assert_eq!(post.finished_on, Some(date(FRIDAY)));
+    }
+
+    #[test]
+    fn test_saved_post_reads_the_pocket_unlock_from_the_second_trail() {
+        let mut progress = Progress::default();
+        assert_eq!(ArcanePost::saved(&progress).pocket_unlocked_on, None);
+        progress.set_second_secret_unlocked_date(Some(date(SUNDAY)));
+        let post = ArcanePost::saved(&progress);
+        assert_eq!(post.pocket_unlocked_on, Some(date(SUNDAY)));
+        assert_eq!(post.count + post.pocket_count, 42);
+    }
+
     #[test]
     fn test_last_answer_finishes_the_season_once() {
         let mut post = unlocked(2);
@@ -460,6 +554,7 @@ mod tests {
     fn test_saved_post_round_trips_through_the_save() {
         let mut post = ArcanePost {
             count: ARCANES.len(),
+            pocket_count: POCKET_FIRST_NUMBER - FIRST_NUMBER,
             ..unlocked(0)
         };
         post.received_on = vec![date(FRIDAY), date(MONDAY)];

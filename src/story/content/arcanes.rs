@@ -1,19 +1,37 @@
+use super::pocket_arcanes::{
+    HEADING, INTRO_AFTER_CARD, INTRO_AFTER_ENDING, INTRO_CLOSING, INTRO_OPENING, POCKET_ARCANES,
+};
 use super::{MailContent, ReadContext, text};
 use crate::overlay::{Frame, Line, View};
 use std::cmp::Ordering;
 
 pub const FIRST_NUMBER: usize = 1;
 pub const SAMPLE_NUMBER: usize = 0;
+/// The second season numbers its Arcanes on from the first: n° 22 is its first one.
+pub const POCKET_FIRST_NUMBER: usize = FIRST_NUMBER + ARCANES.len();
 const TIE_BREAKER: usize = 20;
 const SAMPLE: &str = "Ceci est une Arcane d'exemple. Les vraies arriveront une à une, le soir.";
 const ARCANE_FOOTER: &str = "[l] sommaire  [Echap] fermer";
 const QUESTION_FOOTER: &str = "[1] [2] répondre  [l] sommaire  [Echap] fermer";
-const VARIANT: &str = "{VARIANTE}";
+pub(super) const VARIANT: &str = "{VARIANTE}";
 
+/// Which way an answer leans. The first season weighs Restore against Release, the second
+/// Unfold against Contain; each pair leans toward its season's first or second ending.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lean {
     Restore,
     Release,
+    Unfold,
+    Contain,
+}
+
+impl Lean {
+    fn ending_index(self) -> usize {
+        match self {
+            Lean::Restore | Lean::Unfold => 0,
+            Lean::Release | Lean::Contain => 1,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,23 +40,45 @@ pub enum Ending {
     GodsRetirement,
 }
 
-struct Closing {
-    lines: &'static [&'static str],
-    farewells: [&'static str; 2],
+pub(super) struct Closing {
+    pub(super) lines: &'static [&'static str],
+    pub(super) farewells: [&'static str; 2],
 }
 
-enum Body {
+pub(super) enum Body {
     Letter(&'static [&'static str], [Lean; 2]),
     Closing([Closing; 2]),
 }
 
 pub struct Card {
     pub name: &'static str,
-    drawing: &'static [&'static str],
-    variants: Option<[&'static str; 2]>,
-    body: Body,
-    question: &'static str,
-    options: [&'static str; 2],
+    pub(super) drawing: &'static [&'static str],
+    pub(super) variants: Option<[&'static str; 2]>,
+    pub(super) body: Body,
+    pub(super) question: &'static str,
+    pub(super) options: [&'static str; 2],
+}
+
+struct Season {
+    first_number: usize,
+    cards: &'static [Card; 21],
+}
+
+const SEASONS: [Season; 2] = [
+    Season {
+        first_number: FIRST_NUMBER,
+        cards: &ARCANES,
+    },
+    Season {
+        first_number: POCKET_FIRST_NUMBER,
+        cards: &POCKET_ARCANES,
+    },
+];
+
+fn season(number: usize) -> Option<&'static Season> {
+    SEASONS.iter().find(|season| {
+        (season.first_number..season.first_number + season.cards.len()).contains(&number)
+    })
 }
 
 const INTRO: [&str; 6] = [
@@ -751,7 +791,8 @@ pub const ARCANES: [Card; 21] = [
 ];
 
 fn card(number: usize) -> Option<&'static Card> {
-    ARCANES.get(number.checked_sub(FIRST_NUMBER)?)
+    let season = season(number)?;
+    season.cards.get(number - season.first_number)
 }
 
 fn answer_index(answers: &[u8], number: usize) -> Option<usize> {
@@ -768,36 +809,74 @@ fn lean(answers: &[u8], number: usize) -> Option<Lean> {
     }
 }
 
-pub fn ending(answers: &[u8]) -> Ending {
-    let leans: Vec<Lean> = (FIRST_NUMBER..FIRST_NUMBER + ARCANES.len())
+/// Index of the ending the answers of a season lean toward: more first-ending answers than
+/// second-ending ones → 0, fewer → 1, a tie → the side of its twentieth answer.
+fn ending_index(answers: &[u8], season: &Season) -> usize {
+    let sides: Vec<usize> = (season.first_number..season.first_number + season.cards.len())
         .filter_map(|number| lean(answers, number))
+        .map(Lean::ending_index)
         .collect();
-    let restore = leans.iter().filter(|lean| **lean == Lean::Restore).count();
-    let release = leans.len() - restore;
-    let leaning = match restore.cmp(&release) {
-        Ordering::Greater => Some(Lean::Restore),
-        Ordering::Less => Some(Lean::Release),
-        Ordering::Equal => lean(answers, TIE_BREAKER),
-    };
-    match leaning {
-        Some(Lean::Restore) => Ending::NewMythology,
+    let first = sides.iter().filter(|side| **side == 0).count();
+    match first.cmp(&(sides.len() - first)) {
+        Ordering::Greater => 0,
+        Ordering::Less => 1,
+        Ordering::Equal => {
+            lean(answers, season.first_number + TIE_BREAKER - 1).map_or(1, Lean::ending_index)
+        }
+    }
+}
+
+pub fn ending(answers: &[u8]) -> Ending {
+    match ending_index(answers, &SEASONS[0]) {
+        0 => Ending::NewMythology,
         _ => Ending::GodsRetirement,
     }
 }
 
 pub fn title(number: usize) -> String {
-    match card(number) {
-        Some(card) => format!("Arcane n° {number} · {}", card.name),
+    match season(number).zip(card(number)) {
+        Some((season, card)) if season.first_number == POCKET_FIRST_NUMBER => format!(
+            "Arcane de poche n° {} · {}",
+            number - season.first_number + 1,
+            card.name
+        ),
+        Some((_, card)) => format!("Arcane n° {number} · {}", card.name),
         None => format!("Arcane n° {number}"),
     }
 }
 
+/// The Arcano-Facteur's words before the second season, shaped by how the first one ended.
+fn pocket_intro(answers: &[u8]) -> Vec<Line> {
+    let card_kept = answer_index(answers, POCKET_FIRST_NUMBER - 1).unwrap_or(0);
+    let mut lines: Vec<Line> = HEADING
+        .iter()
+        .map(|line| Line::Centered(line.to_string()))
+        .collect();
+    lines.push(Line::Blank);
+    lines.extend(
+        [
+            INTRO_OPENING,
+            INTRO_AFTER_ENDING[ending(answers) as usize],
+            INTRO_AFTER_CARD[card_kept],
+        ]
+        .into_iter()
+        .chain(INTRO_CLOSING)
+        .map(text),
+    );
+    lines
+}
+
 impl Card {
-    fn lines_for(&self, answers: &[u8]) -> (&'static [&'static str], Option<[&'static str; 2]>) {
+    fn lines_for(
+        &self,
+        number: usize,
+        answers: &[u8],
+    ) -> (&'static [&'static str], Option<[&'static str; 2]>) {
         match &self.body {
             Body::Letter(lines, _) => (*lines, None),
             Body::Closing(closings) => {
-                let closing = &closings[ending(answers) as usize];
+                let index = season(number).map_or(0, |season| ending_index(answers, season));
+                let closing = &closings[index];
                 (closing.lines, Some(closing.farewells))
             }
         }
@@ -807,6 +886,9 @@ impl Card {
         let mut lines = Vec::new();
         if number == FIRST_NUMBER {
             lines.extend(INTRO.iter().map(|line| text(*line)));
+            lines.push(Line::Blank);
+        } else if number == POCKET_FIRST_NUMBER {
+            lines.extend(pocket_intro(answers));
             lines.push(Line::Blank);
         }
         lines.extend(
@@ -818,7 +900,7 @@ impl Card {
             .variants
             .zip(answer_index(answers, number - 1))
             .map(|(variants, index)| variants[index]);
-        let (body, farewells) = self.lines_for(answers);
+        let (body, farewells) = self.lines_for(number, answers);
         for line in body {
             if *line == VARIANT {
                 lines.extend(variant.map(text));
@@ -1019,7 +1101,7 @@ mod tests {
         let tied = |twentieth: Lean| -> Vec<u8> {
             let other = match twentieth {
                 Lean::Restore => Lean::Release,
-                Lean::Release => Lean::Restore,
+                _ => Lean::Restore,
             };
             (0..TIE_BREAKER)
                 .map(|index| leaning(if index % 2 == 0 { other } else { twentieth })[index])
@@ -1057,5 +1139,172 @@ mod tests {
             closings[Ending::GodsRetirement as usize].farewells[1]
         );
         assert_eq!(ending(&answers), Ending::GodsRetirement);
+    }
+
+    const POCKET_LAST_NUMBER: usize = POCKET_FIRST_NUMBER + 20;
+
+    /// The first season answered toward one ending, last card kept ([1]) or put back ([2]).
+    fn first_season(lean: Lean, card: u8) -> Vec<u8> {
+        let mut answers = leaning(lean);
+        answers.push(card);
+        answers
+    }
+
+    fn pocket_leaning(lean: Lean) -> Vec<u8> {
+        let mut answers = first_season(Lean::Restore, 1);
+        answers.extend((POCKET_FIRST_NUMBER..POCKET_LAST_NUMBER).map(|number| {
+            match card(number).unwrap().body {
+                Body::Letter(_, leans) => {
+                    leans.iter().position(|each| *each == lean).unwrap() as u8 + 1
+                }
+                Body::Closing(_) => unreachable!(),
+            }
+        }));
+        answers
+    }
+
+    #[test]
+    fn test_pocket_season_has_twenty_one_arcanes_numbered_after_the_first() {
+        assert_eq!(POCKET_FIRST_NUMBER, 22);
+        assert_eq!(POCKET_ARCANES.len(), 21);
+        for number in POCKET_FIRST_NUMBER..POCKET_LAST_NUMBER {
+            let card = card(number).unwrap();
+            assert!(matches!(card.body, Body::Letter(_, leans)
+                if leans.contains(&Lean::Unfold) && leans.contains(&Lean::Contain)));
+        }
+        assert!(matches!(
+            card(POCKET_LAST_NUMBER).unwrap().body,
+            Body::Closing(_)
+        ));
+        assert!(card(POCKET_LAST_NUMBER + 1).is_none());
+        assert_eq!(title(22), "Arcane de poche n° 1 · Le Bateleur");
+        assert_eq!(
+            title(POCKET_LAST_NUMBER),
+            "Arcane de poche n° 21 · Le Monde"
+        );
+        assert_eq!(title(21), "Arcane n° 21 · Le Monde");
+    }
+
+    #[test]
+    fn test_pocket_bodies_have_six_to_ten_lines_one_variant_slot_and_fit() {
+        let mut all: Vec<&str> = INTRO_AFTER_ENDING
+            .into_iter()
+            .chain(INTRO_AFTER_CARD)
+            .chain(INTRO_CLOSING)
+            .chain(HEADING)
+            .chain([INTRO_OPENING])
+            .collect();
+        assert!(POCKET_ARCANES[0].variants.is_none());
+        for (index, card) in POCKET_ARCANES.iter().enumerate() {
+            for body in bodies(card) {
+                assert!((6..=10).contains(&body.len()), "{}", card.name);
+                let slots = body.iter().filter(|line| **line == VARIANT).count();
+                assert_eq!(slots, usize::from(index > 0), "{}", card.name);
+                all.extend(body);
+            }
+            assert_eq!(card.variants.is_some(), index > 0, "{}", card.name);
+            all.extend(card.drawing);
+            all.extend(card.variants.into_iter().flatten());
+            if let Body::Closing(closings) = &card.body {
+                all.extend(closings.iter().flat_map(|closing| closing.farewells));
+            }
+            all.extend([card.question]);
+            all.extend(card.options);
+        }
+        for line in all {
+            assert!(line.chars().count() <= MAX_COLUMNS, "{line}");
+            assert!(!line.contains(" :") && !line.contains(" ?"), "{line}");
+        }
+    }
+
+    #[test]
+    fn test_previous_answer_changes_one_line_of_the_next_pocket_arcane() {
+        let unfolding = pocket_leaning(Lean::Unfold);
+        for number in POCKET_FIRST_NUMBER + 1..=POCKET_LAST_NUMBER {
+            let answers = |last: u8| {
+                let mut answers = unfolding[..number - FIRST_NUMBER - 1].to_vec();
+                answers.push(last);
+                answers
+            };
+            let (first, _) = card(number).unwrap().compose(number, &answers(1));
+            let (second, _) = card(number).unwrap().compose(number, &answers(2));
+            let (first, second) = (texts(&first), texts(&second));
+            assert_eq!(first.len(), second.len());
+            let changed = first.iter().zip(&second).filter(|(a, b)| a != b).count();
+            assert_eq!(changed, 1, "Arcane n° {number}");
+        }
+    }
+
+    #[test]
+    fn test_pocket_intro_follows_the_first_season_ending_and_its_card() {
+        let intro = |lean, card| {
+            let (lines, _) =
+                POCKET_ARCANES[0].compose(POCKET_FIRST_NUMBER, &first_season(lean, card));
+            texts(&lines)
+        };
+        let restored_kept = intro(Lean::Restore, 1);
+        assert_eq!(restored_kept[..2], HEADING);
+        assert_eq!(restored_kept[3], INTRO_OPENING);
+        assert_eq!(restored_kept[4], INTRO_AFTER_ENDING[0]);
+        assert_eq!(restored_kept[5], INTRO_AFTER_CARD[0]);
+        let released_put_back = intro(Lean::Release, 2);
+        assert_eq!(released_put_back[4], INTRO_AFTER_ENDING[1]);
+        assert_eq!(released_put_back[5], INTRO_AFTER_CARD[1]);
+        let changed = restored_kept
+            .iter()
+            .zip(&released_put_back)
+            .filter(|(a, b)| a != b)
+            .count();
+        assert_eq!(changed, 2);
+        let (second, _) =
+            POCKET_ARCANES[1].compose(POCKET_FIRST_NUMBER + 1, &pocket_leaning(Lean::Unfold));
+        assert!(!texts(&second).contains(&INTRO_OPENING.to_string()));
+    }
+
+    #[test]
+    fn test_pocket_answers_lead_to_either_ending_whatever_the_first_season() {
+        let world = card(POCKET_LAST_NUMBER).unwrap();
+        let Body::Closing(closings) = &world.body else {
+            unreachable!()
+        };
+        let pocket = &SEASONS[1];
+        for (lean, index) in [(Lean::Unfold, 0), (Lean::Contain, 1)] {
+            for first in [Lean::Restore, Lean::Release] {
+                let mut answers = first_season(first, 1);
+                answers.extend_from_slice(&pocket_leaning(lean)[POCKET_FIRST_NUMBER - 1..]);
+                assert_eq!(ending_index(&answers, pocket), index);
+                let (lines, footer) = world.compose(POCKET_LAST_NUMBER, &answers);
+                assert_eq!(footer, QUESTION_FOOTER);
+                assert!(texts(&lines).contains(&closings[index].lines[0].to_string()));
+                assert!(texts(&lines).contains(&closings[index].lines[2].to_string()));
+                answers.push(2);
+                let (answered, footer) = world.compose(POCKET_LAST_NUMBER, &answers);
+                assert_eq!(footer, ARCANE_FOOTER);
+                assert_eq!(
+                    texts(&answered).last().unwrap(),
+                    closings[index].farewells[1]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_pocket_tie_is_broken_by_its_twentieth_answer() {
+        let pocket = &SEASONS[1];
+        for (twentieth, other, index) in [
+            (Lean::Unfold, Lean::Contain, 0),
+            (Lean::Contain, Lean::Unfold, 1),
+        ] {
+            let mut answers = first_season(Lean::Restore, 1);
+            answers.extend((0..TIE_BREAKER).map(|offset| {
+                let lean = if offset % 2 == 0 { other } else { twentieth };
+                pocket_leaning(lean)[POCKET_FIRST_NUMBER - 1 + offset]
+            }));
+            let unfold = (POCKET_FIRST_NUMBER..POCKET_LAST_NUMBER)
+                .filter(|number| lean(&answers, *number) == Some(Lean::Unfold))
+                .count();
+            assert_eq!(unfold, 10);
+            assert_eq!(ending_index(&answers, pocket), index);
+        }
     }
 }

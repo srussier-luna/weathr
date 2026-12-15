@@ -2377,8 +2377,13 @@ impl App {
             return;
         };
         if matches!(self.overlay, Some(Overlay::KnockingCard)) {
-            let today = real_time::now().date_naive();
-            if self.knocking_card.answer(&input, &mut self.progress, today) {
+            let now = real_time::now().naive_local();
+            if self
+                .knocking_card
+                .answer(&input, &mut self.progress, now.date())
+            {
+                self.arcanes.unlock_pocket(&self.clock, now);
+                self.arcanes.write_to(&mut self.progress);
                 self.progress.save();
             } else {
                 self.is_tarot_card_cold = true;

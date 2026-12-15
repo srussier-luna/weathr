@@ -1,6 +1,6 @@
 ---
 issue: 120
-status: grilling
+status: to-test
 wiki: [[mail]]
 note: "Découpé de #113 (parapluie « Ajouter un secret »), sprint « Le secret ». Saison 2, débloquée par la piste de #119, après la saison 1 (#116)."
 created: 2026-12-15
@@ -38,6 +38,12 @@ created: 2026-12-15
 - `cargo fmt -- --check`, `cargo clippy --all-targets -- -D warnings -A clippy::double_must_use`, `cargo test --bin weathr` verts.
 
 ## Implementation
+
+- 2026-12-15, après le lot 1 : l'utilisateur·rice ne veut pas se spoiler. Lot 1 validé ; lots 2, 3 et fins écrits sans relecture, à sa demande. Critère « toutes les Arcanes relues avant la fusion » levé par elle. Ne jamais recopier les textes dans le fil.
+- Textes définitifs dans `src/story/content/pocket_arcanes.rs` (les brouillons ci-dessous s'arrêtent au lot 1). Options à l'impératif adressé à l'habitant, comme en saison 1 (« Perce le couvercle »).
+- Intégration : saison 2 = suite de numéros du même `ArcanePost` (n° 22 à 42, affichés « Arcane de poche n° 1 à 21 »). Voir [[mail]]. Branché sur #238 (#119), fusionnée dans cette branche.
+- Ouvert (hérité de #116) : une Arcane fait plus de 40 lignes d'écran avec l'en-tête de saison ; terminal court → bas coupé.
+- Preuve : `cargo fmt -- --check` ok · clippy `-D warnings` 0 · `cargo test --bin weathr` 913/913.
 
 ### Brouillon — Saison 2 « Le Paradoxe du Magicien de poche »
 

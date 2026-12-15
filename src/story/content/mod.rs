@@ -5,6 +5,7 @@ mod gazette;
 pub mod letters;
 pub mod neighbours_note;
 mod night_postscript;
+mod pocket_arcanes;
 mod postcard;
 mod previous_letters;
 pub mod recipes;
