@@ -252,7 +252,12 @@ pub fn badge_card_view(award: Award) -> View {
     }
 }
 
-pub fn help_view(unlocks: &Unlocks, has_gazette: bool, is_december: bool) -> View {
+pub fn help_view(
+    unlocks: &Unlocks,
+    has_gazette: bool,
+    is_december: bool,
+    has_inventory: bool,
+) -> View {
     let pick_up = match (unlocks.found_objects, unlocks.bottles) {
         (true, true) => Some("ramasser un objet ou une bouteille"),
         (true, false) => Some("ramasser un objet"),
@@ -268,6 +273,7 @@ pub fn help_view(unlocks: &Unlocks, has_gazette: bool, is_december: bool) -> Vie
         Some(("[l]", "relire les lettres reçues")),
         Some(("[a]", "album des souvenirs")),
         Some(("[b]", "badges")),
+        has_inventory.then_some(("[i]", "inventaire")),
         is_december.then_some(("[v]", "calendrier de l'Avent")),
         Some(("[s]", "réglages")),
         Some(("[h]", "cette aide")),
@@ -731,13 +737,25 @@ mod tests {
     #[test]
     fn test_help_lists_the_calendar_only_in_december() {
         let has_calendar = |is_december| {
-            help_view(&Unlocks::default(), false, is_december)
+            help_view(&Unlocks::default(), false, is_december, false)
                 .lines
                 .iter()
                 .any(|line| matches!(line, Line::Preformatted(text) if text.starts_with("[v]")))
         };
         assert!(has_calendar(true));
         assert!(!has_calendar(false));
+    }
+
+    #[test]
+    fn test_help_lists_the_inventory_once_an_item_is_held() {
+        let has_inventory = |is_held| {
+            help_view(&Unlocks::default(), false, false, is_held)
+                .lines
+                .iter()
+                .any(|line| matches!(line, Line::Preformatted(text) if text.starts_with("[i]")))
+        };
+        assert!(has_inventory(true));
+        assert!(!has_inventory(false));
     }
 
     #[test]

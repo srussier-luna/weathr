@@ -12,6 +12,7 @@ use crate::error::{GeolocationError, WeatherError};
 use crate::geolocation::{self, DetectedLocation, GeoLocation};
 use crate::holiday::{Holiday, HolidayBox, MeteorShower};
 use crate::hud::{self, Placed, toast, toolbar, weather_bar::WeatherBar};
+use crate::inventory;
 use crate::invocation;
 use crate::overlay;
 use crate::progress::{Opening, Progress, Recovery};
@@ -859,6 +860,10 @@ enum Overlay {
     Index {
         tab: Tab,
         selected: usize,
+    },
+    Inventory {
+        selected: usize,
+        is_used: bool,
     },
     NeighboursNote,
     NewBadge(Award),
@@ -1944,6 +1949,9 @@ impl App {
                 return overlay::render_with_chevrons(renderer, &view, has_previous, has_next);
             }
             Some(Overlay::Arcane(number)) => content::arcane_view(number, &self.read_context()),
+            Some(Overlay::Inventory { selected, is_used }) => {
+                inventory::view(&self.held_items(), selected, is_used)
+            }
             Some(Overlay::Album { page, selected }) => {
                 let mut pages = self.album_pages(selected);
                 let last = pages.len().saturating_sub(1);
@@ -2065,6 +2073,7 @@ impl App {
                     matches!(entry, Entry::Gazette(_))
                 }) > 0,
                 self.state.holiday.is_december,
+                !self.held_items().is_empty(),
             ),
             Some(Overlay::Settings(selected)) => match (&self.city_search, &self.diet_editor) {
                 (Some(search), _) => views::city_search_view(search),
@@ -2475,6 +2484,12 @@ impl App {
                     selected.saturating_add_signed(step).min(last),
                 ));
             }
+            Some(Overlay::Inventory { selected, .. }) => {
+                self.overlay = Some(Overlay::Inventory {
+                    selected: inventory::selection_after(selected, step, self.held_items().len()),
+                    is_used: false,
+                });
+            }
             Some(Overlay::Album { .. }) => {
                 self.overlay = album_after_scroll(
                     self.overlay,
@@ -2535,6 +2550,12 @@ impl App {
                 | Overlay::ChocolutinNote(_),
             ) => self.overlay = closed_overlay(self.overlay),
             Some(Overlay::Settings(_)) => self.change_setting(1),
+            Some(Overlay::Inventory { selected, .. }) => {
+                self.overlay = Some(Overlay::Inventory {
+                    selected,
+                    is_used: true,
+                });
+            }
             Some(Overlay::Letter { .. }) if self.is_diet_letter_waiting() => self.send_diets(),
             _ => self.reread_selected(),
         }
@@ -2785,6 +2806,21 @@ impl App {
         self.state.set_location(weather_location, location.city);
     }
 
+    fn held_items(&self) -> Vec<inventory::Held<'static>> {
+        inventory::held(inventory::ITEMS, &self.progress.inventory)
+    }
+
+    fn toggle_inventory(&mut self) {
+        self.overlay = match self.overlay {
+            Some(Overlay::Inventory { .. }) => None,
+            _ if self.held_items().is_empty() => self.overlay,
+            _ => Some(Overlay::Inventory {
+                selected: 0,
+                is_used: false,
+            }),
+        };
+    }
+
     fn toggle_album(&mut self) {
         self.overlay = match self.overlay {
             Some(Overlay::Album { .. }) => None,
@@ -3007,6 +3043,7 @@ impl App {
                             KeyCode::Char('v') | KeyCode::Char('V') => self.toggle_calendar(),
                             KeyCode::Char(key @ '1'..='8') => self.press_number(key),
                             KeyCode::Char('a') | KeyCode::Char('A') => self.toggle_album(),
+                            KeyCode::Char('i') | KeyCode::Char('I') => self.toggle_inventory(),
                             KeyCode::Char('h') | KeyCode::Char('H') => self.toggle_help(),
                             KeyCode::Char('s') | KeyCode::Char('S') => self.toggle_settings(),
                             KeyCode::Char('l') | KeyCode::Char('L') => self.toggle_index(),

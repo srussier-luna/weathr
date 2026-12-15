@@ -32,6 +32,7 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Question | choix | | `Choice` | question [1]/[2] d'une Lettre du village ; réponse modifiable dans l'Album → [[mail]] |
 | Écho | | | `echoes` | phrase d'une Lettre suivante qui rappelle la réponse à une Question |
 | Bouteille | message à la mer | | `bottle` | message dérivant sur la rivière ; ratée, attend dans la Mare jusqu'à `[r]` → [[animation]] |
+| Inventaire | sac, besace | | `inventory` | objets qu'on utilise (graines, outils), touche `i` ; pas les Objets trouvés → [[mail]] |
 | Objet trouvé | trouvaille | | `Finds` | `?` clignotant sur l'herbe, `R` dessous ; touche `r` pour le ramasser → [[mail]] |
 | Badge | succès | | `Badge` | récompense : météo, fête, fidélité, commun, rare, épique, secret, contribution → [[mail]] |
 | Commun | commune | | `BadgeKind::Common` | rangée des Badges les plus faciles à gagner → [[mail]] |

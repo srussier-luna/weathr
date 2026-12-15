@@ -13,6 +13,7 @@ mod error;
 mod geolocation;
 mod holiday;
 mod hud;
+mod inventory;
 mod invocation;
 mod overlay;
 mod progress;

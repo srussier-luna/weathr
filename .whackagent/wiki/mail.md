@@ -70,10 +70,14 @@ Once per player, fresh **and** existing saves: `welcome_seen` in `progress.json`
 - Marked + saved at the last `Entrée` or `Échap`; then Nouveautés box if pending, then Badge cards.
 - Not a timeline entry, not in the Courrier, no replay key.
 
+## Inventaire — `src/inventory.rs` (#46)
+
+Items the player *uses* (graines, outils…), not the Objets trouvés, Bouteilles or Coffre souvenirs (Album). `ITEMS` = static catalog in display order (`id`, name, description); ships with `graines-radis` only, no item obtainable yet (#44 / #45 add items, actions and ways to get them, through `inventory::add` / `remove`). Save: `Progress.inventory: BTreeMap<String, u32>` (`#[serde(default)]`), count 0 → entry removed, ids not in the catalog hidden but kept. `Overlay::Inventory { selected, is_used }`: `i` opens/closes only when something is held (else ignored, and no `[i]` in the Aide), `↑`/`↓` select, `Entrée` → « Ça servira bien un jour. » (no action yet).
+
 ## Screens and keys
 
 `c` next Lettre (Lettre) · `←/→` browse today's Lettres / Courrier tabs · `l` Courrier · `a` Album · `b` Badges ·
-`h` Aide · `s` Réglages · `r` pick up (Carte de tarot first) · `e` Énigme (or the picked Carte de tarot) · `1`/`2` answer · `Esc` close.
+`i` Inventaire (once an item is held) · `h` Aide · `s` Réglages · `r` pick up (Carte de tarot first) · `e` Énigme (or the picked Carte de tarot) · `1`/`2` answer · `Esc` close.
 Rendering: [[render]]. Overlay state: `Overlay` enum in `src/app.rs:354`.
 
 ## Gotchas
