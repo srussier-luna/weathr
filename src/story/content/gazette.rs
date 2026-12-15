@@ -1,10 +1,15 @@
 use super::chronicles::{ADS, RIDDLES, RUMORS};
 use super::secret_trail::second_rumor;
-use super::{INPUT_FOOTER, LETTER_FOOTER, MONTHS, MailContent, ReadContext, text, typed_answer};
+use super::{
+    INPUT_FOOTER, LETTER_FOOTER, MONTHS, MailContent, REREAD_LETTER_FOOTER, ReadContext, text,
+    typed_answer,
+};
 use crate::overlay::{Frame, Line, View};
+use crate::story::clock::StoryClock;
 use chrono::Datelike;
 
 const RIDDLE_FOOTER: &str = "[e] répondre à l'énigme  [c] suivante  [<] [>]  [Echap]";
+const REREAD_RIDDLE_FOOTER: &str = "[e] répondre à l'énigme  [<] [>]  [Echap]";
 
 pub struct Gazette {
     week: usize,
@@ -17,10 +22,18 @@ impl Gazette {
     }
 }
 
+pub fn title(clock: &StoryClock, day: usize) -> String {
+    let date = clock.date_of(day);
+    format!(
+        "Gazette du lundi {} {}",
+        date.day(),
+        MONTHS[date.month0() as usize]
+    )
+}
+
 impl MailContent for Gazette {
     fn compose(&self, ctx: &ReadContext) -> View {
         let week = self.week;
-        let date = ctx.clock.date_of(self.day);
         let riddle = &RIDDLES[week % RIDDLES.len()];
         let is_solved = ctx.progress.riddles_solved.contains(&week);
         let weather = ctx.progress.gazette_weather.get(&week).map_or(
@@ -46,12 +59,12 @@ impl MailContent for Gazette {
 
         let footer = if is_solved {
             lines.push(text("Bravo, énigme résolue !"));
-            LETTER_FOOTER
+            ctx.footer(LETTER_FOOTER, REREAD_LETTER_FOOTER)
         } else if let Some(input) = ctx.riddle_input {
             lines.push(typed_answer(input));
             INPUT_FOOTER
         } else {
-            RIDDLE_FOOTER
+            ctx.footer(RIDDLE_FOOTER, REREAD_RIDDLE_FOOTER)
         };
 
         if week > 0 {
@@ -66,11 +79,7 @@ impl MailContent for Gazette {
         }
 
         View {
-            title: format!(
-                "LA GAZETTE · lundi {} {}",
-                date.day(),
-                MONTHS[date.month0() as usize]
-            ),
+            title: title(ctx.clock, self.day),
             lines,
             footer: footer.to_string(),
             frame: Frame::Newspaper,
@@ -85,6 +94,7 @@ mod tests {
     use crate::story::clock::StoryClock;
     use crate::story::content::save_golden::render;
     use chrono::NaiveDate;
+    use std::collections::BTreeSet;
 
     #[test]
     fn test_old_gazette_keeps_its_frozen_weather() {
@@ -103,6 +113,8 @@ mod tests {
                 reading_day: 30,
                 is_secret_unlocked: false,
                 riddle_input: None,
+                diet_draft: &BTreeSet::new(),
+                from_courrier: false,
             })
         };
         let first_weather = |view: View| match view.lines.into_iter().next() {
@@ -119,7 +131,7 @@ mod tests {
             .gazette_weather
             .insert(1, "Ta semaine : orages, 9 °C.".to_string());
         let view = compose(&progress);
-        assert_eq!(view.title, "LA GAZETTE · lundi 26 octobre");
+        assert_eq!(view.title, "Gazette du lundi 26 octobre");
         assert_eq!(first_weather(view), "Ta semaine : soleil, 21 °C.");
     }
 
@@ -137,6 +149,8 @@ mod tests {
                 reading_day,
                 is_secret_unlocked,
                 riddle_input: None,
+                diet_draft: &BTreeSet::new(),
+                from_courrier: false,
             }))
         };
         let echoes = |second: Option<&str>| {
@@ -170,11 +184,13 @@ mod tests {
                 reading_day: 30,
                 is_secret_unlocked: false,
                 riddle_input: None,
+                diet_draft: &BTreeSet::new(),
+                from_courrier: false,
             }))
         };
 
         assert!(compose(&progress).starts_with(
-            "title: LA GAZETTE · lundi 26 octobre\n\
+            "title: Gazette du lundi 26 octobre\n\
              text: Les prévisions ne sont pas encore arrivées.\n\
              blank\n"
         ));
@@ -186,7 +202,7 @@ mod tests {
                 .to_string(),
         );
         assert!(compose(&progress).starts_with(
-            "title: LA GAZETTE · lundi 26 octobre\n\
+            "title: Gazette du lundi 26 octobre\n\
              text: Prévisions de la semaine\u{202F}: 18 °C au plus, 2 °C au moins.\n\
              text: ⚠ Alerte orage\u{202F}: vendredi.\n\
              blank\n"

@@ -1,64 +1,93 @@
+use crate::advent;
 use crate::animation::lore::Unlocks;
-use crate::badges::Badge;
-use crate::overlay::{self, Frame, Line, View};
+use crate::animation::trophies::Trophy;
+use crate::badges::{self, Award};
+use crate::holiday::HolidayBox;
+use crate::overlay::{self, Frame, Line, NOTE_FOOTER, View};
 use crate::progress::Progress;
 use crate::release_notes::Section;
-use crate::settings::{AutoLocation, CitySearch, ROWS, Row, SearchStatus, Settings};
+use crate::settings::{AutoLocation, CitySearch, Row, SearchStatus, Settings};
 use crate::story::Entry;
-use crate::story::content::chronicles::{
-    BOTTLE_MESSAGES, CHEST_SOUVENIRS, DRAWINGS, OBJECTS, RECIPES,
+use crate::story::content::chronicles::{BOTTLE_MESSAGES, CHEST_SOUVENIRS, DRAWINGS, OBJECTS};
+use crate::story::content::letters::answered_choices;
+use crate::story::content::neighbours_note::{self, NeighboursNote};
+use crate::story::content::recipes::{Diet, RECIPES, diet_labels};
+use crate::story::content::santa_note;
+use crate::story::content::tabs::{self, Tab};
+use crate::story::content::{
+    self, MONTHS, ReadContext, day_and_month, diet_checklist, postcard_lines, postcard_title, text,
 };
-use crate::story::content::letters::CHOICES;
-use crate::story::content::{self, MONTHS, ReadContext, postcard_lines, postcard_title, text};
+use crate::story::punishment::Punishment;
 use crate::weather::units::{precipitation_symbol, temperature_symbol, wind_speed_symbol};
 use chrono::{Datelike, NaiveDate};
+use std::collections::BTreeSet;
+use std::path::Path;
 
-const INDEX_FOOTER: &str = "[↑] [↓] choisir  [Entrée] relire  [l] ou [Echap] fermer";
+const INDEX_FOOTER: &str =
+    "[←] [→] onglets  [↑] [↓] choisir  [Entrée] relire  [l] ou [Echap] fermer";
 const ALBUM_FOOTER: &str = "[<] [>] pages  [a] ou [Echap] fermer";
+const ANSWERS_FOOTER: &str =
+    "[↑] [↓] choisir  [1] [2] changer  [<] [>] pages  [a] ou [Echap] fermer";
 const BOTTLE_FOOTER: &str = "[Echap] fermer";
+const HOLIDAY_BOX_FOOTER: &str = "[Echap] fermer";
 const BADGE_CARD_FOOTER: &str = "[Entrée] ou [Echap] fermer";
 const HELP_FOOTER: &str = "[h] ou [Echap] fermer";
 const SETTINGS_FOOTER: &str = "[↑] [↓] choisir  [<] [>] changer  [s] ou [Echap] fermer";
 const SETTINGS_LABEL_WIDTH: usize = 18;
 const CITY_SEARCH_FOOTER: &str = "[Entrée] chercher  [Echap] retour";
 const CITY_RESULTS_FOOTER: &str = "[↑] [↓] choisir  [Entrée] valider  [Echap] retour";
-const NOTES_FOOTER: &str = "[Entrée] ou [Echap] fermer";
-const POSTMAN_NOTE_FOOTER: &str = "[c] suivante  [Echap] fermer";
+const REINDEER_FOOTER: &str = "[Entrée] valider";
+const SANTA_NOTE_FOOTER: &str = "[Entrée] continuer";
+const DIET_FOOTER: &str = "[1]…[8] cocher  [Entrée] valider  [Echap] retour";
+const LISTED_DIETS: usize = 2;
+const CLOSE_FOOTER: &str = "[Entrée] ou [Echap] fermer";
 const SCROLL_HINT: &str = "[↑] [↓] défiler";
 const HELP_KEY_WIDTH: usize = 10;
 const NOTES_BULLET: &str = "- ";
 const NOTES_INDENT: &str = "  ";
 pub const NOTES_FRAME: Frame = Frame::Plain;
 pub const INDEX_FRAME: Frame = Frame::Plain;
+pub const ANSWERS_PAGE: usize = 2;
+pub const TROPHIES_PAGE: usize = ANSWERS_PAGE + 1;
 pub const POSTMAN_SIGNATURE: &str = "— Le Facteur";
 const FULL_BOX_NOTE: &str =
     "Pendant ton absence, tout le village en a profité pour prendre des vacances\u{202F}!";
 
 pub fn index_view(
     read_entries: &[(usize, Entry)],
+    tab: Tab,
     selected: usize,
     rows: usize,
     context: &ReadContext,
 ) -> View {
-    let rows = rows.max(1);
+    let advent = advent::deliveries_in(context.progress);
+    let shown = tabs::entries_in(read_entries, tab);
+    let count = tabs::count_in(read_entries, advent.len(), tab);
+    let row = |position: usize| match tab {
+        Tab::Advent => advent[position].title(),
+        _ => {
+            let (day, entry) = read_entries[shown[position]];
+            format!(
+                "{:>3}. {}  {}",
+                position + 1,
+                context.clock.date_of(day).format("%d/%m"),
+                content::label(day, entry, context)
+            )
+        }
+    };
+    let mut lines = Vec::new();
+    if count > 0 {
+        lines.push(Line::Preformatted(tab_bar(read_entries, advent.len(), tab)));
+        lines.push(Line::Blank);
+    }
+    let rows = rows.saturating_sub(lines.len()).max(1);
     let first = selected
         .saturating_sub(rows / 2)
-        .min(read_entries.len().saturating_sub(rows));
-    let mut lines: Vec<Line> = read_entries
-        .iter()
-        .enumerate()
-        .skip(first)
-        .take(rows)
-        .map(|(index, (day, entry))| {
-            let marker = if index == selected { '>' } else { ' ' };
-            Line::Preformatted(format!(
-                "{marker} {:>3}. {}  {}",
-                index + 1,
-                context.clock.date_of(*day).format("%d/%m"),
-                content::label(*entry, context)
-            ))
-        })
-        .collect();
+        .min(count.saturating_sub(rows));
+    lines.extend((first..count).take(rows).map(|position| {
+        let marker = if position == selected { '>' } else { ' ' };
+        Line::Preformatted(format!("{marker} {}", row(position)))
+    }));
     if lines.is_empty() {
         lines.push(text("Aucune lettre lue pour l'instant."));
     }
@@ -70,12 +99,18 @@ pub fn index_view(
     }
 }
 
-fn day_and_month(date: NaiveDate) -> String {
-    let day = match date.day() {
-        1 => "1er".to_string(),
-        day => day.to_string(),
-    };
-    format!("{day} {}", MONTHS[date.month0() as usize])
+fn tab_bar(read_entries: &[(usize, Entry)], advent_count: usize, current: Tab) -> String {
+    tabs::visible_tabs(read_entries, advent_count)
+        .into_iter()
+        .map(|tab| {
+            if tab == current {
+                format!("[{}]", tab.label())
+            } else {
+                tab.label().to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("  ")
 }
 
 fn full_box_note(back_to_school: NaiveDate) -> Vec<Line> {
@@ -94,13 +129,58 @@ pub fn postman_note_view(back_to_school: NaiveDate) -> View {
     View {
         title: String::new(),
         lines: full_box_note(back_to_school),
-        footer: POSTMAN_NOTE_FOOTER.to_string(),
+        footer: NOTE_FOOTER.to_string(),
         frame: Frame::Notice,
+    }
+}
+
+fn backup_box(line: String) -> View {
+    View {
+        title: "Sauvegarde".to_string(),
+        lines: vec![text(line)],
+        footer: CLOSE_FOOTER.to_string(),
+        frame: Frame::Floppy,
+    }
+}
+
+pub fn backup_view(backup: &Path) -> View {
+    backup_box(format!(
+        "Ta progression n'a pas pu être lue. Une copie est gardée dans {}. Une nouvelle partie commence.",
+        backup.display()
+    ))
+}
+
+pub fn restored_view() -> View {
+    backup_box(
+        "Ta progression n'a pas pu être lue. Ta partie reprend à la dernière sauvegarde."
+            .to_string(),
+    )
+}
+
+pub fn neighbours_note_view(note: NeighboursNote) -> View {
+    let mut lines = Vec::new();
+    if note == NeighboursNote::Announcement(Punishment::Cheater)
+        && let Some(cheater) = badges::find(badges::CHEATER)
+    {
+        lines.extend(medal(cheater.icon).into_iter().map(Line::Centered));
+        lines.push(Line::Blank);
+    }
+    lines.extend([
+        text(note.text()),
+        Line::Blank,
+        text(neighbours_note::SIGNATURE),
+    ]);
+    View {
+        title: String::new(),
+        lines,
+        footer: CLOSE_FOOTER.to_string(),
+        frame: Frame::Roofs,
     }
 }
 
 pub fn full_box_index_view(
     read_entries: &[(usize, Entry)],
+    tab: Tab,
     selected: usize,
     rows: usize,
     width: usize,
@@ -112,6 +192,7 @@ pub fn full_box_index_view(
     let note_rows = overlay::lay_out(&note, width).len();
     let mut view = index_view(
         read_entries,
+        tab,
         selected,
         rows.saturating_sub(note_rows),
         context,
@@ -130,6 +211,15 @@ pub fn bottle_view(index: usize) -> View {
     }
 }
 
+pub fn holiday_box_view(holiday_box: &HolidayBox) -> View {
+    View {
+        title: holiday_box.title.to_string(),
+        lines: holiday_box.lines.iter().copied().map(text).collect(),
+        footer: HOLIDAY_BOX_FOOTER.to_string(),
+        frame: Frame::Plain,
+    }
+}
+
 fn medal([top, middle, bottom]: [&str; 3]) -> [String; 5] {
     [
         " .-\"\"\"-. ".to_string(),
@@ -140,15 +230,20 @@ fn medal([top, middle, bottom]: [&str; 3]) -> [String; 5] {
     ]
 }
 
-pub fn badge_card_view(badge: &Badge) -> View {
+pub fn badge_card_view(award: Award) -> View {
+    let title = if award.is_new_tier() {
+        "Nouveau palier\u{202F}!"
+    } else {
+        "Nouveau badge\u{202F}!"
+    };
     let mut lines = vec![Line::Blank];
-    lines.extend(medal(badge.icon).into_iter().map(Line::Centered));
+    lines.extend(medal(award.badge.icon).into_iter().map(Line::Centered));
     lines.extend([
         Line::Blank,
-        Line::Centered("Nouveau badge\u{202F}!".to_string()),
-        Line::Centered(badge.name.to_string()),
+        Line::Centered(title.to_string()),
+        Line::Centered(award.name()),
     ]);
-    lines.extend(badge.hint.map(|hint| Line::Centered(hint.to_string())));
+    lines.extend(award.hint().map(Line::Centered));
     View {
         title: String::new(),
         lines,
@@ -157,7 +252,7 @@ pub fn badge_card_view(badge: &Badge) -> View {
     }
 }
 
-pub fn help_view(unlocks: &Unlocks, has_gazette: bool) -> View {
+pub fn help_view(unlocks: &Unlocks, has_gazette: bool, is_december: bool) -> View {
     let pick_up = match (unlocks.found_objects, unlocks.bottles) {
         (true, true) => Some("ramasser un objet ou une bouteille"),
         (true, false) => Some("ramasser un objet"),
@@ -173,6 +268,7 @@ pub fn help_view(unlocks: &Unlocks, has_gazette: bool) -> View {
         Some(("[l]", "relire les lettres reçues")),
         Some(("[a]", "album des souvenirs")),
         Some(("[b]", "badges")),
+        is_december.then_some(("[v]", "calendrier de l'Avent")),
         Some(("[s]", "réglages")),
         Some(("[h]", "cette aide")),
         Some(("[Echap]", "fermer la fenêtre")),
@@ -199,7 +295,8 @@ pub fn help_view(unlocks: &Unlocks, has_gazette: bool) -> View {
 }
 
 pub fn settings_view(settings: &Settings, selected: usize, is_hour_for_tomorrow: bool) -> View {
-    let mut lines: Vec<Line> = ROWS
+    let mut lines: Vec<Line> = settings
+        .rows()
         .iter()
         .enumerate()
         .map(|(index, row)| {
@@ -240,7 +337,7 @@ fn settings_row(settings: &Settings, row: Row) -> (&'static str, String) {
         ),
         Row::MailHour => ("Heure du Facteur", format!("{} h", settings.mail_hour)),
         Row::Hud => (
-            "Barre du haut",
+            "Barres",
             if settings.hide_hud {
                 "masquée"
             } else {
@@ -258,6 +355,31 @@ fn settings_row(settings: &Settings, row: Row) -> (&'static str, String) {
             }
             .to_string(),
         ),
+        Row::Diet => (
+            "Régime",
+            settings
+                .diets
+                .as_ref()
+                .map(diet_summary)
+                .unwrap_or_default(),
+        ),
+    }
+}
+
+fn diet_summary(diets: &BTreeSet<Diet>) -> String {
+    match diets.len() {
+        0 => "aucun".to_string(),
+        count if count > LISTED_DIETS => format!("{count} Régimes"),
+        _ => diet_labels(diets),
+    }
+}
+
+pub fn diet_view(diets: &BTreeSet<Diet>) -> View {
+    View {
+        title: "Régime".to_string(),
+        lines: diet_checklist(diets),
+        footer: DIET_FOOTER.to_string(),
+        frame: Frame::Plain,
     }
 }
 
@@ -289,6 +411,30 @@ pub fn city_search_view(search: &CitySearch) -> View {
         title: "Ville".to_string(),
         lines,
         footer: footer.to_string(),
+        frame: Frame::Plain,
+    }
+}
+
+pub fn santa_note_view() -> View {
+    let mut lines: Vec<Line> = santa_note::LINES.into_iter().map(text).collect();
+    lines.extend([Line::Blank, text(santa_note::SIGNATURE)]);
+    View {
+        title: String::new(),
+        lines,
+        footer: SANTA_NOTE_FOOTER.to_string(),
+        frame: Frame::Parchment,
+    }
+}
+
+pub fn reindeer_view(draft: &str) -> View {
+    View {
+        title: "Bébé renne".to_string(),
+        lines: vec![
+            text("Comment veux-tu l'appeler\u{202F}?"),
+            Line::Blank,
+            Line::Preformatted(format!("> {draft}_")),
+        ],
+        footer: REINDEER_FOOTER.to_string(),
         frame: Frame::Plain,
     }
 }
@@ -365,7 +511,7 @@ pub fn notes_view(sections: &[Section], first: usize, rows: usize, width: usize)
         notes_lines(sections, width),
         first,
         rows,
-        NOTES_FOOTER,
+        CLOSE_FOOTER,
         NOTES_FRAME,
     )
 }
@@ -394,26 +540,79 @@ fn gifts(unlocks: &Unlocks) -> Vec<&'static str> {
 }
 
 fn list_page(title: &str, items: Vec<String>) -> View {
+    let items = items.into_iter().map(|item| format!("- {item}")).collect();
+    album_page(title, items, ALBUM_FOOTER)
+}
+
+fn album_page(title: &str, items: Vec<String>, footer: &str) -> View {
     let lines = if items.is_empty() {
         vec![text("Rien pour l'instant.")]
     } else {
-        items
-            .into_iter()
-            .map(|item| text(format!("- {item}")))
-            .collect()
+        items.into_iter().map(text).collect()
     };
     View {
         title: title.to_string(),
         lines,
-        footer: ALBUM_FOOTER.to_string(),
+        footer: footer.to_string(),
         frame: Frame::Photo,
     }
+}
+
+fn answers_page(progress: &Progress, selected: usize) -> View {
+    let items: Vec<String> = answered_choices(&progress.answers)
+        .enumerate()
+        .map(|(index, (choice, answer))| {
+            choice_line(choice.prompt, &choice.options, answer, index == selected)
+        })
+        .collect();
+    choices_page("Album : tes réponses", items)
+}
+
+fn trophies_page(progress: &Progress, selected: usize) -> View {
+    let items: Vec<String> = Trophy::won(&progress.badges)
+        .enumerate()
+        .map(|(index, trophy)| {
+            let place = usize::from(progress.hidden_trophies.contains(trophy.id()));
+            choice_line(trophy.name(), &trophy.places(), place, index == selected)
+        })
+        .collect();
+    choices_page("Album : tes trophées", items)
+}
+
+fn choices_page(title: &str, items: Vec<String>) -> View {
+    let footer = if items.is_empty() {
+        ALBUM_FOOTER
+    } else {
+        ANSWERS_FOOTER
+    };
+    album_page(title, items, footer)
+}
+
+fn choice_line(label: &str, options: &[&str], answer: usize, is_selected: bool) -> String {
+    if is_selected {
+        format!("> {label} {}", both_options(options, answer))
+    } else {
+        format!("- {label} {}", options[answer])
+    }
+}
+
+fn both_options(options: &[&str], answer: usize) -> String {
+    options
+        .iter()
+        .enumerate()
+        .map(|(index, option)| {
+            let mark = if index == answer { "\u{a0}✓" } else { "" };
+            format!("[{}]\u{a0}{option}{mark}", index + 1)
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn album_pages(
     read_entries: &[(usize, Entry)],
     progress: &Progress,
     unlocks: &Unlocks,
+    selected: usize,
 ) -> Vec<View> {
     let postcards: Vec<usize> = read_entries
         .iter()
@@ -424,10 +623,7 @@ pub fn album_pages(
         .collect();
     let recipes: Vec<usize> = read_entries
         .iter()
-        .filter_map(|(_, entry)| match entry {
-            Entry::Recipe(month) => Some(*month),
-            _ => None,
-        })
+        .filter_map(|(_, entry)| entry.recipe_index())
         .collect();
     let drawings: Vec<&[&str]> = DRAWINGS
         .iter()
@@ -452,14 +648,6 @@ pub fn album_pages(
         format!("Recettes : {}", recipes.len()),
         format!("Dessins de Léo : {}", drawings.len()),
     ];
-    let answers = CHOICES
-        .iter()
-        .filter_map(|choice| {
-            let answer = *progress.answers.get(choice.id)?;
-            let option = choice.options.get(usize::from(answer).checked_sub(1)?)?;
-            Some(format!("{} {option}", choice.prompt))
-        })
-        .collect();
     let objects = progress
         .found_objects
         .iter()
@@ -472,7 +660,8 @@ pub fn album_pages(
             "Album : cadeaux du village",
             gifts.iter().map(|gift| gift.to_string()).collect(),
         ),
-        list_page("Album : tes réponses", answers),
+        answers_page(progress, selected),
+        trophies_page(progress, selected),
         list_page("Album : objets trouvés", objects),
     ];
     if unlocks.chest {
@@ -502,11 +691,11 @@ pub fn album_pages(
         footer: ALBUM_FOOTER.to_string(),
         frame: Frame::Photo,
     }));
-    pages.extend(recipes.iter().map(|month| {
-        let (name, body) = RECIPES[*month];
+    pages.extend(recipes.iter().map(|index| {
+        let recipe = &RECIPES[*index];
         View {
-            title: format!("Album : recette, {name}"),
-            lines: vec![text(body)],
+            title: format!("Album : recette, {}", recipe.name),
+            lines: vec![text(recipe.body)],
             footer: ALBUM_FOOTER.to_string(),
             frame: Frame::Photo,
         }
@@ -533,8 +722,23 @@ pub fn album_pages(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::badges;
+    use crate::badges::{self, Tier};
+    use crate::holiday::Holiday;
+    use crate::story::content::letters::CHOICES;
     use crate::story::content::save_golden::{SavedGame, courrier_fixture, render};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn test_help_lists_the_calendar_only_in_december() {
+        let has_calendar = |is_december| {
+            help_view(&Unlocks::default(), false, is_december)
+                .lines
+                .iter()
+                .any(|line| matches!(line, Line::Preformatted(text) if text.starts_with("[v]")))
+        };
+        assert!(has_calendar(true));
+        assert!(!has_calendar(false));
+    }
 
     #[test]
     fn test_save_lists_in_courrier_as_before_refactor() {
@@ -545,8 +749,88 @@ mod tests {
             .first_mail(save.progress.letters_read.min(save.available));
 
         let mut out = format!("opens: {opened}\n");
-        out.push_str(&render(&index_view(read, 0, 200, &save.context(12))));
+        out.push_str(&render(&index_view(
+            read,
+            Tab::Letters,
+            0,
+            200,
+            &save.context(12),
+        )));
         assert_eq!(out, courrier_fixture());
+    }
+
+    #[test]
+    fn test_gazette_rows_are_named_after_their_date() {
+        let save = SavedGame::load();
+        let read = save
+            .timeline
+            .first_mail(save.progress.letters_read.min(save.available));
+        let view = index_view(read, Tab::Gazettes, 0, 200, &save.context(12));
+        let rows: Vec<String> = view
+            .lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Preformatted(row) if row.contains("Gazette du") => Some(row.clone()),
+                _ => None,
+            })
+            .collect();
+
+        assert!(!rows.is_empty());
+        assert!(rows[0].ends_with("07/09  Gazette du lundi 7 septembre"));
+        for row in &rows {
+            let (date, title) = row[7..].split_once("  ").unwrap();
+            let (day, month) = date.split_once('/').unwrap();
+            let month = MONTHS[month.parse::<usize>().unwrap() - 1];
+            let day: u32 = day.parse().unwrap();
+            assert_eq!(title, format!("Gazette du lundi {day} {month}"));
+        }
+    }
+
+    fn advent_tab_rows(view: &View) -> Vec<String> {
+        view.lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Preformatted(row) if row.contains("Chocolutin") => Some(row.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_advent_tab_lists_received_days_newest_first() {
+        let mut save = SavedGame::load();
+        save.progress.receive_chocolutin_visit(2026, 1);
+        for received in [2, 5] {
+            save.progress.receive_advent_day(2026, received);
+            save.progress.mark_chocolutin_note_read(day(12, received));
+        }
+        save.progress.receive_chocolutin_visit(2026, 6);
+        let read = save.timeline.first_mail(10);
+        let view = index_view(read, Tab::Advent, 0, 200, &save.context(12));
+
+        assert!(matches!(&view.lines[0], Line::Preformatted(bar) if bar.ends_with("[Avent]")));
+        assert_eq!(
+            advent_tab_rows(&view),
+            [
+                "> Chocolutin, 6 décembre",
+                "  Mot de Chocolutin du 5 décembre",
+                "  Mot de Chocolutin du 2 décembre",
+                "  Chocolutin, 1er décembre"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_received_days_leave_the_timeline_tabs_unchanged() {
+        let mut save = SavedGame::load();
+        let read = save.timeline.first_mail(10);
+        let before = render(&index_view(read, Tab::Letters, 0, 200, &save.context(12)));
+        assert!(!before.contains("Avent"));
+        save.progress.receive_chocolutin_visit(2026, 2);
+        let read = save.timeline.first_mail(10);
+        let after = render(&index_view(read, Tab::Letters, 0, 200, &save.context(12)));
+
+        assert_eq!(after.replace("  Avent", ""), before);
     }
 
     fn day(month: u32, day: u32) -> NaiveDate {
@@ -560,9 +844,10 @@ mod tests {
         let save = SavedGame::load();
         let read = save.timeline.first_mail(10);
         let context = save.context(12);
-        let plain = render(&index_view(read, 0, 20, &context));
+        let plain = render(&index_view(read, Tab::Letters, 0, 20, &context));
         let full = render(&full_box_index_view(
             read,
+            Tab::Letters,
             0,
             20,
             200,
@@ -596,6 +881,64 @@ mod tests {
     }
 
     #[test]
+    fn test_neighbours_note_is_signed_in_its_own_frame() {
+        let announcement =
+            neighbours_note_view(NeighboursNote::Announcement(Punishment::MailBan(3)));
+        let disappointed = neighbours_note_view(NeighboursNote::disappointed(&mut rand::rng()));
+        for note in [&announcement, &disappointed] {
+            assert_eq!(note.frame, Frame::Roofs);
+            assert!(render(note).contains(&format!(
+                "blank\ntext: {}\nfooter: {CLOSE_FOOTER}\n",
+                neighbours_note::SIGNATURE
+            )));
+        }
+        assert!(render(&announcement).contains("3 jours"));
+    }
+
+    #[test]
+    fn test_cheater_announcement_shows_the_badge_medal() {
+        let medal_lines = |note| {
+            neighbours_note_view(note)
+                .lines
+                .iter()
+                .filter(|line| matches!(line, Line::Centered(_)))
+                .count()
+        };
+        assert_eq!(
+            medal_lines(NeighboursNote::Announcement(Punishment::Cheater)),
+            5
+        );
+        assert_eq!(
+            medal_lines(NeighboursNote::Announcement(Punishment::BareVillage)),
+            0
+        );
+    }
+
+    #[test]
+    fn test_backup_box_names_the_copy_in_the_floppy_frame() {
+        let view = backup_view(Path::new("/weathr/progress.json.abime-2026-11-07-1432"));
+        assert_eq!(
+            render(&view),
+            "title: Sauvegarde\n\
+             text: Ta progression n'a pas pu être lue. Une copie est gardée dans \
+             /weathr/progress.json.abime-2026-11-07-1432. Une nouvelle partie commence.\n\
+             footer: [Entrée] ou [Echap] fermer\n\
+             frame: Floppy\n"
+        );
+    }
+
+    #[test]
+    fn test_restored_box_says_the_game_resumes_in_the_floppy_frame() {
+        assert_eq!(
+            render(&restored_view()),
+            "title: Sauvegarde\n\
+             text: Ta progression n'a pas pu être lue. Ta partie reprend à la dernière sauvegarde.\n\
+             footer: [Entrée] ou [Echap] fermer\n\
+             frame: Floppy\n"
+        );
+    }
+
+    #[test]
     fn test_back_to_school_says_1er_on_the_first() {
         let rentree = |date| render(&postman_note_view(date));
         assert!(rentree(day(11, 1)).contains("La rentrée, c'est le 1er novembre."));
@@ -612,7 +955,7 @@ mod tests {
         let read = save.timeline.first_mail(10);
         let context = save.context(12);
         let (rows, width) = (12, 30);
-        let view = full_box_index_view(read, 0, rows, width, &context, day(10, 31));
+        let view = full_box_index_view(read, Tab::Letters, 0, rows, width, &context, day(10, 31));
 
         assert!(overlay::lay_out(&view.lines, width).len() <= rows);
         assert!(render(&view).contains("pre: >"));
@@ -673,7 +1016,7 @@ mod tests {
                 "- Ancienne"
             ]
         );
-        assert_eq!(view.footer, NOTES_FOOTER);
+        assert_eq!(view.footer, CLOSE_FOOTER);
     }
 
     #[test]
@@ -683,7 +1026,7 @@ mod tests {
         );
         let (height, width) = (3, 20);
 
-        assert_eq!(notes_view(&sections, 0, 20, width).footer, NOTES_FOOTER);
+        assert_eq!(notes_view(&sections, 0, 20, width).footer, CLOSE_FOOTER);
         let top = notes_view(&sections, 0, height, width);
         assert_eq!(
             rows(&top),
@@ -703,12 +1046,12 @@ mod tests {
 
     #[test]
     fn test_badge_card_names_the_badge_and_its_secret_condition() {
-        let rain = badge_card_view(badges::find("rain").unwrap());
+        let rain = badge_card_view(badges::find("rain").unwrap().into());
         assert_eq!(rain.frame, Frame::Stars);
         assert_eq!(centered(&rain)[1], "/ (___) \\");
         assert_eq!(centered(&rain)[5..], ["Nouveau badge\u{202F}!", "Pluie"]);
 
-        let patience = badge_card_view(badges::find("patience").unwrap());
+        let patience = badge_card_view(badges::find("patience").unwrap().into());
         assert_eq!(
             centered(&patience)[5..],
             [
@@ -720,6 +1063,43 @@ mod tests {
     }
 
     #[test]
+    fn test_sam_trail_card_is_a_new_badge_then_a_new_tier() {
+        let chocolate = badge_card_view(Award::sam_trail(Tier::Chocolate));
+        assert_eq!(
+            centered(&chocolate)[5..],
+            [
+                "Nouveau badge\u{202F}!",
+                "Sur les traces de Sam · chocolat",
+                "visité la même ville que Sam"
+            ]
+        );
+
+        let bronze = badge_card_view(Award::sam_trail(Tier::Bronze));
+        assert_eq!(centered(&bronze)[..5], centered(&chocolate)[..5]);
+        assert_eq!(
+            centered(&bronze)[5..],
+            [
+                "Nouveau palier\u{202F}!",
+                "Sur les traces de Sam · bronze",
+                "5 villes de Sam visitées"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_holiday_box_names_the_holiday_and_what_to_look_for() {
+        let music = Holiday::music_day().holiday_box().unwrap();
+        assert_eq!(
+            render(&holiday_box_view(music)),
+            "title: Fête de la musique\n\
+             text: Ce soir, le village chante.\n\
+             text: Ouvre l'œil\u{202F}: des notes s'échappent des fenêtres.\n\
+             footer: [Echap] fermer\n\
+             frame: Plain\n"
+        );
+    }
+
+    #[test]
     fn test_settings_view_points_at_the_selected_row() {
         let mut settings = Settings {
             units: crate::weather::WeatherUnits::default(),
@@ -727,10 +1107,11 @@ mod tests {
             hide_hud: true,
             city: "Lyon".to_string(),
             auto_location: AutoLocation::Off,
+            diets: None,
         };
         let view = settings_view(&settings, 3, false);
         let lines = overlay::lay_out(&view.lines, 60);
-        assert_eq!(lines.len(), ROWS.len());
+        assert_eq!(lines.len(), 7);
         assert!(lines[0].starts_with("  Température") && lines[0].ends_with("°C"));
         assert!(lines[3].starts_with("> Heure du Facteur") && lines[3].ends_with("< 7 h >"));
         assert!(lines[4].ends_with("masquée"));
@@ -749,6 +1130,40 @@ mod tests {
             lines.last().unwrap(),
             "Nouvelle heure du Facteur dès demain."
         );
+    }
+
+    #[test]
+    fn test_diet_row_sums_up_the_checked_diets() {
+        let mut settings = Settings {
+            units: crate::weather::WeatherUnits::default(),
+            mail_hour: 9,
+            hide_hud: false,
+            city: "Lyon".to_string(),
+            auto_location: AutoLocation::Off,
+            diets: Some(BTreeSet::new()),
+        };
+        let row = |settings: &Settings| {
+            overlay::lay_out(&settings_view(settings, 7, false).lines, 60)[7].clone()
+        };
+        assert!(row(&settings).starts_with("> Régime") && row(&settings).ends_with("< aucun >"));
+
+        settings.diets = Some(BTreeSet::from([Diet::Vegetarian, Diet::NoPork]));
+        assert!(row(&settings).ends_with("< végétarien, sans porc >"));
+
+        settings.diets = Some(BTreeSet::from([Diet::Vegan, Diet::NoPork, Diet::NoFruit]));
+        assert!(row(&settings).ends_with("< 3 Régimes >"));
+    }
+
+    #[test]
+    fn test_diet_view_reuses_the_letter_checklist() {
+        let diets = BTreeSet::from([Diet::NoFish]);
+        let view = diet_view(&diets);
+        assert_eq!(view.title, "Régime");
+        assert_eq!(
+            overlay::lay_out(&view.lines, 60)[2],
+            "[5] ✓ sans poisson    [6]   sans porc"
+        );
+        assert_eq!(view.footer, DIET_FOOTER);
     }
 
     #[test]
@@ -788,5 +1203,124 @@ mod tests {
             ["> Lyon_", "", "Aucune ville trouvée"]
         );
         assert_eq!(view.footer, CITY_SEARCH_FOOTER);
+    }
+
+    #[test]
+    fn test_answers_page_shows_both_options_of_the_selected_question() {
+        let mut progress = Progress::default();
+        progress.answers = BTreeMap::from([("bow".to_string(), 1), ("well".to_string(), 2)]);
+        let [bow, well] = [&CHOICES[0], &CHOICES[1]];
+        let pages = |selected| album_pages(&[], &progress, &Unlocks::default(), selected);
+
+        let pages_on_first = pages(0);
+        let view = &pages_on_first[ANSWERS_PAGE];
+        assert!(view.title.starts_with("Album : tes réponses"));
+        assert_eq!(view.footer, ANSWERS_FOOTER);
+        assert_eq!(
+            overlay::lay_out(&view.lines, 200),
+            [
+                format!("> {} [1]\u{a0}Rouge\u{a0}✓ [2]\u{a0}Bleu", bow.prompt),
+                format!("- {} De la mousse verte", well.prompt),
+            ]
+        );
+        assert!(
+            pages_on_first
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != ANSWERS_PAGE)
+                .all(|(_, page)| page.footer == ALBUM_FOOTER)
+        );
+
+        let view = &pages(1)[ANSWERS_PAGE];
+        assert_eq!(
+            overlay::lay_out(&view.lines, 200),
+            [
+                format!("- {} Rouge", bow.prompt),
+                format!(
+                    "> {} [1]\u{a0}Des tuiles rouges [2]\u{a0}De la mousse verte\u{a0}✓",
+                    well.prompt
+                ),
+            ]
+        );
+        for width in 20..=60 {
+            assert!(
+                overlay::lay_out(&view.lines, width)
+                    .iter()
+                    .all(|line| !line.ends_with(']') && !line.starts_with('✓'))
+            );
+        }
+    }
+
+    #[test]
+    fn test_album_opens_on_its_fixed_pages_in_order() {
+        let pages = album_pages(&[], &Progress::default(), &Unlocks::default(), 0);
+        let titles = [
+            "Album : sommaire",
+            "Album : cadeaux du village",
+            "Album : tes réponses",
+            "Album : tes trophées",
+            "Album : objets trouvés",
+        ];
+        for (page, title) in pages.iter().zip(titles) {
+            assert!(page.title.starts_with(title), "{}", page.title);
+        }
+        assert!(
+            pages[ANSWERS_PAGE]
+                .title
+                .starts_with("Album : tes réponses")
+        );
+        assert!(
+            pages[TROPHIES_PAGE]
+                .title
+                .starts_with("Album : tes trophées")
+        );
+    }
+
+    #[test]
+    fn test_trophies_page_lists_won_trophies_only() {
+        let pages = album_pages(&[], &Progress::default(), &Unlocks::default(), 0);
+        let view = &pages[TROPHIES_PAGE];
+        assert_eq!(overlay::lay_out(&view.lines, 60), ["Rien pour l'instant."]);
+        assert_eq!(view.footer, ALBUM_FOOTER);
+
+        let mut progress = Progress::default();
+        progress.badges.insert("streak_60".to_string());
+        let pages = album_pages(&[], &progress, &Unlocks::default(), 0);
+        let view = &pages[TROPHIES_PAGE];
+        assert_eq!(
+            overlay::lay_out(&view.lines, 200),
+            ["> Nain de jardin [1]\u{a0}au jardin\u{a0}✓ [2]\u{a0}rangé"]
+        );
+        assert_eq!(view.footer, ANSWERS_FOOTER);
+    }
+
+    #[test]
+    fn test_trophies_page_shows_where_each_trophy_is() {
+        let mut progress = Progress::default();
+        progress.badges = BTreeSet::from([
+            "streak_60".to_string(),
+            "streak_100".to_string(),
+            "streak_365".to_string(),
+        ]);
+        progress.hidden_trophies.insert("statue".to_string());
+        progress.hidden_trophies.insert("sundial".to_string());
+        let pages = album_pages(&[], &progress, &Unlocks::default(), 1);
+        assert_eq!(
+            overlay::lay_out(&pages[TROPHIES_PAGE].lines, 200),
+            [
+                "- Nain de jardin au jardin",
+                "> Statue [1]\u{a0}au jardin [2]\u{a0}rangée\u{a0}✓",
+                "- Cadran solaire rangé",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_answers_page_stays_empty_until_a_question_is_answered() {
+        let pages = album_pages(&[], &Progress::default(), &Unlocks::default(), 0);
+        let view = &pages[ANSWERS_PAGE];
+        assert!(view.title.starts_with("Album : tes réponses"));
+        assert_eq!(overlay::lay_out(&view.lines, 60), ["Rien pour l'instant."]);
+        assert_eq!(view.footer, ALBUM_FOOTER);
     }
 }

@@ -1,4 +1,6 @@
-use crate::badges::{BADGES, Badge, BadgeKind, KINDS};
+use crate::badges::{self, BADGES, Badge, BadgeKind, KINDS, SAM_TRAIL};
+use crate::hud::PINK;
+use crate::real_time;
 use crate::render::TerminalRenderer;
 use crossterm::style::Color;
 use std::collections::BTreeSet;
@@ -8,6 +10,7 @@ const MAX_BOX_WIDTH: u16 = 66;
 const MAX_BADGES_WIDTH: u16 = 80;
 const MAX_BADGE_COLUMNS: usize = 3;
 const HIDDEN_BADGE: &str = "???";
+const MARK_END: &str = "] ";
 const BADGES_FOOTER: &str = "[b] ou [Echap] fermer";
 const FOOTER_GAP: &str = "  ";
 const FOLDER_TAB: &str = "/  Archives  \\";
@@ -19,12 +22,53 @@ const DROP_GAP: usize = 7;
 const DROPS: [&str; 2] = ["'", "."];
 const WET_CUT: [&str; 3] = ["/", " /", "  /"];
 const STARRY_NIGHT: &str = ".:*~*:.";
+const FLOPPY_LABEL: &str = "-[#]";
+const ROOFS: &str = "/\\_";
+const GIFT_BOW: &str = "}@{";
 const MAX_BUBBLE_WIDTH: u16 = 40;
 const BUBBLE_GAP: &str = ". .";
 const BUBBLE_TAIL: &str = "V";
 const TAIL_ROWS_ABOVE_SPEAKER: u16 = 2;
+pub const NOTE_FOOTER: &str = "[c] suivante  [Echap] fermer";
+const CHEVRON_STEP_MILLIS: i64 = 500;
+const CHEVRON_GAP: u16 = 1;
 
 type Piece = (u16, String, Color);
+
+#[derive(Debug, PartialEq, Eq)]
+struct Highlight {
+    line: usize,
+    start: usize,
+    len: usize,
+}
+
+struct BadgeLines {
+    lines: Vec<String>,
+    highlights: Vec<Highlight>,
+}
+
+#[derive(Clone, Copy)]
+struct BoxArea {
+    x: u16,
+    y: u16,
+    width: u16,
+    height: u16,
+}
+
+#[derive(Clone, Copy)]
+enum Side {
+    Left,
+    Right,
+}
+
+impl Side {
+    fn chevron(self) -> char {
+        match self {
+            Self::Left => '«',
+            Self::Right => '»',
+        }
+    }
+}
 
 pub enum Line {
     Text(String),
@@ -49,6 +93,9 @@ pub enum Frame {
     Bubble,
     Notice,
     StarryNight,
+    Floppy,
+    Roofs,
+    Gift,
 }
 
 impl Frame {
@@ -65,6 +112,9 @@ impl Frame {
             Self::Photo => (150, 210, 150),
             Self::Stars => (255, 210, 90),
             Self::StarryNight => (180, 90, 255),
+            Self::Floppy => (150, 165, 190),
+            Self::Roofs => (205, 95, 70),
+            Self::Gift => (210, 40, 50),
         };
         Some(Color::Rgb { r, g, b })
     }
@@ -83,9 +133,13 @@ impl Frame {
 
     fn edges(self, row: usize, rows_below: Option<usize>) -> (u16, &'static str, &'static str) {
         match self {
-            Self::Plain | Self::Postcard | Self::Folder | Self::Photo | Self::Bubble => {
-                (0, "| ", " |")
-            }
+            Self::Plain
+            | Self::Postcard
+            | Self::Folder
+            | Self::Photo
+            | Self::Bubble
+            | Self::Floppy
+            | Self::Roofs => (0, "| ", " |"),
             Self::Parchment if row % 2 == 0 => (0, "(  ", "  )"),
             Self::Parchment => (1, ") ", " ("),
             Self::Wet => (
@@ -106,6 +160,7 @@ impl Frame {
             Self::Stars => (0, "* ", " *"),
             Self::Notice => (0, "║ ", " ║"),
             Self::StarryNight => (0, ") ", " ("),
+            Self::Gift => (0, "[ ", " ]"),
         }
     }
 
@@ -144,6 +199,26 @@ impl Frame {
             Self::Bubble => vec![(0, rule('.', "-", '.', width))],
             Self::Notice => vec![(0, rule('╔', "═", '╗', width))],
             Self::StarryNight => vec![(0, STARRY_NIGHT.chars().cycle().take(width).collect())],
+            Self::Floppy => vec![(
+                0,
+                format!(
+                    "+{FLOPPY_LABEL}{}+",
+                    "-".repeat(width.saturating_sub(FLOPPY_LABEL.len() + 2))
+                ),
+            )],
+            Self::Roofs => vec![(0, ROOFS.chars().cycle().take(width).collect())],
+            Self::Gift => {
+                let ribbon = width.saturating_sub(GIFT_BOW.len() + 2);
+                let left = ribbon / 2;
+                vec![(
+                    0,
+                    format!(
+                        "+{}{GIFT_BOW}{}+",
+                        "=".repeat(left),
+                        "=".repeat(ribbon - left)
+                    ),
+                )]
+            }
         }
     }
 
@@ -163,10 +238,12 @@ impl Frame {
                     .collect::<String>();
                 vec![(0, format!("+{edge}'"))]
             }
-            Self::Folder => vec![(0, rule('|', "_", '|', width))],
+            Self::Folder | Self::Roofs => vec![(0, rule('|', "_", '|', width))],
             Self::Photo => vec![(0, rule('\\', "-", '/', width))],
             Self::Bubble => vec![(0, rule('\'', "-", '\'', width))],
             Self::Notice => vec![(0, rule('╚', "═", '╝', width))],
+            Self::Floppy => vec![(0, rule('+', "-", '+', width))],
+            Self::Gift => vec![(0, rule('+', "=", '+', width))],
             _ => self.top(width),
         }
     }
@@ -235,6 +312,36 @@ pub fn lay_out(lines: &[Line], width: usize) -> Vec<String> {
 }
 
 pub fn render_view(renderer: &mut TerminalRenderer, view: &View) -> io::Result<()> {
+    render_view_box(renderer, view)?;
+    Ok(())
+}
+
+pub fn blink_tick() -> usize {
+    (real_time::now().timestamp_millis() / CHEVRON_STEP_MILLIS) as usize
+}
+
+pub fn is_blink_lit() -> bool {
+    blink_tick() % 2 == 0
+}
+
+pub fn render_with_chevrons(
+    renderer: &mut TerminalRenderer,
+    view: &View,
+    has_previous: bool,
+    has_next: bool,
+) -> io::Result<()> {
+    let area = render_view_box(renderer, view)?;
+    let tick = blink_tick();
+    let width = renderer.get_size().0;
+    for (side, is_shown) in [(Side::Left, has_previous), (Side::Right, has_next)] {
+        if is_shown && let Some((x, y)) = chevron_cell(area, side, width, tick) {
+            renderer.render_char(x, y, side.chevron(), Color::Yellow)?;
+        }
+    }
+    Ok(())
+}
+
+fn render_view_box(renderer: &mut TerminalRenderer, view: &View) -> io::Result<BoxArea> {
     let box_width = view.frame.fit(box_width(renderer));
     let lines = lay_out(&view.lines, view.frame.inner_width(box_width));
     render_box(
@@ -242,9 +349,22 @@ pub fn render_view(renderer: &mut TerminalRenderer, view: &View) -> io::Result<(
         view.frame,
         &view.title,
         &lines,
+        &[],
         &view.footer,
         box_width,
     )
+}
+
+fn chevron_cell(area: BoxArea, side: Side, terminal_width: u16, tick: usize) -> Option<(u16, u16)> {
+    let offset = CHEVRON_GAP + (tick % 2) as u16;
+    let x = match side {
+        Side::Left => (area.x > CHEVRON_GAP + 1).then(|| area.x - 1 - offset),
+        Side::Right => {
+            let right = area.x + area.width;
+            (right + CHEVRON_GAP + 1 < terminal_width).then_some(right + offset)
+        }
+    }?;
+    Some((x, area.y + area.height / 2))
 }
 
 pub fn render_bubble(
@@ -254,12 +374,22 @@ pub fn render_bubble(
     speaker: Option<(u16, u16)>,
 ) -> io::Result<()> {
     let (width, height) = renderer.get_size();
+    let (rows, x, y) = bubble_at(text, footer, (width, height), speaker);
+    draw_rows(renderer, &rows, x, y)
+}
+
+fn bubble_at(
+    text: &str,
+    footer: &str,
+    (width, height): (u16, u16),
+    speaker: Option<(u16, u16)>,
+) -> (Vec<Vec<Piece>>, u16, u16) {
     let box_width = MAX_BUBBLE_WIDTH.min(width.saturating_sub(4));
     let Some((speaker_x, speaker_y)) = speaker else {
         let rows = bubble_rows(text, footer, box_width, None);
         let x = width.saturating_sub(box_width) / 2;
         let y = height.saturating_sub(rows.len() as u16 + 1).max(2);
-        return draw_rows(renderer, &rows, x, y);
+        return (rows, x, y);
     };
     let x = speaker_x
         .saturating_sub(box_width / 2)
@@ -270,13 +400,13 @@ pub fn render_bubble(
     let rows = bubble_rows(text, footer, box_width, Some(tail));
     let tail_y = speaker_y.saturating_sub(TAIL_ROWS_ABOVE_SPEAKER);
     let y = (tail_y + 1).saturating_sub(rows.len() as u16).max(2);
-    draw_rows(renderer, &rows, x, y)
+    (rows, x, y)
 }
 
 fn bubble_rows(text: &str, footer: &str, box_width: u16, tail: Option<u16>) -> Vec<Vec<Piece>> {
     let frame = Frame::Bubble;
     let lines = wrap(text, frame.inner_width(box_width));
-    let mut rows = frame_rows(frame, "", &lines, footer, box_width);
+    let mut rows = frame_rows(frame, "", &lines, &[], footer, box_width);
     if let Some(tail) = tail {
         if let Some(bottom) = rows.last_mut() {
             bottom.push((tail - 1, BUBBLE_GAP.to_string(), frame.border()));
@@ -289,29 +419,101 @@ fn bubble_rows(text: &str, footer: &str, box_width: u16, tail: Option<u16>) -> V
 pub fn render_badges(
     renderer: &mut TerminalRenderer,
     earned: &BTreeSet<String>,
+    unseen: &BTreeSet<String>,
     streak: u32,
+    visit_days: u32,
+    sam_cities: usize,
+    is_december: bool,
 ) -> io::Result<()> {
     let box_width = Frame::Stars.fit(MAX_BADGES_WIDTH.min(renderer.get_size().0.saturating_sub(4)));
-    let inner = Frame::Stars.inner_width(box_width);
-    let plural = if streak > 1 { "s" } else { "" };
-    let mut lines = vec![format!("Série en cours : {streak} jour{plural} d'affilée")];
+    let BadgeLines { lines, highlights } = badge_lines(
+        earned,
+        unseen,
+        streak,
+        visit_days,
+        sam_cities,
+        is_december,
+        Frame::Stars.inner_width(box_width),
+    );
+    let highlights = if is_blink_lit() { &highlights[..] } else { &[] };
+    render_box(
+        renderer,
+        Frame::Stars,
+        &badges_title(earned, is_december),
+        &lines,
+        highlights,
+        BADGES_FOOTER,
+        box_width,
+    )?;
+    Ok(())
+}
+
+fn days(count: u32) -> String {
+    let plural = if count > 1 { "s" } else { "" };
+    format!("{count} jour{plural}")
+}
+
+fn badges_title(earned: &BTreeSet<String>, is_december: bool) -> String {
+    let (owned, total) = badges::collection_progress(earned, is_december);
+    format!("Badges {owned}/{total}")
+}
+
+fn badge_lines(
+    earned: &BTreeSet<String>,
+    unseen: &BTreeSet<String>,
+    streak: u32,
+    visit_days: u32,
+    sam_cities: usize,
+    is_december: bool,
+    inner: usize,
+) -> BadgeLines {
+    let streak_part = format!("Série en cours\u{202F}: {} d'affilée", days(streak));
+    let visit_part = format!("{} de visite", days(visit_days));
+    let mut lines = pack(
+        [streak_part.as_str(), visit_part.as_str()].into_iter(),
+        " · ",
+        inner,
+    );
+    let mut highlights = Vec::new();
 
     for kind in KINDS {
-        let badges: Vec<_> = BADGES.iter().filter(|badge| badge.kind == kind).collect();
+        let badges: Vec<_> = BADGES
+            .iter()
+            .filter(|badge| badge.kind == kind && badges::is_shown(badge, earned, is_december))
+            .collect();
+        if badges.is_empty() {
+            continue;
+        }
         let count = badges
             .iter()
             .filter(|badge| earned.contains(badge.id))
             .count();
+        let is_demerit = kind == BadgeKind::Demerit;
         lines.push(String::new());
-        lines.push(format!("{} ({}/{})", kind.title(), count, badges.len()));
+        lines.push(if is_demerit {
+            kind.title().to_string()
+        } else {
+            format!("{} ({}/{})", kind.title(), count, badges.len())
+        });
 
-        let cells: Vec<String> = badges
+        let (own_rows, grid): (Vec<_>, Vec<_>) = badges
             .iter()
-            .map(|badge| badge_cell(badge, earned.contains(badge.id)))
+            .map(|badge| (*badge, earned.contains(badge.id)))
+            .partition(|(badge, is_earned)| {
+                badge.only_in_december || (*is_earned && badge.id == SAM_TRAIL.id)
+            });
+        let cells: Vec<(String, bool)> = grid
+            .into_iter()
+            .map(|(badge, is_earned)| {
+                (
+                    badge_cell(badge, is_earned, sam_cities),
+                    unseen.contains(badge.id),
+                )
+            })
             .collect();
         let longest_cell = cells
             .iter()
-            .map(|cell| cell.chars().count() + 1)
+            .map(|(cell, _)| cell.chars().count() + 1)
             .max()
             .unwrap_or(1);
         let columns = (inner / longest_cell).clamp(1, MAX_BADGE_COLUMNS);
@@ -320,34 +522,75 @@ pub fn render_badges(
         for row in cells.chunks(columns) {
             let line: String = row
                 .iter()
-                .map(|cell| format!("{cell:<width$} ", width = column_width.saturating_sub(1)))
+                .map(|(cell, _)| format!("{cell:<width$} ", width = column_width.saturating_sub(1)))
                 .collect();
+            highlights.extend(
+                row.iter()
+                    .enumerate()
+                    .filter(|(_, (_, is_unseen))| *is_unseen)
+                    .map(|(column, (cell, _))| Highlight {
+                        line: lines.len(),
+                        start: column * column_width,
+                        len: cell.chars().count(),
+                    }),
+            );
             lines.push(line.trim_end().to_string());
         }
+        for (badge, is_earned) in own_rows {
+            for row in wrap_cell(&badge_cell(badge, is_earned, sam_cities), inner) {
+                if unseen.contains(badge.id) {
+                    highlights.push(Highlight {
+                        line: lines.len(),
+                        start: 0,
+                        len: row.chars().count(),
+                    });
+                }
+                lines.push(row);
+            }
+        }
     }
-
-    let total_earned = BADGES
-        .iter()
-        .filter(|badge| earned.contains(badge.id))
-        .count();
-    let title = format!("Badges {}/{}", total_earned, BADGES.len());
-    render_box(
-        renderer,
-        Frame::Stars,
-        &title,
-        &lines,
-        BADGES_FOOTER,
-        box_width,
-    )
+    BadgeLines { lines, highlights }
 }
 
-fn badge_cell(badge: &Badge, is_earned: bool) -> String {
+fn badge_cell(badge: &Badge, is_earned: bool, sam_cities: usize) -> String {
     let mark = if is_earned { 'x' } else { ' ' };
     match (is_earned, badge.kind, badge.hint) {
         (false, BadgeKind::Secret, _) => format!("[{mark}] {HIDDEN_BADGE}"),
-        (true, _, Some(hint)) => format!("[{mark}] {} ({hint})", badge.name),
+        (true, _, _) if badge.id == SAM_TRAIL.id => format!(
+            "[{mark}] {}",
+            badges::sam_trail_line(sam_cities).unwrap_or_else(|| badge.name.to_string())
+        ),
+        (_, _, Some(hint)) => format!("[{mark}] {} ({hint})", badge.name),
         _ => format!("[{mark}] {}", badge.name),
     }
+}
+
+fn wrap_cell(cell: &str, width: usize) -> Vec<String> {
+    if cell.chars().count() <= width {
+        return vec![cell.to_string()];
+    }
+    let mark_width = cell
+        .find(MARK_END)
+        .map_or(0, |index| index + MARK_END.len());
+    let (mark, text) = cell.split_at(mark_width);
+    let indent = " ".repeat(mark_width);
+    let text_width = width.saturating_sub(mark_width);
+    let lines = match text.split_once(" (") {
+        Some((name, hint)) => [
+            wrap(name, text_width),
+            wrap(&format!("({hint}"), text_width),
+        ]
+        .concat(),
+        None => wrap(text, text_width),
+    };
+    lines
+        .into_iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let prefix = if index == 0 { mark } else { &indent };
+            format!("{prefix}{line}")
+        })
+        .collect()
 }
 
 fn box_width(renderer: &TerminalRenderer) -> u16 {
@@ -367,14 +610,20 @@ fn render_box(
     frame: Frame,
     title: &str,
     lines: &[String],
+    highlights: &[Highlight],
     footer: &str,
     box_width: u16,
-) -> io::Result<()> {
+) -> io::Result<BoxArea> {
     let (width, height) = renderer.get_size();
-    let rows = frame_rows(frame, title, lines, footer, box_width);
-    let x = width.saturating_sub(box_width) / 2;
-    let y = (height.saturating_sub(rows.len() as u16) / 2).max(2);
-    draw_rows(renderer, &rows, x, y)
+    let rows = frame_rows(frame, title, lines, highlights, footer, box_width);
+    let area = BoxArea {
+        x: width.saturating_sub(box_width) / 2,
+        y: (height.saturating_sub(rows.len() as u16) / 2).max(2),
+        width: box_width,
+        height: rows.len() as u16,
+    };
+    draw_rows(renderer, &rows, area.x, area.y)?;
+    Ok(area)
 }
 
 fn draw_rows(
@@ -395,6 +644,7 @@ fn frame_rows(
     frame: Frame,
     title: &str,
     lines: &[String],
+    highlights: &[Highlight],
     footer: &str,
     box_width: u16,
 ) -> Vec<Vec<Piece>> {
@@ -417,6 +667,7 @@ fn frame_rows(
         );
         body.push((String::new(), Color::White));
     }
+    let first_body_line = body.len();
     body.extend(lines.iter().map(|line| (line.clone(), Color::White)));
     body.push((String::new(), Color::White));
     body.extend(
@@ -426,6 +677,7 @@ fn frame_rows(
     );
 
     let mut rows: Vec<Vec<Piece>> = rule_rows(frame.top(width)).collect();
+    let first_line_row = rows.len() + first_body_line;
     let count = body.len();
     rows.extend(body.into_iter().enumerate().map(|(index, (text, color))| {
         let (indent, left, right) = frame.edges(index, Some(count - index - 1));
@@ -437,6 +689,16 @@ fn frame_rows(
             (start + inner as u16, right.to_string(), edge),
         ]
     }));
+    for highlight in highlights {
+        let row = &mut rows[first_line_row + highlight.line];
+        let (start, text, _) = &row[1];
+        let cell = text
+            .chars()
+            .skip(highlight.start)
+            .take(highlight.len)
+            .collect();
+        row.push((start + highlight.start as u16, cell, PINK));
+    }
     rows.extend(rule_rows(frame.bottom(width)));
     let drops = frame.drops(width);
     if !drops.is_empty() {
@@ -497,18 +759,306 @@ mod tests {
     fn test_secret_badges_explain_themselves_once_earned() {
         let patience = BADGES.iter().find(|badge| badge.id == "patience").unwrap();
         let clear = BADGES.iter().find(|badge| badge.id == "clear").unwrap();
-        assert_eq!(badge_cell(patience, false), "[ ] ???");
+        assert_eq!(badge_cell(patience, false, 0), "[ ] ???");
         assert_eq!(
-            badge_cell(patience, true),
+            badge_cell(patience, true, 0),
             "[x] Patience (weathr ouvert 1 h d'affilée)"
         );
-        assert_eq!(badge_cell(clear, true), "[x] Ciel dégagé");
+        assert_eq!(badge_cell(clear, true, 0), "[x] Ciel dégagé");
         assert!(
             BADGES
                 .iter()
                 .filter(|badge| badge.kind == BadgeKind::Secret)
                 .all(|badge| badge.hint.is_some())
         );
+    }
+
+    #[test]
+    fn test_header_counts_streak_and_visit_days() {
+        let earned = BTreeSet::new();
+        let header = |streak, visit_days| {
+            badge_lines(&earned, &BTreeSet::new(), streak, visit_days, 0, true, 76).lines[0].clone()
+        };
+        assert_eq!(
+            header(1, 1),
+            "Série en cours\u{202F}: 1 jour d'affilée · 1 jour de visite"
+        );
+        assert_eq!(
+            header(1, 2),
+            "Série en cours\u{202F}: 1 jour d'affilée · 2 jours de visite"
+        );
+        assert_eq!(
+            header(3, 150),
+            "Série en cours\u{202F}: 3 jours d'affilée · 150 jours de visite"
+        );
+    }
+
+    #[test]
+    fn test_badges_header_wraps_inside_narrow_boxes() {
+        let earned = BTreeSet::new();
+        let lines = badge_lines(&earned, &BTreeSet::new(), 365, 1000, 0, true, 40).lines;
+        assert_eq!(lines[0], "Série en cours\u{202F}: 365 jours d'affilée");
+        assert_eq!(lines[1], "1000 jours de visite");
+    }
+
+    #[test]
+    fn test_cheater_family_shows_only_once_earned_and_never_counts() {
+        let honest = BTreeSet::from(["rain".to_string()]);
+        let cheater = BTreeSet::from(["rain".to_string(), badges::CHEATER.to_string()]);
+        let total = BADGES.len() - 5;
+
+        let lines = badge_lines(&honest, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        assert!(!lines.iter().any(|line| line.contains("Mauvais points")));
+        assert!(!lines.iter().any(|line| line.contains("Tricheur")));
+        assert_eq!(badges_title(&honest, true), format!("Badges 1/{total}"));
+
+        let lines = badge_lines(&cheater, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        let family = lines
+            .iter()
+            .position(|line| line == "Mauvais points")
+            .unwrap();
+        assert_eq!(lines[family + 1], "[x] Tricheur (pris la main dans le sac)");
+        assert_eq!(badges_title(&cheater, true), format!("Badges 1/{total}"));
+    }
+
+    #[test]
+    fn test_contribution_row_shows_only_once_owned() {
+        let fresh = BTreeSet::from(["rain".to_string()]);
+        let owner = BTreeSet::from([
+            "rain".to_string(),
+            "sky_lookout".to_string(),
+            "time_master".to_string(),
+        ]);
+        let secrets = BADGES
+            .iter()
+            .filter(|badge| badge.kind == BadgeKind::Secret)
+            .count();
+
+        let lines = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        assert!(!lines.iter().any(|line| line.starts_with("Contribution")));
+        assert!(!lines.iter().any(|line| line.contains("Vigie du ciel")));
+        assert!(!lines.iter().any(|line| line.contains("Maître du temps")));
+        assert!(!lines.iter().any(|line| line.contains("Plume du village")));
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("Créateur du village"))
+        );
+        let hidden = lines
+            .iter()
+            .map(|line| line.matches("???").count())
+            .sum::<usize>();
+        assert_eq!(hidden, secrets);
+        assert_eq!(
+            badges_title(&fresh, true),
+            format!("Badges 1/{}", BADGES.len() - 5)
+        );
+
+        let lines = badge_lines(&owner, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        let secrets_row = lines
+            .iter()
+            .position(|line| *line == format!("Secrets (0/{secrets})"))
+            .unwrap();
+        let contribution_row = lines
+            .iter()
+            .position(|line| line == "Contribution (2/2)")
+            .unwrap();
+        assert!(secrets_row < contribution_row);
+        assert!(
+            lines[secrets_row..contribution_row]
+                .iter()
+                .all(|line| !line.contains("Vigie du ciel") && !line.contains("Maître du temps"))
+        );
+        let contribution = &lines[contribution_row + 1..];
+        assert!(
+            contribution
+                .iter()
+                .any(|line| line.contains("[x] Vigie du ciel"))
+        );
+        assert!(
+            contribution
+                .iter()
+                .any(|line| line.contains("[x] Maître du temps"))
+        );
+        assert!(!lines.iter().any(|line| line.contains("Plume du village")));
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("Créateur du village"))
+        );
+        assert_eq!(
+            badges_title(&owner, true),
+            format!("Badges 3/{}", BADGES.len() - 3)
+        );
+    }
+
+    #[test]
+    fn test_chocolutin_friend_shows_locked_with_its_hint_in_december_only() {
+        let fresh = BTreeSet::from(["rain".to_string()]);
+        let locked = "[ ] Ami de Chocolutin (accueilli Chocolutin 24 jours)";
+
+        let december = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        let loyalty = december
+            .iter()
+            .position(|line| line.starts_with("Fidélité"))
+            .unwrap();
+        assert!(december[loyalty..].iter().any(|line| line.contains(locked)));
+
+        let june = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, false, 76).lines;
+        assert!(!june.iter().any(|line| line.contains("Ami de Chocolutin")));
+        assert_eq!(
+            badges_title(&fresh, false),
+            format!("Badges 1/{}", BADGES.len() - 6)
+        );
+    }
+
+    #[test]
+    fn test_chocolutin_friend_keeps_the_loyalty_grid_in_columns() {
+        let inner = 50;
+        for earned in [
+            BTreeSet::from(["streak_3".to_string()]),
+            BTreeSet::from([
+                "streak_3".to_string(),
+                badges::CHOCOLUTIN_FRIEND.to_string(),
+            ]),
+        ] {
+            let lines = badge_lines(&earned, &BTreeSet::new(), 1, 1, 0, true, inner).lines;
+            assert!(lines.iter().all(|line| line.chars().count() <= inner));
+            let loyalty = lines
+                .iter()
+                .position(|line| line.starts_with("Fidélité"))
+                .unwrap();
+            assert!(lines[loyalty + 1].contains("[x] 3 jours d'affilée"));
+            assert!(lines[loyalty + 1].contains("[ ] 7 jours d'affilée"));
+            assert!(
+                lines[loyalty..]
+                    .iter()
+                    .any(|line| line.contains("Ami de Chocolutin"))
+            );
+        }
+    }
+
+    #[test]
+    fn test_sam_trail_shows_its_tier_once_earned() {
+        assert_eq!(badge_cell(&SAM_TRAIL, false, 0), "[ ] ???");
+        assert_eq!(
+            badge_cell(&SAM_TRAIL, true, 20),
+            "[x] Sur les traces de Sam · argent (20 villes, prochain palier\u{202F}: or à 30)"
+        );
+        assert_eq!(
+            badge_cell(&SAM_TRAIL, true, 40),
+            "[x] Sur les traces de Sam · platine (40 villes)"
+        );
+    }
+
+    #[test]
+    fn test_long_cell_puts_its_hint_under_the_name() {
+        let line = badge_cell(&SAM_TRAIL, true, 12);
+        assert_eq!(
+            wrap_cell(&line, 75),
+            [
+                "[x] Sur les traces de Sam · bronze",
+                "    (12 villes, prochain palier\u{202F}: argent à 15)"
+            ]
+        );
+        assert!(
+            wrap_cell(&line, 30)
+                .iter()
+                .all(|row| row.chars().count() <= 30)
+        );
+        assert_eq!(wrap_cell(&line, 77), [line]);
+    }
+
+    fn highlighted(badges: &BadgeLines) -> Vec<String> {
+        badges
+            .highlights
+            .iter()
+            .map(|highlight| {
+                badges.lines[highlight.line]
+                    .chars()
+                    .skip(highlight.start)
+                    .take(highlight.len)
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_only_unseen_badges_are_highlighted() {
+        let earned = BTreeSet::from(["rain".to_string(), "clear".to_string()]);
+        let unseen = BTreeSet::from(["rain".to_string()]);
+
+        let badges = badge_lines(&earned, &unseen, 1, 1, 0, true, 76);
+        assert_eq!(highlighted(&badges), ["[x] Pluie"]);
+        assert!(
+            badge_lines(&earned, &BTreeSet::new(), 1, 1, 0, true, 76)
+                .highlights
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn test_two_unseen_badges_are_both_highlighted() {
+        let earned = BTreeSet::from([
+            "rain".to_string(),
+            "clear".to_string(),
+            "patience".to_string(),
+        ]);
+        let unseen = BTreeSet::from(["clear".to_string(), "patience".to_string()]);
+
+        let badges = badge_lines(&earned, &unseen, 1, 1, 0, true, 76);
+        assert_eq!(
+            highlighted(&badges),
+            [
+                "[x] Ciel dégagé",
+                "[x] Patience (weathr ouvert 1 h d'affilée)"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_unseen_sam_trail_highlights_each_wrapped_row() {
+        let earned = BTreeSet::from([SAM_TRAIL.id.to_string()]);
+        let unseen = earned.clone();
+
+        let badges = badge_lines(&earned, &unseen, 1, 1, 12, true, 40);
+        let rows = wrap_cell(&badge_cell(&SAM_TRAIL, true, 12), 40);
+        assert!(rows.len() > 1);
+        assert_eq!(badges.highlights.len(), rows.len());
+        assert!(
+            highlighted(&badges)
+                .iter()
+                .all(|row| !row.trim().is_empty())
+        );
+    }
+
+    #[test]
+    fn test_highlight_draws_its_cell_in_pink_over_the_line() {
+        let lines = vec!["[x] Pluie   [x] Ciel dégagé".to_string()];
+        let highlight = Highlight {
+            line: 0,
+            start: 12,
+            len: 15,
+        };
+        let rows = frame_rows(Frame::Stars, "Badges", &lines, &[highlight], "", 41);
+        let pink: Vec<_> = rows
+            .iter()
+            .flatten()
+            .filter(|(_, _, color)| *color == PINK)
+            .collect();
+        assert_eq!(pink.len(), 1);
+        let (column, text, _) = pink[0];
+        assert_eq!(text, "[x] Ciel dégagé");
+        let row = rows.iter().find(|row| row.contains(pink[0])).unwrap();
+        assert_eq!(*column, row[1].0 + 12);
+        assert!(row[1].1.starts_with("[x] Pluie"));
+    }
+
+    #[test]
+    fn test_travel_badges_show_their_name_only() {
+        let traveller = BADGES.iter().find(|badge| badge.id == "traveller").unwrap();
+        assert_eq!(badge_cell(traveller, false, 0), "[ ] Voyageur");
+        assert_eq!(badge_cell(traveller, true, 0), "[x] Voyageur");
     }
 
     #[test]
@@ -534,7 +1084,7 @@ mod tests {
         }
     }
 
-    const FRAMES: [Frame; 13] = [
+    const FRAMES: [Frame; 16] = [
         Frame::Plain,
         Frame::Parchment,
         Frame::Wet,
@@ -548,11 +1098,14 @@ mod tests {
         Frame::Bubble,
         Frame::Notice,
         Frame::StarryNight,
+        Frame::Floppy,
+        Frame::Roofs,
+        Frame::Gift,
     ];
 
     fn draw(frame: Frame, title: &str, lines: &[&str], footer: &str, width: u16) -> Vec<String> {
         let lines: Vec<String> = lines.iter().map(|line| line.to_string()).collect();
-        rows_text(&frame_rows(frame, title, &lines, footer, width), width)
+        rows_text(&frame_rows(frame, title, &lines, &[], footer, width), width)
     }
 
     fn rows_text(rows: &[Vec<Piece>], width: u16) -> Vec<String> {
@@ -624,7 +1177,7 @@ mod tests {
     fn assert_wet_text_clears_the_cut(width: u16, title: &str, body: &str, footer: &str) {
         let inner = Frame::Wet.inner_width(width);
         let lines = wrap(body, inner);
-        let rows = frame_rows(Frame::Wet, title, &lines, footer, width);
+        let rows = frame_rows(Frame::Wet, title, &lines, &[], footer, width);
         let body_rows = &rows[1..rows.len() - 2];
         for (index, row) in body_rows.iter().enumerate() {
             let [(indent, left, _), (start, text, _), (end, right, _)] = row.as_slice() else {
@@ -721,6 +1274,38 @@ mod tests {
         assert_eq!(arcane[0], ".:*~*:..:*~*:..:*~*:.");
         assert_eq!(arcane[1], ") Arcane n° 1       (");
         assert_eq!(arcane.last().unwrap(), ".:*~*:..:*~*:..:*~*:.");
+        let floppy = draw(Frame::Floppy, "Sauvegarde", &[], "", 16);
+        assert_eq!(floppy[0], "+-[#]----------+");
+        assert_eq!(floppy[1], "| Sauvegarde   |");
+        assert_eq!(floppy.last().unwrap(), "+--------------+");
+
+        let roofs = draw(Frame::Roofs, "", &["Tricher, c'est nul."], "", 24);
+        assert_eq!(roofs[0], "/\\_/\\_/\\_/\\_/\\_/\\_/\\_/\\_");
+        assert_eq!(roofs[1], "| Tricher, c'est nul.  |");
+        assert_eq!(roofs.last().unwrap(), "|______________________|");
+
+        let gift = draw(Frame::Gift, "", &["Hop."], "", 16);
+        assert_eq!(gift[0], "+=====}@{======+");
+        assert_eq!(gift[1], "[ Hop.         ]");
+        assert_eq!(gift.last().unwrap(), "+==============+");
+    }
+
+    #[test]
+    fn test_bubble_stays_inside_narrow_screens() {
+        let text = "Tiens, c'est pour toi, tout juste démoulé. C'est une très bonne journée.";
+        for width in [24, 40, 80] {
+            for speaker_x in [0, width / 2, width - 1] {
+                let (rows, x, y) =
+                    bubble_at(text, "[Entrée] suite", (width, 30), Some((speaker_x, 25)));
+                assert!(y >= 2);
+                for row in &rows {
+                    for (column, piece, _) in row {
+                        let end = x + column + piece.chars().count() as u16;
+                        assert!(end <= width, "{width} {speaker_x}: {piece}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -750,7 +1335,7 @@ mod tests {
             let width = frame.fit(MAX_BOX_WIDTH.min(80 - 4));
             let inner = frame.inner_width(width);
             let lines = wrap(body, inner);
-            for row in frame_rows(frame, title, &lines, footer, width) {
+            for row in frame_rows(frame, title, &lines, &[], footer, width) {
                 for (column, text, _) in &row {
                     let end = usize::from(*column) + text.chars().count();
                     assert!(end <= usize::from(width), "{frame:?}: {text}");
@@ -760,5 +1345,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_chevrons_go_back_and_forth_one_column_off_the_box_at_mid_height() {
+        let area = BoxArea {
+            x: 7,
+            y: 4,
+            width: 66,
+            height: 21,
+        };
+        assert_eq!(chevron_cell(area, Side::Right, 80, 0), Some((74, 14)));
+        assert_eq!(chevron_cell(area, Side::Right, 80, 1), Some((75, 14)));
+        assert_eq!(chevron_cell(area, Side::Right, 80, 2), Some((74, 14)));
+        assert_eq!(chevron_cell(area, Side::Left, 80, 0), Some((5, 14)));
+        assert_eq!(chevron_cell(area, Side::Left, 80, 1), Some((4, 14)));
+    }
+
+    #[test]
+    fn test_chevrons_hide_without_room_beside_the_box() {
+        let area = |x, width| BoxArea {
+            x,
+            y: 2,
+            width,
+            height: 9,
+        };
+        assert_eq!(chevron_cell(area(3, 14), Side::Right, 20, 1), Some((19, 6)));
+        assert_eq!(chevron_cell(area(2, 16), Side::Right, 20, 0), None);
+        assert_eq!(chevron_cell(area(3, 14), Side::Left, 20, 1), Some((0, 6)));
+        assert_eq!(chevron_cell(area(2, 16), Side::Left, 20, 0), None);
     }
 }

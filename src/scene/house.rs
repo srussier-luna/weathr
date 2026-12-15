@@ -1,6 +1,7 @@
+use crate::real_time;
 use crate::render::TerminalRenderer;
 use crate::scene::tree::Tree;
-use chrono::{Local, Timelike};
+use chrono::Timelike;
 use crossterm::style::Color;
 use std::io;
 use std::ops::Range;
@@ -190,6 +191,20 @@ impl House {
         }
     }
 
+    pub fn roof_seat(&self, columns: Range<u16>) -> Option<u16> {
+        let roof = &self.get_ascii()[..=self.eave_row() as usize];
+        columns
+            .filter_map(|x| {
+                roof.iter().position(|line| {
+                    line.as_bytes()
+                        .get(x as usize)
+                        .is_some_and(|&ch| ch != b' ')
+                })
+            })
+            .max()
+            .map(|row| row.saturating_sub(1) as u16)
+    }
+
     pub fn eave(&self) -> (u16, Range<u16>) {
         let row = self.eave_row();
         let line = self.get_ascii()[row as usize];
@@ -261,7 +276,7 @@ impl House {
         } else {
             Color::DarkMagenta
         };
-        let now = Local::now();
+        let now = real_time::now();
         let minutes_since_evening =
             (now.hour() * 60 + now.minute() + 24 * 60 - EVENING_START_MINUTES) % (24 * 60);
         let grass_color = if is_day {
@@ -373,6 +388,15 @@ mod tests {
             assert!(y > house.eave_row());
             let row = ascii[y as usize];
             assert!(matches!(&row[x as usize..=x as usize], "[" | "_"));
+        }
+    }
+
+    #[test]
+    fn test_roof_seat_without_roof_is_none() {
+        for house in [House::for_terminal(80, 24), House::for_terminal(200, 40)] {
+            let (peak_x, _) = house.peak();
+            assert!(house.roof_seat(peak_x..peak_x + 1).is_some());
+            assert_eq!(house.roof_seat(500..505), None);
         }
     }
 }

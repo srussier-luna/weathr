@@ -39,6 +39,7 @@ mod tests {
     use crate::progress::Progress;
     use crate::story::clock::StoryClock;
     use chrono::NaiveDate;
+    use std::collections::BTreeSet;
 
     fn has_line(view: &View, expected: &str) -> bool {
         view.lines
@@ -60,6 +61,8 @@ mod tests {
                 reading_day: 3,
                 is_secret_unlocked: false,
                 riddle_input: None,
+                diet_draft: &BTreeSet::new(),
+                from_courrier: false,
             };
             NightPostscript::new(VillageLetter::new(2, 3, "3/10".to_string())).compose(&ctx)
         };
@@ -82,6 +85,8 @@ mod tests {
                 reading_day: 50,
                 is_secret_unlocked,
                 riddle_input: None,
+                diet_draft: &BTreeSet::new(),
+                from_courrier: false,
             };
             NightPostscript::new(VillageLetter::new(
                 main,
