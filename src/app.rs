@@ -32,6 +32,7 @@ use crate::story::content::recipes::{
 };
 use crate::story::content::tabs::{self, Tab};
 use crate::story::content::{self, ReadContext};
+use crate::story::knocking_card::{self, KnockingCard};
 use crate::story::postman_note::{self, MailStep, OpenMail};
 use crate::story::reach::{launch_reach, settle};
 use crate::story::sources::{self, Recipes};
@@ -879,6 +880,7 @@ enum Overlay {
     RereadAdventDay(usize),
     Settings(usize),
     TarotCard,
+    KnockingCard,
     Welcome(Step),
     Invocation(invocation::Step),
     SantaNote,
@@ -923,6 +925,7 @@ pub struct App {
     progress: Progress,
     arcanes: ArcanePost,
     tarot_card: TarotCard,
+    knocking_card: KnockingCard,
     letters: Vec<Letter>,
     clock: StoryClock,
     timeline: Timeline,
@@ -1061,6 +1064,7 @@ impl App {
             ArcanePost::saved(&progress)
         };
         let tarot_card = TarotCard::saved(&progress);
+        let knocking_card = KnockingCard::saved(&progress);
         let release_notes = notes_on_launch(&mut progress, release_notes::load(), launch);
         let shows_welcome = welcome_on_launch(&progress, launch);
         if shows_welcome {
@@ -1120,6 +1124,7 @@ impl App {
             progress,
             arcanes,
             tarot_card,
+            knocking_card,
             letters,
             clock,
             timeline,
@@ -1259,12 +1264,21 @@ impl App {
         {
             self.save_tarot_card();
         }
-        self.animations
-            .set_tarot_card(self.tarot_card == TarotCard::InGrass);
+        if self.knocking_card.appear(now, &self.progress) {
+            self.save_knocking_card();
+        }
+        self.animations.set_tarot_card(
+            self.tarot_card == TarotCard::InGrass || self.knocking_card == KnockingCard::InGrass,
+        );
     }
 
     fn save_tarot_card(&mut self) {
         self.tarot_card.write_to(&mut self.progress);
+        self.progress.save();
+    }
+
+    fn save_knocking_card(&mut self) {
+        self.knocking_card.write_to(&mut self.progress);
         self.progress.save();
     }
 
@@ -1698,6 +1712,7 @@ impl App {
     fn press_option(&mut self, option: u8) {
         if let Some(Overlay::Arcane(number)) = self.overlay {
             if self.arcanes.answer(number, option) {
+                self.arcanes.finish(real_time::now().date_naive());
                 self.save_arcanes();
             }
             return;
@@ -1957,6 +1972,18 @@ impl App {
                 self.riddle_input.as_deref(),
                 self.arcanes
                     .next_passage(&self.clock, real_time::now().naive_local()),
+                self.is_tarot_card_cold,
+            ),
+            Some(Overlay::KnockingCard) => content::second_trail::knocking_card_view(
+                knocking_card::was_kept(&self.progress),
+                self.riddle_input.as_deref(),
+                self.progress
+                    .is_second_secret_unlocked()
+                    .then(|| {
+                        self.arcanes
+                            .next_passage(&self.clock, real_time::now().naive_local())
+                    })
+                    .flatten(),
                 self.is_tarot_card_cold,
             ),
             Some(Overlay::Calendar(selected)) => {
@@ -2262,6 +2289,12 @@ impl App {
     }
 
     fn pick_up(&mut self) {
+        if self.knocking_card.pick_up() {
+            self.save_knocking_card();
+            self.overlay = Some(Overlay::KnockingCard);
+            return;
+        }
+
         if self.tarot_card.pick_up() {
             self.save_tarot_card();
             self.overlay = Some(Overlay::TarotCard);
@@ -2317,6 +2350,9 @@ impl App {
         } else if self.tarot_card.is_riddle_open(&self.arcanes) {
             self.overlay = Some(Overlay::TarotCard);
             self.riddle_input = Some(String::new());
+        } else if self.knocking_card.is_riddle_open(&self.progress) {
+            self.overlay = Some(Overlay::KnockingCard);
+            self.riddle_input = Some(String::new());
         }
     }
 
@@ -2340,6 +2376,16 @@ impl App {
         let Some(input) = self.riddle_input.take() else {
             return;
         };
+        if matches!(self.overlay, Some(Overlay::KnockingCard)) {
+            let today = real_time::now().date_naive();
+            if self.knocking_card.answer(&input, &mut self.progress, today) {
+                self.progress.save();
+            } else {
+                self.is_tarot_card_cold = true;
+                self.riddle_input = Some(String::new());
+            }
+            return;
+        }
         let week = self
             .gazette_week()
             .or_else(|| self.latest_gazette_week())

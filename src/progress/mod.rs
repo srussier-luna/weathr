@@ -205,6 +205,14 @@ pub struct Progress {
     pub tarot_card_picked: bool,
     #[serde(default)]
     pub invocation_seen: bool,
+    #[serde(default)]
+    arcanes_finished_on: Option<String>,
+    #[serde(default)]
+    pub knocking_card_appeared: bool,
+    #[serde(default)]
+    pub knocking_card_picked: bool,
+    #[serde(default)]
+    second_secret_unlocked_on: Option<String>,
 }
 
 impl Progress {
@@ -508,6 +516,28 @@ impl Progress {
     pub fn set_arcane_answers(&mut self, answers: &[u8]) {
         self.arcane_answers = answers.to_vec();
     }
+
+    pub fn arcanes_finished_date(&self) -> Option<NaiveDate> {
+        self.arcanes_finished_on.as_deref().and_then(parse_date)
+    }
+
+    pub fn set_arcanes_finished_date(&mut self, date: Option<NaiveDate>) {
+        self.arcanes_finished_on = date.map(format_date);
+    }
+
+    pub fn second_secret_unlocked_date(&self) -> Option<NaiveDate> {
+        self.second_secret_unlocked_on
+            .as_deref()
+            .and_then(parse_date)
+    }
+
+    pub fn is_second_secret_unlocked(&self) -> bool {
+        self.second_secret_unlocked_date().is_some()
+    }
+
+    pub fn set_second_secret_unlocked_date(&mut self, date: Option<NaiveDate>) {
+        self.second_secret_unlocked_on = date.map(format_date);
+    }
 }
 
 pub(crate) fn progress_path() -> Option<PathBuf> {
@@ -761,6 +791,26 @@ mod tests {
         let saved = serde_json::to_string(&progress).unwrap();
         let loaded: Progress = serde_json::from_str(&saved).unwrap();
         assert!(loaded.invocation_seen);
+    }
+
+    #[test]
+    fn test_second_secret_dates_round_trip_and_start_empty() {
+        let mut progress: Progress =
+            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":80}"#).unwrap();
+        assert_eq!(progress.arcanes_finished_date(), None);
+        assert!(!progress.knocking_card_appeared);
+        assert!(!progress.knocking_card_picked);
+        assert!(!progress.is_second_secret_unlocked());
+
+        let finished = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        let unlocked = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        progress.set_arcanes_finished_date(Some(finished));
+        progress.set_second_secret_unlocked_date(Some(unlocked));
+        let saved = serde_json::to_string(&progress).unwrap();
+        let loaded: Progress = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.arcanes_finished_date(), Some(finished));
+        assert_eq!(loaded.second_secret_unlocked_date(), Some(unlocked));
+        assert!(loaded.is_second_secret_unlocked());
     }
 
     #[test]

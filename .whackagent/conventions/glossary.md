@@ -22,6 +22,7 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Carte postale | carte | | `City` | de Sam en voyage, une ville par carte |
 | Ville | | | `location.city` | ville du joueur, détectée ou choisie dans les Réglages → [[weather]] |
 | Carte de tarot | Arcane sans numéro | | `TarotCard` | carte violette du secret : apparaît au jardin après minuit, porte l'énigme qui débloque l'Arcano-Facteur → [[mail]] |
+| Arcane qui frappe | carte qui frappe | | `KnockingCard` | la carte sans numéro, revenue une semaine après la saison 1 : tombe au jardin après minuit, porte l'énigme qui débloque le second secret → [[mail]] |
 | Personnage mystérieux | | | `MYSTERY_RUMORS`, `mystery_allusion` | sujet des rumeurs et allusions du secret avant son déblocage → [[mail]] |
 | Nuage | | | `Cloud` | traverse le ciel de gauche à droite ; blanc ciel clair, gris clair Éclaircies, gris foncé sinon → [[animation]] |
 | Position auto | détection auto | | `location.auto` | Ville détectée seule : CoreLocationCLI, cache, puis IP → [[weather]] |

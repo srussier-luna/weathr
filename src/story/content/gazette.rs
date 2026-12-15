@@ -1,4 +1,5 @@
 use super::chronicles::{ADS, RIDDLES, RUMORS};
+use super::second_trail;
 use super::secret_trail::second_rumor;
 use super::{
     INPUT_FOOTER, LETTER_FOOTER, MONTHS, MailContent, REREAD_LETTER_FOOTER, ReadContext, text,
@@ -46,7 +47,12 @@ impl MailContent for Gazette {
             Line::Blank,
             text(format!("Les échos : {}", RUMORS[week % RUMORS.len()])),
         ]);
-        lines.extend(second_rumor(ctx.reading_day, week, ctx.is_secret_unlocked).map(text));
+        let start_day = second_trail::start_day(ctx.progress, ctx.clock);
+        lines.extend(
+            second_trail::pocket_rumor(ctx.reading_day, week, start_day)
+                .or_else(|| second_rumor(ctx.reading_day, week, ctx.is_secret_unlocked))
+                .map(text),
+        );
         lines.extend([
             Line::Blank,
             text(format!(
