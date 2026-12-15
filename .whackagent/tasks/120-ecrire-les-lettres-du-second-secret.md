@@ -269,3 +269,165 @@ D = +1 déplier · C = +1 contenir. Variantes dans l'Arcane suivante, voix de so
 - Signature : « Le Monde, le contenant et le contenu — porté par l'Arcano-Facteur ».
 - Question (hors variable) : « Le soir, tu laisses la fenêtre allumée, ou tu tires le rideau ? » [1] « Je la laisse allumée » · [2] « Je tire le rideau ». Une phrase d'adieu par fin et par réponse.
 - Illustration : un monde rond dans un rectangle aux coins arrondis, lui-même dans le monde.
+
+#### 3. Écriture — lot 1 (intro, n° 1 à 7, à relire)
+
+Étapes 1 et 2 validées le 2026-12-15. Précision n° 6 : la terre du royaume a des plis, « comme une vieille carte » (dit dans la lettre). Brouillon en espaces ordinaires ; U+202F posées à l'intégration.
+
+**Introduction — l'Arcano-Facteur**
+```
+Bonsoir. Je croyais ma tournée finie.
+{Fin A} J'ai essayé mon pouvoir d'une porte par nuit sur ta carte. Elle ne s'ouvre pas de ce côté.
+{Fin B} J'étais en voyage, après les seuils. Les seuils, ça vous rattrape.
+{gardée} La carte sans numéro que tu as gardée frappe, la nuit. Trois petits coups.
+{reposée} La carte sans numéro que tu as reposée dans l'herbe est revenue sur ton seuil. Elle frappe, la nuit.
+Et des lettres arrivent d'un endroit que je ne trouve sur aucune carte.
+Vingt et une encore, une par soir, à condition de répondre.
+Je ne lis toujours pas le courrier. Celui-là pèse plus lourd que son enveloppe.
+Avec mes respects, l'Arcano-Facteur.
+```
+
+**n° 1 · Le Bateleur**
+```
+      .-----.
+      |_____|
+     /\     |
+    /  \    |
+   | [] |   |
+   |____|___|
+```
+```
+Bonsoir, toi, derrière la Lune Carrée.
+Je fabrique des petits mondes en bocal. Un village, un lac, trois nuages, un couvercle.
+Hier, mon dernier bocal était plus grand dedans que tout mon atelier.
+Je suis entré chercher mon chapeau. Je suis ressorti trois heures plus tard, sans chapeau.
+Son couvercle a des coins arrondis. Je ne fais jamais de coins arrondis.
+Le Vieux dit que ce n'est rien : tout grandit un peu, en ce moment, même le royaume.
+Ce soir encore, trois petits coups, de l'autre côté du ciel. Personne n'ouvre : il n'y a pas de porte.
+Sous ta lumière, une boîte aux lettres a poussé. Alors j'écris.
+Le Bateleur, fabricant de petits mondes
+```
+Question : « Le bocal grandit encore. Je perce le couvercle pour qu'il respire, ou je le visse bien ? » [1] Percer le couvercle · [2] Le visser bien
+
+**n° 2 · La Papesse**
+```
+   _____ _____
+  |     |     |__
+  | ~~~ | ~~~ |  )
+  | ~~~ | ~~~ |  )
+  |_____|_____|__)
+```
+```
+Bonsoir. Je tiens l'Atlas du royaume, et l'Atlas ne tient plus.
+{[1] Le bocal percé du Bateleur souffle un petit vent. Il sent la pluie d'un pays qu'on n'a pas.}
+{[2] Le bocal vissé du Bateleur tourne la nuit, comme une toupie. On l'entend d'ici.}
+Chaque semaine, je redessine les chemins : ils rallongent tous un peu.
+Cette nuit, une page s'est ajoutée toute seule à la fin. Blanche, avec des coins arrondis.
+Ici, rien n'a de numéro. C'est le Vieux qui coud des numéros sur nos lettres, pour qu'elles partent.
+L'Atlas pèse plus lourd chaque matin. Je l'ai pesé. Deux fois.
+Je garde les secrets du royaume. Celui-là, je ne sais pas où le ranger.
+La Papesse, archiviste de l'Atlas
+```
+Question : « La page blanche : je la retire, pour que l'Atlas reste comme avant, ou je l'ajoute ? » [1] La retirer · [2] L'ajouter
+
+**n° 3 · L'Impératrice**
+```
+     /\_______/\
+    / |   |   | \
+   |  (~~~~~~~)  |
+   | (  ~~~~~  ) |
+   |__(_______)__|
+```
+```
+Bonsoir. Je suis jardinière, et ma courge a un problème de taille.
+{[1] La page blanche, retirée de l'Atlas, est revenue sous ma porte, pliée en quatre.}
+{[2] La nouvelle page de l'Atlas porte déjà un chemin. Il mène à ma serre.}
+Elle dépasse la serre de partout, et la serre n'a pas une fêlure. Elle pousse vers l'intérieur.
+Mes graines germent avant que je les sème. Je les trouve dans ma poche, déjà vertes.
+Ce matin, j'ai rapiécé le manteau du Vieux. Même violet que le ciel, même trame.
+Il m'a dit merci, puis : « C'est drôle, je ne me rappelle pas l'avoir acheté. »
+L'Impératrice, jardinière du royaume
+```
+Question : « Ma courge ne tient plus dans la serre. Je démonte la serre, ou je taille la courge ? » [1] Démonter la serre · [2] Tailler la courge
+
+**n° 4 · L'Empereur**
+```
+      _/\_/\_/\_
+     |  o  o  o |
+     |__________|
+  |''''|''''|''''|''''|
+```
+```
+Bonsoir. Ici le Roi des Mesures. Je fixe la taille officielle des choses.
+{[1] Depuis qu'on a démonté la serre, la courge pousse dans la rue. Elle a dépassé ma statue.}
+{[2] La courge taillée a repoussé dans la nuit, exactement à la même taille.}
+Le mètre-étalon est plus long chaque matin. Je le mesure avec lui-même : ça ne règle rien.
+Mon horloge royale, je la règle sur ta Lune Carrée. Elle s'allume toujours à la même heure.
+Mes cartes du royaume se replient seules dans leur étui. J'ai cru à un courant d'air.
+Ma couronne me va toujours. Ma tête a grandi, pourtant. Enfin, je crois.
+J'ai rédigé un décret : « Tout reste à sa taille. » Il ne manque que mon sceau.
+L'Empereur, Roi des Mesures
+```
+Question : « Je promulgue le décret, ou je le déchire ? » [1] Le promulguer · [2] Le déchirer
+
+**n° 5 · Le Pape**
+```
+        _|_
+       /   \
+      /     \
+     /_______\
+         o
+  ___/\___/\/\___
+```
+```
+Bonsoir. Je suis le Crieur. Quand le Vieux a une idée, c'est moi qui l'annonce.
+{[1] Le décret du Roi est affiché : tout doit rester à sa taille. L'affiche a grandi depuis.}
+{[2] Le Roi a déchiré son décret. Chaque morceau fait la taille de l'ancien.}
+Ce matin, le sol a tremblé. Une heure après, le Vieux a dit : « J'ai une idée : on part vers la mer. »
+J'ai relu mon cahier. Le sol tremble toujours avant. Jamais après.
+Nous sommes partis vers la mer. Elle était plus loin qu'annoncé. Tout est plus loin qu'annoncé.
+J'ai demandé au Vieux comment était la mer, avant. Il ne se souvient d'aucun avant.
+Ma cloche sonne juste. C'est l'ordre des choses qui sonne faux.
+Le Pape, Crieur des idées du Vieux
+```
+Question : « Je crie partout que le sol a eu l'idée avant lui, ou je me tais ? » [1] Le crier · [2] Me taire
+
+**n° 6 · Les Amoureux**
+```
+   /\         /\
+  /  \       /  \
+  |[]|  x x  |[]|
+  |__|_/x x\_|__|
+```
+```
+Bonsoir. On t'écrit à deux. On n'est pas d'accord sur la première phrase.
+{[1] Le Crieur a crié que le sol avait eu l'idée avant le Vieux. Le Vieux a ri. Le sol, non.}
+{[2] Le Crieur n'a rien dit. Il fait la tête depuis, et sa cloche aussi.}
+Chez nous, la terre a des plis, comme une vieille carte. On habite chacun d'un côté du même.
+Avant, on se passait le sel par-dessus. Depuis que tout grandit, le pli est devenu un vallon.
+Hier, c'était notre mariage. Le Vieux était témoin. Son ombre tombait du mauvais côté.
+Au moment du oui, trois petits coups. Tout le monde s'est tourné vers la porte. Personne.
+La bague tient dans nos deux mains à la fois. On ne cherche plus à comprendre.
+Les Amoureux, le passeur et la lavandière
+```
+Question : « Nous recousons le pli pour nous rapprocher, ou nous bâtissons un pont sur le vallon ? » [1] Recoudre le pli · [2] Bâtir un pont
+
+**n° 7 · Le Chariot**
+```
+   ________
+  |  |  |  |___
+  |  | =|==|  _\__
+  |  |  |  |_|____|
+  |__|__|__| O    O
+```
+```
+Bonsoir. Je conduis la diligence. Ma tournée prenait un jour, elle en prend trois.
+{[1] Le pli est recousu. Les mariés se font signe d'une fenêtre à l'autre.}
+{[2] On a bâti un pont sur le nouveau vallon. Il rallonge un peu chaque nuit.}
+Mardi, j'étais en retard. J'ai coupé par une armoire.
+Je suis entré au château. Je suis ressorti à l'autre bout du royaume, poussiéreux, mais à l'heure.
+Mes chevaux reconnaissent des routes qu'ils n'ont jamais prises.
+Au bout de la grand-route, il y a toujours un peu plus de route. Personne n'est allé voir.
+Le Chariot, cocher de la diligence
+```
+Question : « Je pousse jusqu'au bout de la route pour voir où elle s'arrête, ou je fais demi-tour ? » [1] Aller au bout · [2] Faire demi-tour
