@@ -32,7 +32,7 @@ use crate::story::content::neighbours_note::NeighboursNote;
 use crate::story::content::recipes::{
     Diet, diet_for_key, diet_ids, diets_from_ids, has_every_recipe, toggle_diet,
 };
-use crate::story::content::tabs::{self, Tab};
+use crate::story::content::tabs::{self, Season, Tab};
 use crate::story::content::{self, ReadContext};
 use crate::story::knocking_card::{self, KnockingCard};
 use crate::story::postman_note::{self, MailStep, OpenMail};
@@ -1772,6 +1772,14 @@ impl App {
             }
             return;
         }
+        if let Some(Overlay::Index { tab, .. }) = self.overlay {
+            if let Some(season) = Season::from_key(key)
+                && let Some(tab) = tabs::season_tab(&self.courrier(), tab, season)
+            {
+                self.overlay = Some(self.index_on(tab));
+            }
+            return;
+        }
         match key {
             '1' => self.press_option(1),
             '2' => self.press_option(2),
@@ -3450,14 +3458,14 @@ mod tests {
     fn test_only_a_letter_opened_from_the_courrier_ignores_the_mail_key() {
         assert!(is_reread(Some(Overlay::Letter {
             index: 2,
-            from: Some((Tab::Letters, 1)),
+            from: Some((Tab::Letters(Season::One), 1)),
         })));
         assert!(!is_reread(Some(Overlay::Letter {
             index: 2,
             from: None,
         })));
         assert!(!is_reread(Some(Overlay::Index {
-            tab: Tab::Letters,
+            tab: Tab::Letters(Season::One),
             selected: 1,
         })));
         assert!(!is_reread(None));
@@ -3472,17 +3480,18 @@ mod tests {
             (4, Entry::Main(2)),
             (9, Entry::Main(3)),
         ];
-        let (selected, _) = tabs::entry_beside(&read, Tab::Letters, 1, 1).unwrap();
-        let (selected, index) = tabs::entry_beside(&read, Tab::Letters, selected, 1).unwrap();
+        let (selected, _) = tabs::entry_beside(&read, Tab::Letters(Season::One), 1, 1).unwrap();
+        let (selected, index) =
+            tabs::entry_beside(&read, Tab::Letters(Season::One), selected, 1).unwrap();
         assert_eq!(index, 4);
 
         assert!(matches!(
             closed_overlay(Some(Overlay::Letter {
                 index,
-                from: Some((Tab::Letters, selected)),
+                from: Some((Tab::Letters(Season::One), selected)),
             })),
             Some(Overlay::Index {
-                tab: Tab::Letters,
+                tab: Tab::Letters(Season::One),
                 selected: 3
             })
         ));
@@ -3693,7 +3702,7 @@ mod tests {
         let switched = index_opening(
             &read,
             &advent,
-            tabs::switch_tab(&read, advent.len(), Tab::Letters, 1),
+            tabs::switch_tab(&read, advent.len(), Tab::Letters(Season::One), 1),
         );
 
         for overlay in [opened, switched] {
@@ -3707,9 +3716,9 @@ mod tests {
             assert_eq!(advent[selected], Delivery::InPerson(date(2026, 12, 4)));
         }
         assert!(matches!(
-            index_opening(&read, &advent, Tab::Letters),
+            index_opening(&read, &advent, Tab::Letters(Season::One)),
             Overlay::Index {
-                tab: Tab::Letters,
+                tab: Tab::Letters(Season::One),
                 selected: 1
             }
         ));
@@ -3892,7 +3901,7 @@ mod tests {
         assert_eq!(
             open_mail_item(Some(Overlay::Letter {
                 index: 3,
-                from: Some((Tab::Letters, 0))
+                from: Some((Tab::Letters(Season::One), 0))
             })),
             None
         );

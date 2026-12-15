@@ -13,7 +13,7 @@ use crate::story::content::letters::answered_choices;
 use crate::story::content::neighbours_note::{self, NeighboursNote};
 use crate::story::content::recipes::{Diet, RECIPES, diet_labels};
 use crate::story::content::santa_note;
-use crate::story::content::tabs::{self, Tab};
+use crate::story::content::tabs::{self, Season, Tab};
 use crate::story::content::{
     self, MONTHS, ReadContext, day_and_month, diet_checklist, postcard_lines, postcard_title, text,
 };
@@ -25,6 +25,8 @@ use std::path::Path;
 
 const INDEX_FOOTER: &str =
     "[←] [→] onglets  [↑] [↓] choisir  [Entrée] relire  [l] ou [Echap] fermer";
+const SEASONS_INDEX_FOOTER: &str =
+    "[←] [→] onglets  [1] [2] saison  [↑] [↓] choisir  [Entrée] relire  [l] ou [Echap] fermer";
 const ALBUM_FOOTER: &str = "[<] [>] pages  [a] ou [Echap] fermer";
 const ANSWERS_FOOTER: &str =
     "[↑] [↓] choisir  [1] [2] changer  [<] [>] pages  [a] ou [Echap] fermer";
@@ -76,9 +78,14 @@ pub fn index_view(
             )
         }
     };
+    let seasons = match tab {
+        Tab::Letters(current) => season_bar(&tabs::letter_seasons(read_entries), current),
+        _ => None,
+    };
     let mut lines = Vec::new();
     if count > 0 {
         lines.push(Line::Preformatted(tab_bar(read_entries, advent.len(), tab)));
+        lines.extend(seasons.clone().map(Line::Preformatted));
         lines.push(Line::Blank);
     }
     let rows = rows.saturating_sub(lines.len()).max(1);
@@ -95,16 +102,38 @@ pub fn index_view(
     View {
         title: format!("Lettres reçues ({})", read_entries.len()),
         lines,
-        footer: INDEX_FOOTER.to_string(),
+        footer: if seasons.is_some() {
+            SEASONS_INDEX_FOOTER
+        } else {
+            INDEX_FOOTER
+        }
+        .to_string(),
         frame: INDEX_FRAME,
     }
+}
+
+/// Second row of the Lettres tab, once a second season has a read Lettre.
+fn season_bar(seasons: &[Season], current: Season) -> Option<String> {
+    (seasons.len() > 1).then(|| {
+        seasons
+            .iter()
+            .map(|&season| {
+                if season == current {
+                    format!("[{}]", season.label())
+                } else {
+                    season.label().to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("  ")
+    })
 }
 
 fn tab_bar(read_entries: &[(usize, Entry)], advent_count: usize, current: Tab) -> String {
     tabs::visible_tabs(read_entries, advent_count)
         .into_iter()
         .map(|tab| {
-            if tab == current {
+            if tabs::same_slot(tab, current) {
                 format!("[{}]", tab.label())
             } else {
                 tab.label().to_string()
@@ -759,6 +788,15 @@ mod tests {
     }
 
     #[test]
+    fn test_season_row_shows_only_with_two_seasons() {
+        assert_eq!(season_bar(&[Season::One], Season::One), None);
+        assert_eq!(
+            season_bar(&[Season::One, Season::Two], Season::Two).as_deref(),
+            Some("Saison 1  [Saison 2]")
+        );
+    }
+
+    #[test]
     fn test_help_lists_the_inventory_once_an_item_is_held() {
         let has_inventory = |is_held| {
             help_view(&Unlocks::default(), false, false, is_held, false)
@@ -781,7 +819,7 @@ mod tests {
         let mut out = format!("opens: {opened}\n");
         out.push_str(&render(&index_view(
             read,
-            Tab::Letters,
+            Tab::Letters(Season::One),
             0,
             200,
             &save.context(12),
@@ -854,11 +892,23 @@ mod tests {
     fn test_received_days_leave_the_timeline_tabs_unchanged() {
         let mut save = SavedGame::load();
         let read = save.timeline.first_mail(10);
-        let before = render(&index_view(read, Tab::Letters, 0, 200, &save.context(12)));
+        let before = render(&index_view(
+            read,
+            Tab::Letters(Season::One),
+            0,
+            200,
+            &save.context(12),
+        ));
         assert!(!before.contains("Avent"));
         save.progress.receive_chocolutin_visit(2026, 2);
         let read = save.timeline.first_mail(10);
-        let after = render(&index_view(read, Tab::Letters, 0, 200, &save.context(12)));
+        let after = render(&index_view(
+            read,
+            Tab::Letters(Season::One),
+            0,
+            200,
+            &save.context(12),
+        ));
 
         assert_eq!(after.replace("  Avent", ""), before);
     }
@@ -874,10 +924,16 @@ mod tests {
         let save = SavedGame::load();
         let read = save.timeline.first_mail(10);
         let context = save.context(12);
-        let plain = render(&index_view(read, Tab::Letters, 0, 20, &context));
+        let plain = render(&index_view(
+            read,
+            Tab::Letters(Season::One),
+            0,
+            20,
+            &context,
+        ));
         let full = render(&full_box_index_view(
             read,
-            Tab::Letters,
+            Tab::Letters(Season::One),
             0,
             20,
             200,
@@ -985,7 +1041,15 @@ mod tests {
         let read = save.timeline.first_mail(10);
         let context = save.context(12);
         let (rows, width) = (12, 30);
-        let view = full_box_index_view(read, Tab::Letters, 0, rows, width, &context, day(10, 31));
+        let view = full_box_index_view(
+            read,
+            Tab::Letters(Season::One),
+            0,
+            rows,
+            width,
+            &context,
+            day(10, 31),
+        );
 
         assert!(overlay::lay_out(&view.lines, width).len() <= rows);
         assert!(render(&view).contains("pre: >"));
