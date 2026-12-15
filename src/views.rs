@@ -31,6 +31,7 @@ const ANSWERS_FOOTER: &str =
 const BOTTLE_FOOTER: &str = "[Echap] fermer";
 const HOLIDAY_BOX_FOOTER: &str = "[Echap] fermer";
 const BADGE_CARD_FOOTER: &str = "[Entrée] ou [Echap] fermer";
+const PLACES_FOOTER: &str = "[↑] [↓] choisir  [Entrée] y aller  [p] ou [Echap] fermer";
 const HELP_FOOTER: &str = "[h] ou [Echap] fermer";
 const SETTINGS_FOOTER: &str = "[↑] [↓] choisir  [<] [>] changer  [s] ou [Echap] fermer";
 const SETTINGS_LABEL_WIDTH: usize = 18;
@@ -257,6 +258,7 @@ pub fn help_view(
     has_gazette: bool,
     is_december: bool,
     has_inventory: bool,
+    has_places: bool,
 ) -> View {
     let pick_up = match (unlocks.found_objects, unlocks.bottles) {
         (true, true) => Some("ramasser un objet ou une bouteille"),
@@ -274,6 +276,7 @@ pub fn help_view(
         Some(("[a]", "album des souvenirs")),
         Some(("[b]", "badges")),
         has_inventory.then_some(("[i]", "inventaire")),
+        has_places.then_some(("[p]", "aller ailleurs")),
         is_december.then_some(("[v]", "calendrier de l'Avent")),
         Some(("[s]", "réglages")),
         Some(("[h]", "cette aide")),
@@ -296,6 +299,15 @@ pub fn help_view(
         title: "Commandes".to_string(),
         lines,
         footer: HELP_FOOTER.to_string(),
+        frame: Frame::Plain,
+    }
+}
+
+pub fn places_view(lines: &[String]) -> View {
+    View {
+        title: "Lieux".to_string(),
+        lines: lines.iter().cloned().map(Line::Preformatted).collect(),
+        footer: PLACES_FOOTER.to_string(),
         frame: Frame::Plain,
     }
 }
@@ -737,7 +749,7 @@ mod tests {
     #[test]
     fn test_help_lists_the_calendar_only_in_december() {
         let has_calendar = |is_december| {
-            help_view(&Unlocks::default(), false, is_december, false)
+            help_view(&Unlocks::default(), false, is_december, false, false)
                 .lines
                 .iter()
                 .any(|line| matches!(line, Line::Preformatted(text) if text.starts_with("[v]")))
@@ -749,7 +761,7 @@ mod tests {
     #[test]
     fn test_help_lists_the_inventory_once_an_item_is_held() {
         let has_inventory = |is_held| {
-            help_view(&Unlocks::default(), false, false, is_held)
+            help_view(&Unlocks::default(), false, false, is_held, false)
                 .lines
                 .iter()
                 .any(|line| matches!(line, Line::Preformatted(text) if text.starts_with("[i]")))

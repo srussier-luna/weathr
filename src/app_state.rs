@@ -15,6 +15,7 @@ pub struct AppState {
     pub displayed_clock: String,
     pub story_day: usize,
     pub demo_label: Option<String>,
+    pub place_label: Option<String>,
     pub is_mail_waiting: bool,
     /// Village mail all read, an Arcane still unread: `c` glows violet.
     pub is_arcane_waiting: bool,
@@ -48,6 +49,7 @@ impl AppState {
             displayed_clock: String::new(),
             story_day: 1,
             demo_label: None,
+            place_label: None,
             is_mail_waiting: false,
             is_arcane_waiting: false,
             umbrella: None,
@@ -158,6 +160,11 @@ impl AppState {
 
     pub fn set_demo_label(&mut self, label: Option<String>) {
         self.demo_label = label;
+        self.weather_info_needs_update = true;
+    }
+
+    pub fn set_place_label(&mut self, label: Option<String>) {
+        self.place_label = label;
         self.weather_info_needs_update = true;
     }
 
