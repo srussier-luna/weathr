@@ -21,6 +21,7 @@ created: 2026-12-15
   6. **Rôle du joueur** : la fenêtre s'est ouverte quand le joueur a répondu à la première lettre de la saison 1 (vrai quel que soit le choix sur la carte). Les coups frappés de l'intérieur, c'est le royaume qui frappe à cette fenêtre.
   7. **Livraison** : même facteur du soir, même onglet Arcanes, numéros 1 à 21 avec le titre de la saison, même cadre Nuit étoilée ; seules les illustrations changent.
   8. **Méthode et forme** identiques à #116 : architecture → tableau des 21 Arcanes → écriture par lots (1–7, 8–14, 15–21 + fins) → intégration → tests, chaque étape validée par l'utilisateur·rice. 6 à 10 lignes courtes par Arcane, `tu`, 80 colonnes, [1] / [2] non moraux, une phrase variable dans l'Arcane suivante, variable cachée cumulée, égalité tranchée par le n° 20, réponses dans `Progress` (`#[serde(default)]`), typographie U+202F.
+- **Branchement #119** (PR #238, branche `claude/project-thread-965uwg`) : Progress expose `second_secret_unlocked_on`, `second_secret_unlocked_date()`, `is_second_secret_unlocked()` ; et `arcanes_finished_on` posé par `ArcanePost::finish(today)` à la réponse de la dernière Arcane. ArcanePost multi-saison : garder `arcanes_finished_on` pour la saison 1 (la piste compte 7 jours depuis). Intégration à partir de la sprint une fois #238 fusionnée.
 - Hors périmètre : piste et déblocage (#119), saison 1 (#116), Badge.
 
 ## Acceptance criteria
