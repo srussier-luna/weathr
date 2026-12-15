@@ -62,6 +62,7 @@ pub struct ArcanePost {
     received_on: Vec<NaiveDate>,
     read: usize,
     passed_on: Option<NaiveDate>,
+    answers: Vec<u8>,
     first_number: usize,
     count: usize,
     in_memory: bool,
@@ -74,6 +75,7 @@ impl ArcanePost {
             received_on: progress.arcanes_received_dates(),
             read: progress.arcanes_read,
             passed_on: progress.arcanes_passed_date(),
+            answers: progress.arcane_answers().to_vec(),
             first_number: FIRST_NUMBER,
             count: ARCANES.len(),
             in_memory: false,
@@ -86,6 +88,7 @@ impl ArcanePost {
             received_on: Vec::new(),
             read: 0,
             passed_on: None,
+            answers: Vec::new(),
             first_number: SAMPLE_NUMBER,
             count: 1,
             in_memory: true,
@@ -100,6 +103,7 @@ impl ArcanePost {
         progress.set_arcanes_received_dates(&self.received_on);
         progress.arcanes_read = self.read;
         progress.set_arcanes_passed_date(self.passed_on);
+        progress.set_arcane_answers(&self.answers);
         true
     }
 
@@ -141,6 +145,7 @@ impl ArcanePost {
         self.is_unlocked_on(date)
             && self.passed_on != Some(date)
             && self.waiting().is_none()
+            && self.answers.len() >= self.received_on.len()
             && self.received_on.len() < self.count
     }
 
@@ -173,6 +178,16 @@ impl ArcanePost {
             self.read += 1;
         }
         is_waiting
+    }
+
+    pub fn answer(&mut self, number: usize, option: u8) -> bool {
+        let is_open = self.answers.len() < self.received_on.len()
+            && number == self.first_number + self.answers.len()
+            && (1..=2).contains(&option);
+        if is_open {
+            self.answers.push(option);
+        }
+        is_open
     }
 
     pub fn courrier(&self, letters: &[(usize, Entry)], clock: &StoryClock) -> Vec<(usize, Entry)> {
@@ -230,6 +245,7 @@ mod tests {
             received_on: Vec::new(),
             read: 0,
             passed_on: None,
+            answers: Vec::new(),
             first_number: FIRST_NUMBER,
             count,
             in_memory: false,
@@ -242,6 +258,11 @@ mod tests {
 
     fn open(post: &mut ArcanePost, day: u32, hour: u32) {
         post.pass(&clock(), at(day, hour));
+    }
+
+    fn read_and_answer(post: &mut ArcanePost, number: usize) {
+        assert!(post.mark_read(number));
+        assert!(post.answer(number, 1));
     }
 
     fn locked(count: usize) -> ArcanePost {
@@ -304,7 +325,7 @@ mod tests {
         let mut post = unlocked(3);
         open(&mut post, FRIDAY, 21);
         open(&mut post, SUNDAY, 22);
-        assert!(post.mark_read(1));
+        read_and_answer(&mut post, 1);
         open(&mut post, SUNDAY, 23);
         assert_eq!(post.received_on.len(), 1);
         open(&mut post, MONDAY, 20);
@@ -315,10 +336,59 @@ mod tests {
     }
 
     #[test]
-    fn test_closed_days_do_not_pile_up() {
+    fn test_unanswered_arcane_holds_back_the_next_one() {
         let mut post = unlocked(3);
         open(&mut post, FRIDAY, 21);
         assert!(post.mark_read(1));
+        open(&mut post, SATURDAY, 21);
+        assert_eq!(post.received_on, [date(FRIDAY)]);
+        assert_eq!(
+            post.round(&clock(), at(SUNDAY, 20)).unwrap().delivery,
+            Delivery::Nothing
+        );
+        assert!(post.answer(1, 2));
+        open(&mut post, SUNDAY, 20);
+        assert_eq!(post.received_on.len(), 1);
+        open(&mut post, SUNDAY, 21);
+        assert_eq!(post.received_on, [date(FRIDAY), date(SUNDAY)]);
+        assert_eq!(post.answers, [2]);
+    }
+
+    #[test]
+    fn test_answer_only_for_the_received_unanswered_arcane() {
+        let mut post = unlocked(3);
+        assert!(!post.answer(1, 1));
+        open(&mut post, FRIDAY, 21);
+        assert!(!post.answer(2, 1));
+        assert!(!post.answer(1, 3));
+        assert!(post.answer(1, 2));
+        assert!(!post.answer(1, 1));
+        assert_eq!(post.answers, [2]);
+    }
+
+    #[test]
+    fn test_answers_are_saved_and_the_sample_answer_is_not() {
+        let mut post = unlocked(3);
+        open(&mut post, FRIDAY, 21);
+        assert!(post.answer(1, 2));
+        let mut progress = Progress::default();
+        assert!(post.write_to(&mut progress));
+        assert_eq!(progress.arcane_answers(), [2]);
+        assert_eq!(ArcanePost::saved(&progress).answers, [2]);
+
+        let mut sample = ArcanePost::sample(date(FRIDAY));
+        open(&mut sample, FRIDAY, 21);
+        sample.answer(SAMPLE_NUMBER, 1);
+        let mut untouched = Progress::default();
+        assert!(!sample.write_to(&mut untouched));
+        assert!(untouched.arcane_answers().is_empty());
+    }
+
+    #[test]
+    fn test_closed_days_do_not_pile_up() {
+        let mut post = unlocked(3);
+        open(&mut post, FRIDAY, 21);
+        read_and_answer(&mut post, 1);
         open(&mut post, SUNDAY, 22);
         open(&mut post, SUNDAY, 23);
         assert_eq!(post.received_on, [date(FRIDAY), date(SUNDAY)]);
@@ -351,6 +421,7 @@ mod tests {
         assert_eq!(post.unlocked_on, None);
         assert!(post.received_on.is_empty());
         assert_eq!(post.read, 0);
+        assert!(post.answers.is_empty());
     }
 
     #[test]
@@ -362,6 +433,7 @@ mod tests {
         post.received_on = vec![date(FRIDAY), date(MONDAY)];
         post.read = 1;
         post.passed_on = Some(date(MONDAY));
+        post.answers = vec![1];
         let mut progress = Progress::default();
         assert!(post.write_to(&mut progress));
         let saved = serde_json::to_string(&progress).unwrap();
@@ -456,7 +528,7 @@ mod tests {
                 .is_arcane_waiting
         );
         assert_eq!(delivery(&post, SATURDAY, 20), Delivery::Nothing);
-        assert!(post.mark_read(1));
+        read_and_answer(&mut post, 1);
         open(&mut post, SATURDAY, 21);
         assert!(post.mark_read(2));
         assert_eq!(delivery(&post, SUNDAY, 20), Delivery::Nothing);

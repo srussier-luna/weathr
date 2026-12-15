@@ -66,6 +66,8 @@ pub struct Progress {
     #[serde(default)]
     arcanes_passed_on: Option<String>,
     #[serde(default)]
+    arcane_answers: Vec<u8>,
+    #[serde(default)]
     pub tarot_card_appeared: bool,
     #[serde(default)]
     pub tarot_card_picked: bool,
@@ -188,6 +190,14 @@ impl Progress {
     pub fn set_arcanes_passed_date(&mut self, date: Option<NaiveDate>) {
         self.arcanes_passed_on = date.map(format_date);
     }
+
+    pub fn arcane_answers(&self) -> &[u8] {
+        &self.arcane_answers
+    }
+
+    pub fn set_arcane_answers(&mut self, answers: &[u8]) {
+        self.arcane_answers = answers.to_vec();
+    }
 }
 
 pub(crate) fn progress_path() -> Option<PathBuf> {
@@ -259,6 +269,22 @@ mod tests {
         assert_eq!(loaded.arcanes_unlocked_date(), Some(friday));
         assert_eq!(loaded.arcanes_received_dates(), [friday, monday]);
         assert_eq!(loaded.arcanes_passed_date(), Some(monday));
+    }
+
+    #[test]
+    fn test_save_without_arcane_answers_loads_with_none() {
+        let progress: Progress =
+            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":12}"#).unwrap();
+        assert!(progress.arcane_answers().is_empty());
+    }
+
+    #[test]
+    fn test_arcane_answers_round_trip() {
+        let mut progress = Progress::default();
+        progress.set_arcane_answers(&[1, 2, 2]);
+        let saved = serde_json::to_string(&progress).unwrap();
+        let loaded: Progress = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.arcane_answers(), [1, 2, 2]);
     }
 
     #[test]
