@@ -63,6 +63,7 @@ pub struct ArcanePost {
     read: usize,
     passed_on: Option<NaiveDate>,
     answers: Vec<u8>,
+    finished_on: Option<NaiveDate>,
     first_number: usize,
     count: usize,
     in_memory: bool,
@@ -76,6 +77,7 @@ impl ArcanePost {
             read: progress.arcanes_read,
             passed_on: progress.arcanes_passed_date(),
             answers: progress.arcane_answers().to_vec(),
+            finished_on: progress.arcanes_finished_date(),
             first_number: FIRST_NUMBER,
             count: ARCANES.len(),
             in_memory: false,
@@ -89,6 +91,7 @@ impl ArcanePost {
             read: 0,
             passed_on: None,
             answers: Vec::new(),
+            finished_on: None,
             first_number: SAMPLE_NUMBER,
             count: 1,
             in_memory: true,
@@ -104,6 +107,7 @@ impl ArcanePost {
         progress.arcanes_read = self.read;
         progress.set_arcanes_passed_date(self.passed_on);
         progress.set_arcane_answers(&self.answers);
+        progress.set_arcanes_finished_date(self.finished_on);
         true
     }
 
@@ -190,6 +194,16 @@ impl ArcanePost {
         is_open
     }
 
+    /// Notes the day the last Arcane got its answer: the second trail counts from it.
+    pub fn finish(&mut self, today: NaiveDate) -> bool {
+        let is_finishing =
+            self.finished_on.is_none() && self.count > 0 && self.answers.len() >= self.count;
+        if is_finishing {
+            self.finished_on = Some(today);
+        }
+        is_finishing
+    }
+
     pub fn courrier(&self, letters: &[(usize, Entry)], clock: &StoryClock) -> Vec<(usize, Entry)> {
         let mut courrier = letters.to_vec();
         courrier.extend(
@@ -246,6 +260,7 @@ mod tests {
             read: 0,
             passed_on: None,
             answers: Vec::new(),
+            finished_on: None,
             first_number: FIRST_NUMBER,
             count,
             in_memory: false,
@@ -403,6 +418,23 @@ mod tests {
         open(&mut post, SATURDAY, 21);
         assert_eq!(post.passed_on, Some(date(SATURDAY)));
         assert_eq!(post.received_on, [date(FRIDAY)]);
+    }
+
+    #[test]
+    fn test_last_answer_finishes_the_season_once() {
+        let mut post = unlocked(2);
+        assert!(!post.finish(date(FRIDAY)));
+        open(&mut post, FRIDAY, 21);
+        read_and_answer(&mut post, 1);
+        assert!(!post.finish(date(FRIDAY)));
+        open(&mut post, SATURDAY, 21);
+        read_and_answer(&mut post, 2);
+        assert!(post.finish(date(SUNDAY)));
+        assert!(!post.finish(date(MONDAY)));
+        let mut progress = Progress::default();
+        assert!(post.write_to(&mut progress));
+        assert_eq!(progress.arcanes_finished_date(), Some(date(SUNDAY)));
+        assert_eq!(ArcanePost::saved(&progress).finished_on, Some(date(SUNDAY)));
     }
 
     #[test]
