@@ -1,6 +1,6 @@
 ---
 issue: 116
-status: to-test
+status: to-close
 wiki: [[mail]]
 note: "Découpé de #113 (parapluie « Ajouter un secret »), sprint « Le secret ». Arcanes livrées par l'Arcano-Facteur de #114."
 created: 2026-11-16

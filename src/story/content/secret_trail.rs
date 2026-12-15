@@ -1,12 +1,11 @@
 use super::chronicles::Riddle;
 use super::{INPUT_FOOTER, text, typed_answer};
 use crate::overlay::{Frame, Line, View};
-use crate::story::arcane::NextPassage;
-use std::ops::RangeInclusive;
+use crate::story::arcane::{NextPassage, PASSAGE};
+use chrono::Timelike;
 
 pub const TRAIL_START_DAY: usize = 42;
 const ALLUSION_EVERY: usize = 3;
-const NIGHT_PASSAGE_HOURS: RangeInclusive<u32> = 0..=5;
 const TAROT_CARD_TITLE: &str = "L'Arcane sans numéro";
 const TAROT_CARD_TEXT: &str = "Une carte usée, violette, tiède comme une main. Un voyageur y marche vers le bord d'une falaise, un baluchon sur l'épaule, sans regarder ses pieds. Au dos, d'une écriture tremblée\u{202F}:";
 pub const TAROT_RIDDLE: Riddle = Riddle {
@@ -64,16 +63,13 @@ pub fn mystery_allusion(letter_day: usize, is_unlocked: bool) -> Option<&'static
 }
 
 pub(super) fn evening_line(passage: NextPassage) -> String {
-    let (evening, hour) = match passage {
-        NextPassage::Tonight(hour) | NextPassage::Tomorrow(hour)
-            if NIGHT_PASSAGE_HOURS.contains(&hour) =>
-        {
-            ("Cette nuit", hour)
-        }
-        NextPassage::Tonight(hour) => ("Ce soir", hour),
-        NextPassage::Tomorrow(hour) => ("Demain soir", hour),
+    let hour = PASSAGE.hour();
+    let when = match passage {
+        NextPassage::Tonight => format!("Ce soir, à partir de {hour} h"),
+        NextPassage::Now => "Dès maintenant".to_string(),
+        NextPassage::Tomorrow => format!("Demain soir, à partir de {hour} h"),
     };
-    format!("{evening}, vers {hour} h, lève les yeux au-dessus de ta boîte aux lettres.")
+    format!("{when}, lève les yeux au-dessus de ta boîte aux lettres.")
 }
 
 pub fn tarot_card_view(
@@ -202,19 +198,19 @@ mod tests {
 
     #[test]
     fn test_right_answer_warms_the_card_and_names_the_evening_hour() {
-        let view = tarot_card_view(None, Some(NextPassage::Tonight(20)), false);
+        let view = tarot_card_view(None, Some(NextPassage::Tonight), false);
         assert_eq!(
             texts(&view)[2..],
             [
                 "La carte se met à chauffer de plus en plus dans ta main. Quelque chose s'est ouvert, quelque part\u{202F}!",
-                "Ce soir, vers 20 h, lève les yeux au-dessus de ta boîte aux lettres.",
+                "Ce soir, à partir de 17 h, lève les yeux au-dessus de ta boîte aux lettres.",
             ]
         );
         assert_eq!(view.footer, TAROT_CARD_FOOTER);
         assert_eq!(
             texts(&tarot_card_view(
                 Some("fou"),
-                Some(NextPassage::Tonight(20)),
+                Some(NextPassage::Tonight),
                 false
             )),
             texts(&view)
@@ -223,32 +219,22 @@ mod tests {
 
     #[test]
     fn test_card_solved_after_the_passage_points_to_tomorrow_evening() {
-        let view = tarot_card_view(None, Some(NextPassage::Tomorrow(21)), false);
+        let view = tarot_card_view(None, Some(NextPassage::Tomorrow), false);
         assert_eq!(
             texts(&view).last(),
-            Some(&"Demain soir, vers 21 h, lève les yeux au-dessus de ta boîte aux lettres.")
+            Some(
+                &"Demain soir, à partir de 17 h, lève les yeux au-dessus de ta boîte aux lettres."
+            )
         );
     }
 
     #[test]
-    fn test_passage_between_midnight_and_five_comes_tonight() {
+    fn test_card_solved_past_five_says_now() {
         let line = |passage| texts(&tarot_card_view(None, Some(passage), false))[3].to_string();
-        for passage in [
-            NextPassage::Tonight(0),
-            NextPassage::Tonight(5),
-            NextPassage::Tomorrow(2),
-        ] {
-            assert!(
-                line(passage).starts_with("Cette nuit, vers "),
-                "{passage:?}"
-            );
-        }
         assert_eq!(
-            line(NextPassage::Tomorrow(2)),
-            "Cette nuit, vers 2 h, lève les yeux au-dessus de ta boîte aux lettres."
+            line(NextPassage::Now),
+            "Dès maintenant, lève les yeux au-dessus de ta boîte aux lettres."
         );
-        assert!(line(NextPassage::Tonight(6)).starts_with("Ce soir, vers 6 h"));
-        assert!(line(NextPassage::Tomorrow(21)).starts_with("Demain soir, vers 21 h"));
     }
 
     #[test]

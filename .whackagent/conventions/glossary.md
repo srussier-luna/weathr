@@ -73,7 +73,7 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Muguet géant | | | `GiantMuguet` | brin de muguet à la place du soleil et de la lune le 1er mai |
 | Notes du ciel | dessin de notes, croches | | `SkyNotes` | croche et deux doubles croches, remplace soleil ou lune → [[animation]] |
 | Facteur | postier | | `Postman` | livre les Lettres à la boîte aux lettres |
-| Arcano-Facteur | | second Facteur | `ArcanoPostman` | vieux mage violet sur un balai, vole 12 h après le Facteur et fait apparaître les Arcanes par magie → [[animation]] |
+| Arcano-Facteur | | second Facteur | `ArcanoPostman` | vieux mage violet sur un balai, passe le soir à partir de 17 h, reste jusqu'à minuit tant que l'Arcane n'est pas lue, et fait apparaître les Arcanes par magie → [[animation]] |
 | Arcane | | | `Entry::Arcane` | Lettre de l'Arcano-Facteur, numérotée à part, cadre Nuit étoilée → [[mail]] |
 | Heure du Facteur | heure du courrier | | `mail_hour` | heure de la tournée, de 6 h à 14 h ; changée dans Réglages, effet le lendemain → [[mail]] |
 | Jour de jeu | jour | | `StoryClock` | jour de l'histoire depuis le début, change à `courrier.heure` → [[mail]] |

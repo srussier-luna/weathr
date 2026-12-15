@@ -197,12 +197,12 @@ mod tests {
 
     #[test]
     fn test_right_answer_reveals_the_world_inside_and_the_evening_hour() {
-        let view = knocking_card_view(false, None, Some(NextPassage::Tonight(21)), false);
+        let view = knocking_card_view(false, None, Some(NextPassage::Tonight), false);
         assert_eq!(
             texts(&view)[2..],
             [
                 KNOCKING_CARD_WORLD,
-                "Ce soir, vers 21 h, lève les yeux au-dessus de ta boîte aux lettres.",
+                "Ce soir, à partir de 17 h, lève les yeux au-dessus de ta boîte aux lettres.",
             ]
         );
         assert!(texts(&view)[2].contains("Il y a un monde, là-dedans."));

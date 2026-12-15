@@ -1,15 +1,11 @@
 use crate::animation::garden::{self, GardenLayout};
-use crate::animation::postman::{ride_time, round_due};
 use crate::render::TerminalRenderer;
 use crate::scene::decorations::{ARCANE_VIOLET, VIOLET_MAILBOX_WIDTH, violet_mailbox_at};
-use chrono::{NaiveDate, NaiveDateTime};
 use crossterm::style::Color;
 use std::io;
 use std::ops::Range;
 
 const SPEED: f32 = 0.5;
-const CAST_FRAMES: u16 = 90;
-const MAX_CAST_FRAMES: u16 = 3 * CAST_FRAMES;
 const MAGE: [&str; 4] = ["      /*\\", "     /___\\", "     (o.o)", "     \\vvv/"];
 const BROOM: &str = "}}}==     ====-";
 const WAND: [&str; 3] = ["            *", "           /", "          /"];
@@ -36,18 +32,12 @@ const TURQUOISE: Color = Color::Rgb {
     b: 208,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Visit {
-    PassesBy,
-    Drops,
-    HasDropped,
-}
-
+/// What the garden needs from the Arcanes: whether one waits to be read (turquoise flag) and
+/// whether the Arcano-Facteur is by the violet mailbox tonight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Round {
-    pub hour: u32,
-    pub visit: Visit,
     pub is_arcane_waiting: bool,
+    pub is_postman_here: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,7 +52,6 @@ pub struct ArcanoPostman {
     flight: Flight,
     x: f32,
     round: Option<Round>,
-    last_round: Option<NaiveDate>,
 }
 
 pub(super) fn violet_mailbox(layout: &GardenLayout) -> Option<(u16, u16)> {
@@ -84,7 +73,6 @@ impl ArcanoPostman {
             flight: Flight::Waiting,
             x: -SPRITE_WIDTH,
             round: None,
-            last_round: None,
         }
     }
 
@@ -92,56 +80,34 @@ impl ArcanoPostman {
         self.round = round;
     }
 
-    fn hides_flag(&self, visit: Visit) -> bool {
-        match self.flight {
-            Flight::Casting(_) => true,
-            Flight::Arriving => visit != Visit::PassesBy,
-            Flight::Waiting | Flight::Leaving => false,
-        }
+    fn hides_flag(&self) -> bool {
+        matches!(self.flight, Flight::Arriving | Flight::Casting(_))
     }
 
     pub fn update(&mut self, layout: &GardenLayout) {
-        self.fly(layout, crate::real_time::now().naive_local());
-    }
-
-    fn fly(&mut self, layout: &GardenLayout, now: NaiveDateTime) {
         let (Some(round), Some((mailbox_x, _))) = (self.round, violet_mailbox(layout)) else {
             self.flight = Flight::Waiting;
             return;
         };
         let stop_x = stop_x(mailbox_x);
+        let is_called = round.is_postman_here;
 
         self.flight = match self.flight {
-            Flight::Waiting => {
-                let ride = ride_time(stop_x + SPRITE_WIDTH, SPEED);
-                match round_due(round.hour, self.last_round, ride, now) {
-                    Some(date) => {
-                        self.last_round = Some(date);
-                        self.x = -SPRITE_WIDTH;
-                        Flight::Arriving
-                    }
-                    None => Flight::Waiting,
-                }
+            Flight::Waiting if is_called => {
+                self.x = -SPRITE_WIDTH;
+                Flight::Arriving
             }
-            Flight::Arriving if self.x + SPEED < stop_x => {
+            Flight::Waiting => Flight::Waiting,
+            Flight::Arriving if is_called && self.x + SPEED < stop_x => {
                 self.x += SPEED;
                 Flight::Arriving
             }
-            Flight::Arriving if round.visit == Visit::PassesBy => {
-                self.x += SPEED;
-                Flight::Leaving
-            }
-            Flight::Arriving => {
+            Flight::Arriving if is_called => {
                 self.x = stop_x;
                 Flight::Casting(0)
             }
-            Flight::Casting(elapsed)
-                if elapsed >= MAX_CAST_FRAMES
-                    || (elapsed >= CAST_FRAMES && round.visit == Visit::HasDropped) =>
-            {
-                Flight::Leaving
-            }
-            Flight::Casting(elapsed) => Flight::Casting(elapsed + 1),
+            Flight::Casting(elapsed) if is_called => Flight::Casting(elapsed.wrapping_add(1)),
+            Flight::Arriving | Flight::Casting(_) => Flight::Leaving,
             Flight::Leaving if self.x <= f32::from(layout.width) => {
                 self.x += SPEED;
                 Flight::Leaving
@@ -156,7 +122,7 @@ impl ArcanoPostman {
             return Ok(());
         };
 
-        if round.is_arcane_waiting && !self.hides_flag(round.visit) {
+        if round.is_arcane_waiting && !self.hides_flag() {
             let flag_x = mailbox_x + VIOLET_MAILBOX_WIDTH;
             renderer.render_char(flag_x, mailbox_y, '>', TURQUOISE)?;
             renderer.render_char(flag_x, mailbox_y + 1, '|', TURQUOISE)?;
@@ -239,104 +205,72 @@ impl Default for ArcanoPostman {
 mod tests {
     use super::*;
     use crate::scene::tree::Growth;
-    use chrono::Duration;
 
     fn layout() -> GardenLayout {
         GardenLayout::new(80, 24, Growth::Full)
     }
 
-    fn round(visit: Visit) -> Option<Round> {
+    fn called(is_postman_here: bool) -> Option<Round> {
         Some(Round {
-            hour: 21,
-            visit,
-            is_arcane_waiting: false,
+            is_arcane_waiting: true,
+            is_postman_here,
         })
     }
 
-    fn evening(hour: u32, minute: u32, second: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 11, 20)
-            .and_then(|date| date.and_hms_opt(hour, minute, second))
-            .unwrap()
-    }
-
-    fn flying(visit: Visit) -> ArcanoPostman {
-        let mut mage = ArcanoPostman::new();
-        mage.set_round(round(visit));
-        mage.flight = Flight::Arriving;
-        mage
-    }
-
     fn fly_until_not(mage: &mut ArcanoPostman, flight: Flight) {
-        let now = evening(21, 0, 0);
         for _ in 0..1000 {
             if mage.flight != flight {
                 return;
             }
-            mage.fly(&layout(), now);
+            mage.update(&layout());
         }
     }
 
     #[test]
-    fn test_leaves_to_reach_the_violet_mailbox_on_the_hour() {
-        let layout = layout();
-        let (mailbox_x, _) = violet_mailbox(&layout).unwrap();
-        let ride = ride_time(stop_x(mailbox_x) + SPRITE_WIDTH, SPEED);
-        let departure = evening(21, 0, 0) - ride;
-
+    fn test_stays_home_while_the_secret_is_locked_or_nothing_waits() {
         let mut mage = ArcanoPostman::new();
-        mage.set_round(round(Visit::Drops));
-        mage.fly(&layout, departure - Duration::seconds(5));
+        mage.update(&layout());
         assert_eq!(mage.flight, Flight::Waiting);
-        mage.fly(&layout, departure);
-        assert_eq!(mage.flight, Flight::Arriving);
-    }
-
-    #[test]
-    fn test_stays_home_while_the_secret_is_locked() {
-        let mut mage = ArcanoPostman::new();
-        mage.fly(&layout(), evening(20, 59, 58));
+        mage.set_round(called(false));
+        mage.update(&layout());
         assert_eq!(mage.flight, Flight::Waiting);
     }
 
     #[test]
-    fn test_stops_in_the_air_above_the_violet_mailbox_and_casts() {
+    fn test_comes_at_once_and_stays_while_he_is_here() {
         let layout = layout();
         let (mailbox_x, mailbox_y) = violet_mailbox(&layout).unwrap();
-        let mut mage = flying(Visit::Drops);
+        let mut mage = ArcanoPostman::new();
+        mage.set_round(called(true));
+        mage.update(&layout);
+        assert_eq!(mage.flight, Flight::Arriving);
+        assert!(mage.hides_flag());
         fly_until_not(&mut mage, Flight::Arriving);
         assert_eq!(mage.flight, Flight::Casting(0));
         assert_eq!(mage.x, stop_x(mailbox_x));
         assert!(altitude(mailbox_y) + (MAGE.len() as u16) < mailbox_y);
-        assert!(mage.hides_flag(Visit::Drops));
 
-        for _ in 0..CAST_FRAMES * 2 {
-            mage.fly(&layout, evening(21, 0, 0));
+        for _ in 0..10_000 {
+            mage.update(&layout);
         }
         assert!(matches!(mage.flight, Flight::Casting(_)));
+        assert_eq!(mage.x, stop_x(mailbox_x));
 
-        mage.set_round(round(Visit::HasDropped));
-        mage.fly(&layout, evening(21, 0, 5));
+        mage.set_round(called(false));
+        mage.update(&layout);
         assert_eq!(mage.flight, Flight::Leaving);
-        assert!(!mage.hides_flag(Visit::HasDropped));
-    }
-
-    #[test]
-    fn test_crosses_the_sky_without_stopping_when_nothing_is_due() {
-        let mut mage = flying(Visit::PassesBy);
-        assert!(!mage.hides_flag(Visit::PassesBy));
-        fly_until_not(&mut mage, Flight::Arriving);
-        assert_eq!(mage.flight, Flight::Leaving);
+        assert!(!mage.hides_flag());
         fly_until_not(&mut mage, Flight::Leaving);
         assert_eq!(mage.flight, Flight::Waiting);
     }
 
     #[test]
-    fn test_casting_ends_even_if_the_arcane_never_comes() {
-        let mut mage = flying(Visit::Drops);
-        fly_until_not(&mut mage, Flight::Arriving);
-        for _ in 0..=MAX_CAST_FRAMES {
-            mage.fly(&layout(), evening(21, 0, 0));
-        }
+    fn test_turns_back_if_he_is_gone_before_he_lands() {
+        let mut mage = ArcanoPostman::new();
+        mage.set_round(called(true));
+        mage.update(&layout());
+        mage.set_round(called(false));
+        mage.update(&layout());
         assert_eq!(mage.flight, Flight::Leaving);
     }
 

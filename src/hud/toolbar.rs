@@ -1,5 +1,6 @@
 use super::{Line, MUTED, PINK, Segment, width};
 use crate::app_state::AppState;
+use crate::scene::decorations::ARCANE_VIOLET;
 use crossterm::style::Color;
 
 const GAP: &str = "   ";
@@ -8,6 +9,8 @@ const COMPACT_GAP: &str = "  ";
 enum Item {
     Key(char, &'static str),
     Counter(char, String),
+    /// Same text as a `Key`, blinking violet: an Arcane waits.
+    Glow(char, &'static str),
     Alert {
         key: char,
         label: String,
@@ -26,8 +29,8 @@ impl Item {
 
     fn text(&self, is_compact: bool) -> String {
         match self {
-            Self::Key(key, _) if is_compact => format!("[{key}]"),
-            Self::Key(key, label) => format!("[{key}] {label}"),
+            Self::Key(key, _) | Self::Glow(key, _) if is_compact => format!("[{key}]"),
+            Self::Key(key, label) | Self::Glow(key, label) => format!("[{key}] {label}"),
             Self::Alert {
                 key,
                 label,
@@ -42,6 +45,7 @@ impl Item {
     fn color(&self, is_lit: bool) -> Color {
         match self {
             Self::Alert { .. } if is_lit => PINK,
+            Self::Glow(..) if is_lit => ARCANE_VIOLET,
             _ => MUTED,
         }
     }
@@ -60,6 +64,8 @@ pub fn line(state: &AppState, is_lit: bool, max_width: usize) -> Line {
 fn items(state: &AppState) -> Vec<Item> {
     let mail = if state.is_mail_waiting {
         Item::alert('c', "Lettre", None)
+    } else if state.is_arcane_waiting {
+        Item::Glow('c', "Courrier")
     } else {
         Item::Key('c', "Courrier")
     };
@@ -165,6 +171,22 @@ mod tests {
         );
         assert_eq!(colors(&line)[1].1, PINK);
         assert_eq!(colors(&line)[0].1, MUTED);
+    }
+
+    #[test]
+    fn test_waiting_arcane_blinks_courrier_violet_once_the_letters_are_read() {
+        let mut state = state();
+        state.is_arcane_waiting = true;
+        let lit = line(&state, true, 200);
+        let dim = line(&state, false, 200);
+        assert_eq!(colors(&lit)[0], ("[c] Courrier".to_string(), ARCANE_VIOLET));
+        assert_eq!(colors(&dim)[0], ("[c] Courrier".to_string(), MUTED));
+        state.set_progress_summary(true, 3, 12);
+        let letter = line(&state, true, 200);
+        assert_eq!(
+            colors(&letter)[0],
+            ("[c] Lettre\u{202F}!".to_string(), PINK)
+        );
     }
 
     #[test]

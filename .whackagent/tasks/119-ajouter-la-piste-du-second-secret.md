@@ -1,6 +1,6 @@
 ---
 issue: 119
-status: to-test
+status: to-close
 wiki: [[mail]], [[animation]]
 note: "Découpé de #113 (parapluie « Ajouter un secret »), sprint « Le secret ». Débloque la saison 2 des Arcanes (#120)."
 created: 2026-12-15
