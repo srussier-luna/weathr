@@ -1,5 +1,7 @@
 use super::chronicles::DRAWINGS;
 use super::letters::{choice_for, echo_for};
+use super::second_trail;
+use super::secret_trail::mystery_allusion;
 use super::{LETTER_FOOTER, REREAD_LETTER_FOOTER, ReadContext, text};
 use crate::overlay::{Frame, Line, View};
 
@@ -8,12 +10,13 @@ const REREAD_QUESTION_FOOTER: &str = "[1] [2] répondre  [<] [>]  [Echap] fermer
 
 pub struct VillageLetter {
     main: usize,
+    day: usize,
     counter: String,
 }
 
 impl VillageLetter {
-    pub fn new(main: usize, counter: String) -> Self {
-        Self { main, counter }
+    pub fn new(main: usize, day: usize, counter: String) -> Self {
+        Self { main, day, counter }
     }
 
     pub fn main(&self) -> usize {
@@ -47,7 +50,12 @@ impl VillageLetter {
         if let Some(echo) = echo_for(number, answers) {
             lines.extend([Line::Blank, text(echo)]);
         }
-        if let Some(postscript) = postscript {
+        let start_day = second_trail::start_day(ctx.progress, ctx.clock);
+        let postscripts = mystery_allusion(self.day, ctx.is_secret_unlocked)
+            .or_else(|| second_trail::postman_postscript(self.day, start_day))
+            .into_iter()
+            .chain(postscript);
+        for postscript in postscripts {
             lines.extend([Line::Blank, text(postscript)]);
         }
         lines.extend([Line::Blank, text(format!("— {}", letter.sender))]);

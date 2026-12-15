@@ -1,13 +1,17 @@
+pub mod arcanes;
 pub mod chronicles;
 mod diet_letter;
 mod gazette;
 pub mod letters;
 pub mod neighbours_note;
 mod night_postscript;
+mod pocket_arcanes;
 mod postcard;
 mod previous_letters;
 pub mod recipes;
 pub mod santa_note;
+pub mod second_trail;
+pub mod secret_trail;
 pub mod tabs;
 mod village;
 mod written;
@@ -16,6 +20,7 @@ use super::clock::StoryClock;
 use super::event::Entry;
 use crate::overlay::{Frame, Line, View};
 use crate::progress::Progress;
+use arcanes::Arcane;
 use chronicles::{
     ARCHIVES, CITIES, MARCEL_LETTERS, MARCEL_SENDER, NEIGHBOURS_LETTERS, NEIGHBOURS_SENDER,
     SAM_LETTERS, SAM_SENDER,
@@ -36,6 +41,7 @@ pub use night_postscript::is_night_hour;
 pub use postcard::{postcard_lines, postcard_title};
 
 const LETTER_FOOTER: &str = "[c] suivante  [<] [>] parcourir  [l] sommaire  [Echap] fermer";
+const INPUT_FOOTER: &str = "Tape ta réponse puis [Entrée]  [Echap] annuler";
 pub const REREAD_LETTER_FOOTER: &str = "[<] [>] parcourir  [l] sommaire  [Echap] fermer";
 pub const MONTHS: [&str; 12] = [
     "janvier",
@@ -69,6 +75,8 @@ pub struct ReadContext<'a> {
     pub progress: &'a Progress,
     pub clock: &'a StoryClock,
     pub reading_hour: u32,
+    pub reading_day: usize,
+    pub is_secret_unlocked: bool,
     pub riddle_input: Option<&'a str>,
     pub diet_draft: &'a BTreeSet<Diet>,
     pub from_courrier: bool,
@@ -92,6 +100,10 @@ pub fn text(content: impl Into<String>) -> Line {
     Line::Text(content.into())
 }
 
+fn typed_answer(input: &str) -> Line {
+    text(format!("Ta réponse : {input}_"))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Series {
     Letter,
@@ -111,7 +123,7 @@ fn series(entry: Entry) -> Option<Series> {
         Entry::Postcard(_) => Series::Postcard,
         Entry::Archive(_) => Series::Archive,
         Entry::Recipe(_) | Entry::DietRecipe(_) => Series::Recipe,
-        Entry::Gazette(_) => return None,
+        Entry::Gazette(_) | Entry::Arcane(_) => return None,
     })
 }
 
@@ -130,9 +142,13 @@ pub fn entry_view(delivered: &[(usize, Entry)], index: usize, ctx: &ReadContext)
     Some(content_for(day, entry, title_counter).compose(ctx))
 }
 
+pub fn arcane_view(number: usize, ctx: &ReadContext) -> View {
+    Arcane::new(number).compose(ctx)
+}
+
 fn content_for(day: usize, entry: Entry, counter: String) -> Box<dyn MailContent> {
     match entry {
-        Entry::Main(main) => Box::new(NightPostscript::new(VillageLetter::new(main, counter))),
+        Entry::Main(main) => Box::new(NightPostscript::new(VillageLetter::new(main, day, counter))),
         Entry::Creepy(index) => Box::new(Written::new(
             format!("Lettre {counter} (glissée sous la porte)"),
             CREEPY_LETTERS[index],
@@ -187,6 +203,7 @@ fn content_for(day: usize, entry: Entry, counter: String) -> Box<dyn MailContent
                 Frame::Recipe,
             ))
         }
+        Entry::Arcane(number) => Box::new(Arcane::new(number)),
     }
 }
 
@@ -203,6 +220,7 @@ pub fn label(day: usize, entry: Entry, ctx: &ReadContext) -> String {
         Entry::DietLetter => ROSE_SENDER.to_string(),
         Entry::Postcard(index) => format!("Carte postale : {}", CITIES[index % CITIES.len()].name),
         Entry::Creepy(_) => CREEPY_SENDER.to_string(),
+        Entry::Arcane(number) => arcanes::title(number),
     }
 }
 
@@ -236,6 +254,7 @@ pub(crate) mod save_golden {
         pub clock: StoryClock,
         pub timeline: Timeline,
         pub available: usize,
+        pub today: usize,
     }
 
     impl SavedGame {
@@ -262,6 +281,7 @@ pub(crate) mod save_golden {
                 clock,
                 timeline,
                 available,
+                today,
             }
         }
 
@@ -271,6 +291,8 @@ pub(crate) mod save_golden {
                 progress: &self.progress,
                 clock: &self.clock,
                 reading_hour,
+                reading_day: self.today,
+                is_secret_unlocked: self.progress.arcanes_unlocked_date().is_some(),
                 riddle_input: None,
                 diet_draft: &NO_DIET,
                 from_courrier: false,
@@ -305,8 +327,9 @@ pub(crate) mod save_golden {
 
 #[cfg(test)]
 mod tests {
-    use super::entry_view;
+    use super::arcanes::SAMPLE_NUMBER;
     use super::save_golden::{SavedGame, entries_fixture, render};
+    use super::{arcane_view, entry_view, label};
     use crate::overlay::Frame;
     use crate::story::Entry;
 
@@ -441,6 +464,25 @@ mod tests {
         assert!(titles[4].starts_with("Recette du mois 1/2 : "));
         assert!(titles[7].starts_with("Archives de la mairie 3/3 : "));
         assert!(titles[9].starts_with("Carte postale 3/3 : "));
+    }
+
+    #[test]
+    fn test_arcanes_keep_their_own_number_out_of_the_lettre_counter() {
+        let titles = titles(&[Entry::Main(0), Entry::Arcane(SAMPLE_NUMBER), Entry::Main(1)]);
+        assert_eq!(titles, ["Lettre 1/2", "Arcane n° 0", "Lettre 2/2"]);
+    }
+
+    #[test]
+    fn test_sample_arcane_comes_in_the_starry_night_frame() {
+        let save = SavedGame::load();
+        let context = save.context(21);
+        let view = arcane_view(SAMPLE_NUMBER, &context);
+        assert_eq!(view.title, "Arcane n° 0");
+        assert_eq!(view.frame, Frame::StarryNight);
+        assert_eq!(
+            label(0, Entry::Arcane(3), &context),
+            "Arcane n° 3 · L'Impératrice"
+        );
     }
 
     #[test]

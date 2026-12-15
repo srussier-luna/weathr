@@ -2,6 +2,7 @@ use crate::animation::sun_path::{day_progress, on_sun_path};
 use crate::animation::{
     AnimationController,
     airplanes::AirplaneSystem,
+    arcane::{ArcanoPostman, Round},
     birds::BirdSystem,
     candlemas::GiantCrepe,
     cat::Cat,
@@ -22,6 +23,7 @@ use crate::animation::{
     garden::{self, GardenLayout},
     gust::Gust,
     halloween::Halloween,
+    invocation::Invocation,
     kid::Kid,
     leaves::FallingLeaves,
     lore::{Lore, Unlocks},
@@ -45,6 +47,7 @@ use crate::animation::{
     squirrel::Squirrel,
     stars::{ShootingStarSky, StarSystem},
     sunny::SunnyAnimation,
+    tarot_card,
     thunderstorm::ThunderstormSystem,
     trophies::{Trophies, Trophy},
 };
@@ -128,6 +131,8 @@ pub struct AnimationManager {
     snail: Snail,
     squirrel: Squirrel,
     postman: Postman,
+    arcano_postman: ArcanoPostman,
+    invocation: Option<Invocation>,
     chocolutin: Chocolutin,
     halloween: Halloween,
     music_notes: MusicNotes,
@@ -142,6 +147,7 @@ pub struct AnimationManager {
     gust: Gust,
     creepy: Creepy,
     finds: Finds,
+    has_tarot_card: bool,
     star_gazing: StarGazing,
     guests: Vec<Neighbour>,
     season: Season,
@@ -188,6 +194,8 @@ impl AnimationManager {
             snail: Snail::new(),
             squirrel: Squirrel::new(),
             postman: Postman::new(),
+            arcano_postman: ArcanoPostman::new(),
+            invocation: None,
             chocolutin: Chocolutin::new(),
             halloween: Halloween::new(),
             music_notes: MusicNotes::new(),
@@ -202,6 +210,7 @@ impl AnimationManager {
             gust: Gust::new(),
             creepy: Creepy::new(),
             finds: Finds::new(),
+            has_tarot_card: false,
             star_gazing: StarGazing::new(),
             guests: Vec::new(),
             season: Season::default(),
@@ -283,6 +292,10 @@ impl AnimationManager {
         self.finds.take_bottle(&mut rand::rng())
     }
 
+    pub fn set_tarot_card(&mut self, is_in_grass: bool) {
+        self.has_tarot_card = is_in_grass;
+    }
+
     pub fn set_mail_hour(&mut self, hour: u32) {
         self.postman.set_round_hour(hour);
     }
@@ -293,6 +306,19 @@ impl AnimationManager {
 
     pub fn set_mail_waiting(&mut self, is_waiting: bool) {
         self.postman.set_mail_waiting(is_waiting);
+    }
+
+    pub fn set_arcane_round(&mut self, round: Option<Round>) {
+        self.arcano_postman.set_round(round);
+    }
+
+    pub fn set_invocation(&mut self, invocation: Option<Invocation>) {
+        self.invocation = invocation;
+    }
+
+    pub fn invocation_head(&self, term_width: u16, term_height: u16) -> Option<(u16, u16)> {
+        self.invocation?
+            .head(&self.garden_layout(term_width, term_height))
     }
 
     pub fn postman_visit(&mut self) {
@@ -397,6 +423,7 @@ impl AnimationManager {
         }
 
         if sky_sprite.is_none()
+            && conditions.is_day
             && state.should_show_sun()
             && !conditions.is_raining
             && !conditions.is_thunderstorm
@@ -405,7 +432,7 @@ impl AnimationManager {
             self.render_sun(renderer, state, term_width, horizon_y)?;
         }
 
-        if state.shows_rainbow() {
+        if conditions.is_day && state.shows_rainbow() {
             self.rainbow.render(renderer, term_width, horizon_y)?;
         }
 
@@ -451,7 +478,13 @@ impl AnimationManager {
         )?;
 
         self.sleigh.update(term_width);
-        self.sleigh.render(renderer, horizon_y)
+        self.sleigh.render(renderer, horizon_y)?;
+
+        if let Some(invocation) = self.invocation {
+            invocation.render_sky(renderer, &self.garden_layout(term_width, term_height))?;
+        }
+
+        Ok(())
     }
 
     fn render_sun(
@@ -612,6 +645,9 @@ impl AnimationManager {
             &mut rng,
         );
         self.finds.render_bottle(renderer, &river)?;
+        if self.has_tarot_card {
+            tarot_card::render(renderer, &layout)?;
+        }
 
         let is_staring = self.creepy.is_staring();
         self.cat.set_staring(is_staring);
@@ -676,6 +712,8 @@ impl AnimationManager {
         self.postman.set_april_fools(holiday.is_april_fools);
         self.postman.update(&layout);
         self.postman.render(renderer, &layout)?;
+        self.arcano_postman.update(&layout);
+        self.arcano_postman.render(renderer, &layout)?;
         self.chocolutin.update(&layout);
         self.chocolutin.render(renderer, &layout)?;
 
@@ -719,6 +757,10 @@ impl AnimationManager {
             } else {
                 self.new_year_banner.render(renderer, term_width, year)?;
             }
+        }
+
+        if let Some(invocation) = self.invocation {
+            invocation.render(renderer, &layout)?;
         }
 
         Ok(())

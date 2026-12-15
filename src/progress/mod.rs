@@ -53,6 +53,10 @@ fn parse_date(date: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(date, DATE_FORMAT).ok()
 }
 
+fn format_date(date: NaiveDate) -> String {
+    date.format(DATE_FORMAT).to_string()
+}
+
 fn parse(content: &[u8]) -> Option<Progress> {
     serde_json::from_slice(content).ok()
 }
@@ -185,6 +189,30 @@ pub struct Progress {
     reindeer_arrived_on: Option<String>,
     #[serde(default)]
     reindeer_name: Option<String>,
+    #[serde(default)]
+    arcanes_unlocked_on: Option<String>,
+    #[serde(default)]
+    arcanes_received_on: Vec<String>,
+    #[serde(default)]
+    pub arcanes_read: usize,
+    #[serde(default)]
+    arcanes_passed_on: Option<String>,
+    #[serde(default)]
+    arcane_answers: Vec<u8>,
+    #[serde(default)]
+    pub tarot_card_appeared: bool,
+    #[serde(default)]
+    pub tarot_card_picked: bool,
+    #[serde(default)]
+    pub invocation_seen: bool,
+    #[serde(default)]
+    arcanes_finished_on: Option<String>,
+    #[serde(default)]
+    pub knocking_card_appeared: bool,
+    #[serde(default)]
+    pub knocking_card_picked: bool,
+    #[serde(default)]
+    second_secret_unlocked_on: Option<String>,
 }
 
 impl Progress {
@@ -453,6 +481,63 @@ impl Progress {
             previous_hour,
         });
     }
+
+    pub fn arcanes_unlocked_date(&self) -> Option<NaiveDate> {
+        self.arcanes_unlocked_on.as_deref().and_then(parse_date)
+    }
+
+    pub fn set_arcanes_unlocked_date(&mut self, date: Option<NaiveDate>) {
+        self.arcanes_unlocked_on = date.map(format_date);
+    }
+
+    pub fn arcanes_received_dates(&self) -> Vec<NaiveDate> {
+        self.arcanes_received_on
+            .iter()
+            .filter_map(|date| parse_date(date))
+            .collect()
+    }
+
+    pub fn set_arcanes_received_dates(&mut self, dates: &[NaiveDate]) {
+        self.arcanes_received_on = dates.iter().copied().map(format_date).collect();
+    }
+
+    pub fn arcanes_passed_date(&self) -> Option<NaiveDate> {
+        self.arcanes_passed_on.as_deref().and_then(parse_date)
+    }
+
+    pub fn set_arcanes_passed_date(&mut self, date: Option<NaiveDate>) {
+        self.arcanes_passed_on = date.map(format_date);
+    }
+
+    pub fn arcane_answers(&self) -> &[u8] {
+        &self.arcane_answers
+    }
+
+    pub fn set_arcane_answers(&mut self, answers: &[u8]) {
+        self.arcane_answers = answers.to_vec();
+    }
+
+    pub fn arcanes_finished_date(&self) -> Option<NaiveDate> {
+        self.arcanes_finished_on.as_deref().and_then(parse_date)
+    }
+
+    pub fn set_arcanes_finished_date(&mut self, date: Option<NaiveDate>) {
+        self.arcanes_finished_on = date.map(format_date);
+    }
+
+    pub fn second_secret_unlocked_date(&self) -> Option<NaiveDate> {
+        self.second_secret_unlocked_on
+            .as_deref()
+            .and_then(parse_date)
+    }
+
+    pub fn is_second_secret_unlocked(&self) -> bool {
+        self.second_secret_unlocked_date().is_some()
+    }
+
+    pub fn set_second_secret_unlocked_date(&mut self, date: Option<NaiveDate>) {
+        self.second_secret_unlocked_on = date.map(format_date);
+    }
 }
 
 pub(crate) fn progress_path() -> Option<PathBuf> {
@@ -694,6 +779,74 @@ mod tests {
         assert_eq!(loaded.diets, progress.diets);
         assert_eq!(loaded.diet_recipes, progress.diet_recipes);
         assert_eq!(loaded.diet_recipes_until, Some(42));
+    }
+
+    #[test]
+    fn test_save_without_invocation_field_has_not_seen_the_invocation() {
+        let mut progress: Progress =
+            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":60}"#).unwrap();
+        assert!(!progress.invocation_seen);
+
+        progress.invocation_seen = true;
+        let saved = serde_json::to_string(&progress).unwrap();
+        let loaded: Progress = serde_json::from_str(&saved).unwrap();
+        assert!(loaded.invocation_seen);
+    }
+
+    #[test]
+    fn test_second_secret_dates_round_trip_and_start_empty() {
+        let mut progress: Progress =
+            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":80}"#).unwrap();
+        assert_eq!(progress.arcanes_finished_date(), None);
+        assert!(!progress.knocking_card_appeared);
+        assert!(!progress.knocking_card_picked);
+        assert!(!progress.is_second_secret_unlocked());
+
+        let finished = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        let unlocked = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        progress.set_arcanes_finished_date(Some(finished));
+        progress.set_second_secret_unlocked_date(Some(unlocked));
+        let saved = serde_json::to_string(&progress).unwrap();
+        let loaded: Progress = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.arcanes_finished_date(), Some(finished));
+        assert_eq!(loaded.second_secret_unlocked_date(), Some(unlocked));
+        assert!(loaded.is_second_secret_unlocked());
+    }
+
+    #[test]
+    fn test_arcane_dates_round_trip_and_start_empty() {
+        let mut progress: Progress =
+            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":12}"#).unwrap();
+        assert_eq!(progress.arcanes_unlocked_date(), None);
+        assert!(progress.arcanes_received_dates().is_empty());
+        assert_eq!(progress.arcanes_passed_date(), None);
+
+        let friday = NaiveDate::from_ymd_opt(2026, 11, 20).unwrap();
+        let monday = NaiveDate::from_ymd_opt(2026, 11, 23).unwrap();
+        progress.set_arcanes_unlocked_date(Some(friday));
+        progress.set_arcanes_received_dates(&[friday, monday]);
+        progress.set_arcanes_passed_date(Some(monday));
+        let saved = serde_json::to_string(&progress).unwrap();
+        let loaded: Progress = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.arcanes_unlocked_date(), Some(friday));
+        assert_eq!(loaded.arcanes_received_dates(), [friday, monday]);
+        assert_eq!(loaded.arcanes_passed_date(), Some(monday));
+    }
+
+    #[test]
+    fn test_save_without_arcane_answers_loads_with_none() {
+        let progress: Progress =
+            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":12}"#).unwrap();
+        assert!(progress.arcane_answers().is_empty());
+    }
+
+    #[test]
+    fn test_arcane_answers_round_trip() {
+        let mut progress = Progress::default();
+        progress.set_arcane_answers(&[1, 2, 2]);
+        let saved = serde_json::to_string(&progress).unwrap();
+        let loaded: Progress = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.arcane_answers(), [1, 2, 2]);
     }
 
     #[test]

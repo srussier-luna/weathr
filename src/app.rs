@@ -1,4 +1,5 @@
 use crate::advent::{self, Delivery, chocolutin, view as advent_view};
+use crate::animation::arcane::Round;
 use crate::animation::lore::{Choices, Unlocks};
 use crate::animation::neighbours_party::Neighbour;
 use crate::animation::trophies::Trophy;
@@ -11,6 +12,7 @@ use crate::error::{GeolocationError, WeatherError};
 use crate::geolocation::{self, DetectedLocation, GeoLocation};
 use crate::holiday::{Holiday, HolidayBox, MeteorShower};
 use crate::hud::{self, Placed, toast, toolbar, weather_bar::WeatherBar};
+use crate::invocation;
 use crate::overlay;
 use crate::progress::{Opening, Progress, Recovery};
 use crate::rain_alert::{self, RainAlert};
@@ -21,6 +23,7 @@ use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
 use crate::scene::tree::Growth;
 use crate::settings::{self, AutoLocation, CitySearch, Row, Settings};
+use crate::story::arcane::{self, ArcanePost};
 use crate::story::content::chronicles::{self, BOTTLE_MESSAGES, CITIES, OBJECTS, RIDDLES};
 use crate::story::content::letters::{self, Choice, Letter};
 use crate::story::content::neighbours_note::NeighboursNote;
@@ -29,9 +32,11 @@ use crate::story::content::recipes::{
 };
 use crate::story::content::tabs::{self, Tab};
 use crate::story::content::{self, ReadContext};
+use crate::story::knocking_card::{self, KnockingCard};
 use crate::story::postman_note::{self, MailStep, OpenMail};
 use crate::story::reach::{launch_reach, settle};
 use crate::story::sources::{self, Recipes};
+use crate::story::tarot_card::TarotCard;
 use crate::story::today_letters::TodayLetters;
 use crate::story::today_mail::{self, MailItem, TodayMail, TodaysNotes};
 use crate::story::{Entry, StoryClock, Thing, Timeline, pause, punishment};
@@ -39,7 +44,8 @@ use crate::travel;
 use crate::updater;
 use crate::views;
 use crate::weather::{
-    OpenMeteoProvider, WeatherClient, WeatherCondition, WeatherData, WeatherLocation, WeatherUnits,
+    OpenMeteoProvider, WeatherClient, WeatherCondition, WeatherConditions, WeatherData,
+    WeatherLocation, WeatherUnits,
 };
 use crate::welcome::{self, Step};
 use chrono::{Datelike, NaiveDate, Timelike};
@@ -232,6 +238,31 @@ fn closed_overlay(overlay: Option<Overlay>) -> Option<Overlay> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Answer {
+    CardSolved,
+    WeekSolved,
+    Wrong,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum AnswerFeedback {
+    Toast(&'static str),
+    ColdCard,
+    WarmCard,
+    Invocation,
+}
+
+fn answer_feedback(answer: Answer, is_on_card: bool, has_seen_invocation: bool) -> AnswerFeedback {
+    match (answer, is_on_card) {
+        (Answer::CardSolved, _) if !has_seen_invocation => AnswerFeedback::Invocation,
+        (Answer::CardSolved, _) => AnswerFeedback::WarmCard,
+        (Answer::WeekSolved, _) => AnswerFeedback::Toast("* Bonne réponse ! *"),
+        (Answer::Wrong, true) => AnswerFeedback::ColdCard,
+        (Answer::Wrong, false) => AnswerFeedback::Toast("* Ce n'est pas ça… essaie encore. *"),
+    }
+}
+
 fn album_choice(
     overlay: Option<Overlay>,
     answers: &BTreeMap<String, u8>,
@@ -365,8 +396,26 @@ fn notes_on_launch(
     }
 }
 
+fn launch_for(simulation: &SimulationOptions, has_save: bool, is_quiet: bool) -> Launch {
+    if simulation.day.is_some() || simulation.arcane {
+        Launch::Suppressed
+    } else if !has_save {
+        Launch::Fresh
+    } else if is_quiet {
+        Launch::Suppressed
+    } else {
+        Launch::Normal
+    }
+}
+
 fn welcome_on_launch(progress: &Progress, launch: Launch) -> bool {
     !progress.welcome_seen && !matches!(launch, Launch::Suppressed)
+}
+
+fn invocation_on_launch(simulation: &SimulationOptions) -> Option<Overlay> {
+    simulation
+        .arcane
+        .then_some(Overlay::Invocation(invocation::Step::START))
 }
 
 fn neighbours_note_on_launch(
@@ -781,6 +830,7 @@ pub struct SimulationOptions {
     pub holiday: Option<Holiday>,
     pub demo: bool,
     pub day: Option<NonZeroU16>,
+    pub arcane: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -789,6 +839,7 @@ enum Overlay {
         index: usize,
         from: Option<(Tab, usize)>,
     },
+    Arcane(usize),
     Badges,
     Album {
         page: usize,
@@ -816,7 +867,10 @@ enum Overlay {
     PostmanNote,
     RereadAdventDay(usize),
     Settings(usize),
+    TarotCard,
+    KnockingCard,
     Welcome(Step),
+    Invocation(invocation::Step),
     SantaNote,
     Reindeer,
 }
@@ -857,6 +911,9 @@ pub struct App {
     invites_every_neighbour: bool,
     demo: Option<Demo>,
     progress: Progress,
+    arcanes: ArcanePost,
+    tarot_card: TarotCard,
+    knocking_card: KnockingCard,
     letters: Vec<Letter>,
     clock: StoryClock,
     timeline: Timeline,
@@ -884,6 +941,8 @@ pub struct App {
     rain_receiver: Option<mpsc::Receiver<Option<RainAlert>>>,
     rain_alert: Option<RainAlert>,
     riddle_input: Option<String>,
+    is_tarot_card_cold: bool,
+    is_arcane_preview: bool,
     remote_sender: mpsc::Sender<Reply>,
     remote_receiver: mpsc::Receiver<Reply>,
     pending_requests: BTreeSet<Request>,
@@ -956,15 +1015,11 @@ impl App {
             spawn_weather(tx, location, config.units);
         }
 
-        let launch = if simulation.day.is_some() {
-            Launch::Suppressed
-        } else if !Progress::exists() {
-            Launch::Fresh
-        } else if is_simulated || simulation.night || config.silent {
-            Launch::Suppressed
-        } else {
-            Launch::Normal
-        };
+        let launch = launch_for(
+            &simulation,
+            Progress::exists(),
+            is_simulated || simulation.night || config.silent,
+        );
         let (mut progress, letters, clock, opening) = match simulation.day {
             Some(day) => {
                 let clock =
@@ -991,6 +1046,13 @@ impl App {
                 progress.save();
             }
         }
+        let arcanes = if simulation.arcane {
+            ArcanePost::sample(real_time::now().date_naive())
+        } else {
+            ArcanePost::saved(&progress)
+        };
+        let tarot_card = TarotCard::saved(&progress);
+        let knocking_card = KnockingCard::saved(&progress);
         let release_notes = notes_on_launch(&mut progress, release_notes::load(), launch);
         let shows_welcome = welcome_on_launch(&progress, launch);
         if shows_welcome {
@@ -1048,6 +1110,9 @@ impl App {
                 || (simulation.holiday.is_some() && simulation.day.is_none()),
             demo,
             progress,
+            arcanes,
+            tarot_card,
+            knocking_card,
             letters,
             clock,
             timeline,
@@ -1075,6 +1140,8 @@ impl App {
             rain_receiver,
             rain_alert: None,
             riddle_input: None,
+            is_tarot_card_cold: false,
+            is_arcane_preview: simulation.arcane,
             remote_sender,
             remote_receiver,
             pending_requests: BTreeSet::new(),
@@ -1104,7 +1171,8 @@ impl App {
         if matches!(app.neighbours_note, Some(NeighboursNote::Announcement(_))) {
             app.progress.save();
         }
-        app.overlay = opening_overlay(has_backup, shows_welcome, app.after_welcome());
+        app.overlay = invocation_on_launch(&simulation)
+            .or_else(|| opening_overlay(has_backup, shows_welcome, app.after_welcome()));
         app.bare_village = app.is_village_bare();
         app.refresh_unlocks();
         app.refresh_tree_growth();
@@ -1119,6 +1187,8 @@ impl App {
         self.animations
             .set_mail_hour(self.clock.mail_hour_on(real_time::now().date_naive()));
         self.refresh_timeline();
+        self.refresh_arcanes();
+        self.refresh_tarot_card();
         self.state.set_story_day(self.timeline_day);
         self.request_remote_weather();
         self.receive_remote_weather();
@@ -1146,8 +1216,59 @@ impl App {
             badges::collection_progress(&self.progress.badges, self.state.holiday.is_december);
         self.state
             .set_progress_summary(is_mail_waiting, earned, total);
+        self.state.is_arcane_waiting = self.arcanes.waiting().is_some() && !self.hides_mail();
         self.state
             .set_new_badge(!self.progress.unseen_badges.is_empty());
+    }
+
+    fn refresh_arcanes(&mut self) {
+        let now = real_time::now().naive_local();
+        if self.arcanes.pass(now) {
+            self.save_arcanes();
+        }
+        let invocation = self.invocation_step();
+        self.scene
+            .set_violet_mailbox(self.arcanes.is_unlocked() && invocation.is_none());
+        self.animations.set_arcane_round(
+            (self.arcanes.is_unlocked() && invocation.is_none()).then(|| Round {
+                is_arcane_waiting: self.arcanes.waiting().is_some(),
+                is_postman_here: self.arcanes.is_postman_here(now),
+            }),
+        );
+        self.animations
+            .set_invocation(invocation.map(invocation::Step::scene));
+    }
+
+    fn save_arcanes(&mut self) {
+        if self.arcanes.write_to(&mut self.progress) {
+            self.progress.save();
+        }
+    }
+
+    fn refresh_tarot_card(&mut self) {
+        let now = real_time::now().naive_local();
+        if self
+            .tarot_card
+            .appear(now, self.timeline_day, self.arcanes.is_unlocked())
+        {
+            self.save_tarot_card();
+        }
+        if self.knocking_card.appear(now, &self.progress) {
+            self.save_knocking_card();
+        }
+        self.animations.set_tarot_card(
+            self.tarot_card == TarotCard::InGrass || self.knocking_card == KnockingCard::InGrass,
+        );
+    }
+
+    fn save_tarot_card(&mut self) {
+        self.tarot_card.write_to(&mut self.progress);
+        self.progress.save();
+    }
+
+    fn save_knocking_card(&mut self) {
+        self.knocking_card.write_to(&mut self.progress);
+        self.progress.save();
     }
 
     fn collect_badges(&mut self) {
@@ -1458,6 +1579,46 @@ impl App {
         has_every_recipe(&diets_from_ids(&self.progress.diets), &received)
     }
 
+    fn invocation_step(&self) -> Option<invocation::Step> {
+        match self.overlay {
+            Some(Overlay::Invocation(step)) => Some(step),
+            _ => None,
+        }
+    }
+
+    fn update_invocation(&mut self) {
+        if let Some(step) = self.invocation_step() {
+            self.advance_invocation(step.tick());
+        }
+    }
+
+    fn press_invocation_key(&mut self, code: KeyCode) {
+        if let Some(step) = self.invocation_step() {
+            self.advance_invocation(step.press(code));
+        }
+    }
+
+    fn advance_invocation(&mut self, next: Option<invocation::Step>) {
+        match next {
+            Some(next) => self.overlay = Some(Overlay::Invocation(next)),
+            None => self.end_invocation(),
+        }
+    }
+
+    fn end_invocation(&mut self) {
+        self.overlay = None;
+        if !self.is_arcane_preview {
+            self.progress.invocation_seen = true;
+            self.progress.save();
+        }
+    }
+
+    fn sky(&self) -> WeatherConditions {
+        let mut sky = self.state.weather_conditions;
+        sky.is_day &= self.invocation_step().is_none();
+        sky
+    }
+
     fn has_read_all_letters(&self) -> bool {
         let village = count_read(&self.timeline, &self.progress, |entry| {
             matches!(entry, Entry::Main(_))
@@ -1538,6 +1699,13 @@ impl App {
     }
 
     fn press_option(&mut self, option: u8) {
+        if let Some(Overlay::Arcane(number)) = self.overlay {
+            if self.arcanes.answer(number, option) {
+                self.arcanes.finish(real_time::now().date_naive());
+                self.save_arcanes();
+            }
+            return;
+        }
         if place_trophy(
             self.overlay,
             &self.progress.badges,
@@ -1622,6 +1790,10 @@ impl App {
         let open_mail = match self.overlay {
             Some(Overlay::Letter { index, .. }) => Some(OpenMail::Letter(index)),
             Some(Overlay::ChocolutinNote(_)) => Some(OpenMail::Note),
+            Some(Overlay::Arcane(_)) => {
+                self.overlay = None;
+                return;
+            }
             _ => None,
         };
         let next = self
@@ -1643,9 +1815,11 @@ impl App {
             self.available_letters(),
             self.progress.letters_read,
             is_note_waiting,
+            self.arcanes.waiting(),
         ) {
             Some(MailStep::PostmanNote) => self.open_postman_note(),
             Some(MailStep::Letter(index)) => self.open_letter(index),
+            Some(MailStep::Arcane(number)) => self.open_arcane(number),
             Some(MailStep::Close) => self.overlay = None,
             None => {}
         }
@@ -1716,6 +1890,13 @@ impl App {
         }
     }
 
+    fn open_arcane(&mut self, number: usize) {
+        self.overlay = Some(Overlay::Arcane(number));
+        if self.arcanes.mark_read(number) {
+            self.save_arcanes();
+        }
+    }
+
     fn update_toasts(&mut self, terminal_width: u16) {
         let now = Instant::now();
         if let (Some(message), Some(started)) = (self.toasts.front(), self.toast_started)
@@ -1762,6 +1943,7 @@ impl App {
                 };
                 return overlay::render_with_chevrons(renderer, &view, has_previous, has_next);
             }
+            Some(Overlay::Arcane(number)) => content::arcane_view(number, &self.read_context()),
             Some(Overlay::Album { page, selected }) => {
                 let mut pages = self.album_pages(selected);
                 let last = pages.len().saturating_sub(1);
@@ -1775,6 +1957,20 @@ impl App {
                 None => return Ok(()),
             },
             Some(Overlay::Bottle(index)) => views::bottle_view(index),
+            Some(Overlay::TarotCard) => content::secret_trail::tarot_card_view(
+                self.riddle_input.as_deref(),
+                self.arcanes.next_passage(real_time::now().naive_local()),
+                self.is_tarot_card_cold,
+            ),
+            Some(Overlay::KnockingCard) => content::second_trail::knocking_card_view(
+                knocking_card::was_kept(&self.progress),
+                self.riddle_input.as_deref(),
+                self.progress
+                    .is_second_secret_unlocked()
+                    .then(|| self.arcanes.next_passage(real_time::now().naive_local()))
+                    .flatten(),
+                self.is_tarot_card_cold,
+            ),
             Some(Overlay::Calendar(selected)) => {
                 advent_view::calendar_view(&self.advent_cells(), selected)
             }
@@ -1842,9 +2038,10 @@ impl App {
             ),
             Some(Overlay::Index { tab, selected }) => {
                 let rows = overlay_rows(renderer.get_size().1);
+                let courrier = self.courrier();
                 let view = if self.is_box_full() {
                     views::full_box_index_view(
-                        self.read_entries(),
+                        &courrier,
                         tab,
                         selected,
                         rows,
@@ -1853,16 +2050,10 @@ impl App {
                         self.back_to_school(),
                     )
                 } else {
-                    views::index_view(
-                        self.read_entries(),
-                        tab,
-                        selected,
-                        rows,
-                        &self.read_context(),
-                    )
+                    views::index_view(&courrier, tab, selected, rows, &self.read_context())
                 };
                 let (has_previous, has_next) = tabs::has_neighbours(
-                    self.read_entries(),
+                    &courrier,
                     advent::deliveries_in(&self.progress).len(),
                     tab,
                 );
@@ -1897,6 +2088,7 @@ impl App {
                 );
             }
             Some(Overlay::Welcome(step)) => return self.render_welcome(renderer, step),
+            Some(Overlay::Invocation(step)) => return self.render_invocation(renderer, step),
             Some(Overlay::SantaNote) => views::santa_note_view(),
             Some(Overlay::Reindeer) => views::reindeer_view(&self.reindeer_draft),
             None => return Ok(()),
@@ -1926,12 +2118,31 @@ impl App {
         }
     }
 
+    fn render_invocation(
+        &self,
+        renderer: &mut TerminalRenderer,
+        step: invocation::Step,
+    ) -> io::Result<()> {
+        if !step.is_speaking() {
+            return Ok(());
+        }
+        let (width, height) = renderer.get_size();
+        overlay::render_bubble(
+            renderer,
+            invocation::BUBBLE,
+            invocation::FOOTER,
+            self.animations.invocation_head(width, height),
+        )
+    }
+
     fn read_context(&self) -> ReadContext<'_> {
         ReadContext {
             letters: &self.letters,
             progress: &self.progress,
             clock: &self.clock,
             reading_hour: real_time::now().hour(),
+            reading_day: self.timeline_day,
+            is_secret_unlocked: self.arcanes.is_unlocked(),
             riddle_input: self.riddle_input.as_deref(),
             diet_draft: &self.diet_draft,
             from_courrier: is_reread(self.overlay),
@@ -1941,6 +2152,10 @@ impl App {
     fn read_entries(&self) -> &[(usize, Entry)] {
         self.timeline
             .first_mail(self.progress.letters_read.min(self.available_letters()))
+    }
+
+    fn courrier(&self) -> Vec<(usize, Entry)> {
+        self.arcanes.courrier(self.read_entries(), &self.clock)
     }
 
     fn album_pages(&self, selected: usize) -> Vec<overlay::View> {
@@ -2059,6 +2274,18 @@ impl App {
     }
 
     fn pick_up(&mut self) {
+        if self.knocking_card.pick_up() {
+            self.save_knocking_card();
+            self.overlay = Some(Overlay::KnockingCard);
+            return;
+        }
+
+        if self.tarot_card.pick_up() {
+            self.save_tarot_card();
+            self.overlay = Some(Overlay::TarotCard);
+            return;
+        }
+
         if self.animations.take_object()
             && let Some(index) =
                 (0..OBJECTS.len()).find(|index| !self.progress.found_objects.contains(index))
@@ -2089,15 +2316,33 @@ impl App {
         }
     }
 
+    fn latest_gazette_week(&self) -> Option<usize> {
+        self.timeline
+            .first_mail(self.available_letters())
+            .iter()
+            .rev()
+            .find_map(|(_, entry)| match entry {
+                Entry::Gazette(week) => Some(*week),
+                _ => None,
+            })
+    }
+
     fn start_riddle(&mut self) {
         if let Some(week) = self.gazette_week()
             && !self.progress.riddles_solved.contains(&week)
         {
             self.riddle_input = Some(String::new());
+        } else if self.tarot_card.is_riddle_open(&self.arcanes) {
+            self.overlay = Some(Overlay::TarotCard);
+            self.riddle_input = Some(String::new());
+        } else if self.knocking_card.is_riddle_open(&self.progress) {
+            self.overlay = Some(Overlay::KnockingCard);
+            self.riddle_input = Some(String::new());
         }
     }
 
     fn handle_riddle_key(&mut self, code: KeyCode) {
+        self.is_tarot_card_cold = false;
         let Some(input) = self.riddle_input.as_mut() else {
             return;
         };
@@ -2113,16 +2358,49 @@ impl App {
     }
 
     fn submit_riddle(&mut self) {
-        let (Some(week), Some(input)) = (self.gazette_week(), self.riddle_input.take()) else {
+        let Some(input) = self.riddle_input.take() else {
             return;
         };
-        if chronicles::is_right_answer(&RIDDLES[week % RIDDLES.len()], &input) {
+        if matches!(self.overlay, Some(Overlay::KnockingCard)) {
+            let today = real_time::now().date_naive();
+            if self.knocking_card.answer(&input, &mut self.progress, today) {
+                self.arcanes.unlock_pocket(today);
+                self.arcanes.write_to(&mut self.progress);
+                self.progress.save();
+            } else {
+                self.is_tarot_card_cold = true;
+                self.riddle_input = Some(String::new());
+            }
+            return;
+        }
+        let week = self
+            .gazette_week()
+            .or_else(|| self.latest_gazette_week())
+            .filter(|week| !self.progress.riddles_solved.contains(week));
+        let is_on_card = matches!(self.overlay, Some(Overlay::TarotCard));
+        let now = real_time::now().naive_local();
+        let answer = if self.tarot_card.answer(&input, &mut self.arcanes, now) {
+            self.save_arcanes();
+            Answer::CardSolved
+        } else if let Some(week) = week
+            && chronicles::is_right_answer(&RIDDLES[week % RIDDLES.len()], &input)
+        {
             self.progress.riddles_solved.insert(week);
             self.progress.save();
-            self.toasts.push_back("* Bonne réponse ! *".to_string());
+            Answer::WeekSolved
         } else {
-            self.toasts
-                .push_back("* Ce n'est pas ça… essaie encore. *".to_string());
+            Answer::Wrong
+        };
+        match answer_feedback(answer, is_on_card, self.progress.invocation_seen) {
+            AnswerFeedback::Toast(message) => self.toasts.push_back(message.to_string()),
+            AnswerFeedback::ColdCard => {
+                self.is_tarot_card_cold = true;
+                self.riddle_input = Some(String::new());
+            }
+            AnswerFeedback::WarmCard => self.overlay = Some(Overlay::TarotCard),
+            AnswerFeedback::Invocation => {
+                self.overlay = Some(Overlay::Invocation(invocation::Step::START));
+            }
         }
     }
 
@@ -2130,7 +2408,7 @@ impl App {
         self.overlay = match self.overlay {
             Some(Overlay::Index { .. }) => None,
             _ => Some(self.index_on(tabs::opening_tab(
-                self.read_entries(),
+                &self.courrier(),
                 advent::deliveries_in(&self.progress).len(),
             ))),
         };
@@ -2138,7 +2416,7 @@ impl App {
 
     fn index_on(&self, tab: Tab) -> Overlay {
         index_opening(
-            self.read_entries(),
+            &self.courrier(),
             &advent::deliveries_in(&self.progress),
             tab,
         )
@@ -2146,7 +2424,7 @@ impl App {
 
     fn count_in_tab(&self, tab: Tab) -> usize {
         tabs::count_in(
-            self.read_entries(),
+            &self.courrier(),
             advent::deliveries_in(&self.progress).len(),
             tab,
         )
@@ -2170,7 +2448,7 @@ impl App {
     fn switch_tab(&mut self, step: isize) {
         if let Some(Overlay::Index { tab, .. }) = self.overlay {
             let tab = tabs::switch_tab(
-                self.read_entries(),
+                &self.courrier(),
                 advent::deliveries_in(&self.progress).len(),
                 tab,
                 step,
@@ -2228,8 +2506,16 @@ impl App {
                 self.overlay = Some(Overlay::RereadAdventDay(selected));
             }
             Some(Overlay::Index { tab, selected }) => {
-                if let Some(&index) = tabs::entries_in(self.read_entries(), tab).get(selected) {
-                    self.open_letter_from(index, Some((tab, selected)));
+                let courrier = self.courrier();
+                let Some(&position) = tabs::entries_in(&courrier, tab).get(selected) else {
+                    return;
+                };
+                match arcane::reopened(&courrier, position) {
+                    Some(MailStep::Arcane(number)) => self.open_arcane(number),
+                    Some(MailStep::Letter(index)) => {
+                        self.open_letter_from(index, Some((tab, selected)));
+                    }
+                    _ => {}
                 }
             }
             _ => {}
@@ -2599,45 +2885,33 @@ impl App {
             renderer.clear()?;
 
             let (term_width, term_height) = renderer.get_size();
+            let sky = self.sky();
 
             self.animations.render_background(
                 renderer,
-                &self.state.weather_conditions,
+                &sky,
                 &self.state,
                 term_width,
                 term_height,
                 &mut rng,
             )?;
 
-            self.scene.render(
-                renderer,
-                &self.state.weather_conditions,
-                &self.state.holiday,
-            )?;
+            self.scene.render(renderer, &sky, &self.state.holiday)?;
 
-            self.animations.render_chimney_smoke(
-                renderer,
-                &self.state.weather_conditions,
-                term_width,
-                term_height,
-            )?;
+            self.animations
+                .render_chimney_smoke(renderer, &sky, term_width, term_height)?;
 
             self.animations.render_garden(
                 renderer,
-                &self.state.weather_conditions,
+                &sky,
                 &self.state.holiday,
                 term_width,
                 term_height,
                 &mut rng,
             )?;
 
-            self.animations.render_foreground(
-                renderer,
-                &self.state.weather_conditions,
-                term_width,
-                term_height,
-                &mut rng,
-            )?;
+            self.animations
+                .render_foreground(renderer, &sky, term_width, term_height, &mut rng)?;
 
             self.collect_badges();
             self.open_holiday_box();
@@ -2645,6 +2919,7 @@ impl App {
             self.bring_chocolate();
             self.update_santa_visit();
             self.update_welcome(term_width, term_height);
+            self.update_invocation();
             self.update_toasts(term_width);
             self.refresh_rain_alert();
             self.receive_city_search();
@@ -2707,6 +2982,9 @@ impl App {
                                 if key_event.modifiers.contains(KeyModifiers::CONTROL) =>
                             {
                                 break;
+                            }
+                            _ if self.invocation_step().is_some() => {
+                                self.press_invocation_key(key_event.code);
                             }
                             _ if matches!(self.overlay, Some(Overlay::Welcome(_))) => {
                                 self.press_welcome_key(
@@ -2778,6 +3056,57 @@ mod tests {
 
     fn card_id(overlay: Option<Overlay>) -> Option<&'static str> {
         badge_card(overlay).map(|award| award.badge.id)
+    }
+
+    #[test]
+    fn test_card_answer_opens_the_warm_card_once_the_invocation_is_seen_never_a_toast() {
+        for is_on_card in [true, false] {
+            assert_eq!(
+                answer_feedback(Answer::CardSolved, is_on_card, true),
+                AnswerFeedback::WarmCard
+            );
+            for has_seen_invocation in [true, false] {
+                assert_eq!(
+                    answer_feedback(Answer::WeekSolved, is_on_card, has_seen_invocation),
+                    AnswerFeedback::Toast("* Bonne réponse ! *")
+                );
+            }
+        }
+        assert_eq!(
+            answer_feedback(Answer::Wrong, true, false),
+            AnswerFeedback::ColdCard
+        );
+        assert_eq!(
+            answer_feedback(Answer::Wrong, false, false),
+            AnswerFeedback::Toast("* Ce n'est pas ça… essaie encore. *")
+        );
+    }
+
+    #[test]
+    fn test_card_answer_plays_the_invocation_until_seen() {
+        for is_on_card in [true, false] {
+            assert_eq!(
+                answer_feedback(Answer::CardSolved, is_on_card, false),
+                AnswerFeedback::Invocation
+            );
+        }
+    }
+
+    #[test]
+    fn test_arcane_preview_plays_the_invocation_at_launch() {
+        let launch = |arcane| SimulationOptions {
+            condition: None,
+            night: false,
+            holiday: None,
+            demo: false,
+            day: None,
+            arcane,
+        };
+        assert!(matches!(
+            invocation_on_launch(&launch(true)),
+            Some(Overlay::Invocation(invocation::Step::START))
+        ));
+        assert!(invocation_on_launch(&launch(false)).is_none());
     }
 
     #[test]
@@ -3002,6 +3331,25 @@ mod tests {
         progress.welcome_seen = true;
         assert!(!welcome_on_launch(&progress, Launch::Fresh));
         assert!(!welcome_on_launch(&progress, Launch::Normal));
+    }
+
+    #[test]
+    fn test_arcane_preview_keeps_the_welcome_off_the_mage_even_without_a_save() {
+        let night = |arcane| SimulationOptions {
+            condition: None,
+            night: true,
+            holiday: None,
+            demo: false,
+            day: None,
+            arcane,
+        };
+        let fresh = Progress::default();
+        let first_launch = launch_for(&night(false), false, true);
+        let first_arcane_launch = launch_for(&night(true), false, true);
+        let arcane_launch = launch_for(&night(true), true, false);
+        assert!(welcome_on_launch(&fresh, first_launch));
+        assert!(!welcome_on_launch(&fresh, first_arcane_launch));
+        assert!(!welcome_on_launch(&fresh, arcane_launch));
     }
 
     #[test]

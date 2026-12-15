@@ -89,6 +89,8 @@ mod tests {
             progress,
             clock: &clock,
             reading_hour: 12,
+            reading_day: 0,
+            is_secret_unlocked: false,
             riddle_input: None,
             diet_draft: draft,
             from_courrier: false,

@@ -11,6 +11,7 @@ pub enum Entry {
     Creepy(usize),
     DietLetter,
     DietRecipe(usize),
+    Arcane(usize),
 }
 
 impl Entry {
@@ -26,6 +27,7 @@ impl Entry {
             Self::Postcard(_) => 7,
             Self::Creepy(_) => 8,
             Self::DietLetter => 9,
+            Self::Arcane(_) => 10,
         }
     }
 

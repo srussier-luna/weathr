@@ -9,15 +9,17 @@ pub enum Tab {
     Recipes,
     Gazettes,
     Advent,
+    Arcanes,
 }
 
-const TABS: [Tab; 6] = [
+const TABS: [Tab; 7] = [
     Tab::Letters,
     Tab::Postcards,
     Tab::Archives,
     Tab::Recipes,
     Tab::Gazettes,
     Tab::Advent,
+    Tab::Arcanes,
 ];
 
 impl Tab {
@@ -29,10 +31,14 @@ impl Tab {
             Tab::Recipes => "Recettes",
             Tab::Gazettes => "Gazettes",
             Tab::Advent => "Avent",
+            Tab::Arcanes => "Arcanes",
         }
     }
 
     fn holds(self, entry: Entry) -> bool {
+        if let Entry::Arcane(_) = entry {
+            return self == Tab::Arcanes;
+        }
         let tab = match series(entry) {
             Some(Series::Letter) => Tab::Letters,
             Some(Series::Postcard) => Tab::Postcards,
@@ -126,6 +132,22 @@ mod tests {
         assert_eq!(entries_in(&read, Tab::Recipes), vec![1, 5]);
         assert_eq!(entries_in(&read, Tab::Gazettes), vec![3]);
         assert!(entries_in(&read, Tab::Postcards).is_empty());
+    }
+
+    #[test]
+    fn test_arcanes_get_their_own_tab() {
+        let read = [
+            (1, Entry::Main(0)),
+            (2, Entry::Arcane(1)),
+            (3, Entry::Gazette(0)),
+        ];
+
+        assert_eq!(entries_in(&read, Tab::Arcanes), vec![1]);
+        assert_eq!(entries_in(&read, Tab::Gazettes), vec![2]);
+        assert_eq!(
+            visible_tabs(&read, 1),
+            vec![Tab::Letters, Tab::Gazettes, Tab::Advent, Tab::Arcanes]
+        );
     }
 
     #[test]

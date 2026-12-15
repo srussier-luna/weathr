@@ -21,6 +21,7 @@ const FIRST_DROP: usize = 4;
 const DROP_GAP: usize = 7;
 const DROPS: [&str; 2] = ["'", "."];
 const WET_CUT: [&str; 3] = ["/", " /", "  /"];
+const STARRY_NIGHT: &str = ".:*~*:.";
 const FLOPPY_LABEL: &str = "-[#]";
 const ROOFS: &str = "/\\_";
 const GIFT_BOW: &str = "}@{";
@@ -91,6 +92,7 @@ pub enum Frame {
     Stars,
     Bubble,
     Notice,
+    StarryNight,
     Floppy,
     Roofs,
     Gift,
@@ -109,6 +111,7 @@ impl Frame {
             Self::Waves => (100, 180, 225),
             Self::Photo => (150, 210, 150),
             Self::Stars => (255, 210, 90),
+            Self::StarryNight => (180, 90, 255),
             Self::Floppy => (150, 165, 190),
             Self::Roofs => (205, 95, 70),
             Self::Gift => (210, 40, 50),
@@ -123,6 +126,7 @@ impl Frame {
     fn fit(self, width: u16) -> u16 {
         match self {
             Self::Stars if width % 2 == 0 => width.saturating_sub(1),
+            Self::StarryNight => width - width % STARRY_NIGHT.len() as u16,
             _ => width,
         }
     }
@@ -155,6 +159,7 @@ impl Frame {
             Self::Waves => (0, "  ", "  "),
             Self::Stars => (0, "* ", " *"),
             Self::Notice => (0, "║ ", " ║"),
+            Self::StarryNight => (0, ") ", " ("),
             Self::Gift => (0, "[ ", " ]"),
         }
     }
@@ -193,6 +198,7 @@ impl Frame {
             Self::Stars => vec![(0, "*~".chars().cycle().take(width).collect())],
             Self::Bubble => vec![(0, rule('.', "-", '.', width))],
             Self::Notice => vec![(0, rule('╔', "═", '╗', width))],
+            Self::StarryNight => vec![(0, STARRY_NIGHT.chars().cycle().take(width).collect())],
             Self::Floppy => vec![(
                 0,
                 format!(
@@ -1078,7 +1084,7 @@ mod tests {
         }
     }
 
-    const FRAMES: [Frame; 15] = [
+    const FRAMES: [Frame; 16] = [
         Frame::Plain,
         Frame::Parchment,
         Frame::Wet,
@@ -1091,6 +1097,7 @@ mod tests {
         Frame::Stars,
         Frame::Bubble,
         Frame::Notice,
+        Frame::StarryNight,
         Frame::Floppy,
         Frame::Roofs,
         Frame::Gift,
@@ -1257,6 +1264,16 @@ mod tests {
         assert_eq!(notice[1], "║ Pleine.  ║");
         assert_eq!(notice.last().unwrap(), "╚══════════╝");
 
+        let arcane = draw(
+            Frame::StarryNight,
+            "Arcane n° 1",
+            &[],
+            "",
+            Frame::StarryNight.fit(24),
+        );
+        assert_eq!(arcane[0], ".:*~*:..:*~*:..:*~*:.");
+        assert_eq!(arcane[1], ") Arcane n° 1       (");
+        assert_eq!(arcane.last().unwrap(), ".:*~*:..:*~*:..:*~*:.");
         let floppy = draw(Frame::Floppy, "Sauvegarde", &[], "", 16);
         assert_eq!(floppy[0], "+-[#]----------+");
         assert_eq!(floppy[1], "| Sauvegarde   |");

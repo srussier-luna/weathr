@@ -21,6 +21,9 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Lettre | courrier | Message | `Entry` | courrier daté d'un habitant, livré par le Facteur |
 | Carte postale | carte | | `City` | de Sam en voyage, une ville par carte |
 | Ville | | | `location.city` | ville du joueur, détectée ou choisie dans les Réglages → [[weather]] |
+| Carte de tarot | Arcane sans numéro | | `TarotCard` | carte violette du secret : apparaît au jardin après minuit, porte l'énigme qui débloque l'Arcano-Facteur → [[mail]] |
+| Arcane qui frappe | carte qui frappe | | `KnockingCard` | la carte sans numéro, revenue une semaine après la saison 1 : tombe au jardin après minuit, porte l'énigme qui débloque le second secret → [[mail]] |
+| Personnage mystérieux | | | `MYSTERY_RUMORS`, `mystery_allusion` | sujet des rumeurs et allusions du secret avant son déblocage → [[mail]] |
 | Nuage | | | `Cloud` | traverse le ciel de gauche à droite ; blanc ciel clair, gris clair Éclaircies, gris foncé sinon → [[animation]] |
 | Position auto | détection auto | | `location.auto` | Ville détectée seule : CoreLocationCLI, cache, puis IP → [[weather]] |
 | Gazette | journal | | | chaque lundi : prévisions de la semaine, rumeurs, annonces, Énigme |
@@ -70,6 +73,8 @@ Product objects and notions, their states, roles, plans. Users see these: one co
 | Muguet géant | | | `GiantMuguet` | brin de muguet à la place du soleil et de la lune le 1er mai |
 | Notes du ciel | dessin de notes, croches | | `SkyNotes` | croche et deux doubles croches, remplace soleil ou lune → [[animation]] |
 | Facteur | postier | | `Postman` | livre les Lettres à la boîte aux lettres |
+| Arcano-Facteur | | second Facteur | `ArcanoPostman` | vieux mage violet sur un balai, passe le soir à partir de 17 h, reste jusqu'à minuit tant que l'Arcane n'est pas lue, et fait apparaître les Arcanes par magie → [[animation]] |
+| Arcane | | | `Entry::Arcane` | Lettre de l'Arcano-Facteur, numérotée à part, cadre Nuit étoilée → [[mail]] |
 | Heure du Facteur | heure du courrier | | `mail_hour` | heure de la tournée, de 6 h à 14 h ; changée dans Réglages, effet le lendemain → [[mail]] |
 | Jour de jeu | jour | | `StoryClock` | jour de l'histoire depuis le début, change à `courrier.heure` → [[mail]] |
 | Timeline | | | `Timeline` | événements de l'histoire classés par Jour de jeu |
@@ -120,6 +125,7 @@ One precise screen. Team names, in the discussion language. UI projects only.
 | Fête du miel | scène de fête | | maison de Nadia et Claire, Jours de jeu 119–120 seulement |
 | Lieux | menu des lieux | | menu touche m : Jardin, Potager, Fête du miel disponibles |
 | Accueil | onboarding | `welcome` | Facteur arrive, bulle, note dépliée, bulle de départ ; une fois par joueur |
+| Invocation | scène du secret | `invocation` | mage, étincelles violettes, Boîte violette qui apparaît, bulle, envol ; une fois, juste après l'énigme de la Carte de tarot |
 | Mot des voisins | | `neighbours_note` | fenêtre à l'ouverture : triche repérée, punition, voisins déçus |
 | Réglages | | `settings_view` | écran ouvert par `s` : unités, Heure du Facteur, Barres, Ville, Position auto → [[architecture]] |
 <!-- | Login screen | login page | `LoginView` | email + password, forgot-password link | -->
@@ -132,6 +138,8 @@ A named piece of UI, reused or talked about on its own. UI projects only.
 |---|---|---|---|---|
 | Barre du haut | weather bar, HUD, ligne d'état | `weather_bar` | scène | météo en haut : ciel, température, vent, pluie, alertes ; heure, Ville • Jour → [[render]] |
 | Barre du bas | toolbar | `toolbar` | scène | touches en bas à droite ; Lettre !, Objet ! clignotent ; masquée avec la Barre du haut → [[render]] |
+| Boîte violette | | `violet_mailbox` | jardin | mini boîte au-dessus de la boîte jaune, drapeau turquoise quand une Arcane attend |
+| Nuit étoilée | | `Frame::StarryNight` | Courrier | cadre violet électrique des Arcanes : `.:*~*:.` en haut et en bas, bords `)` `(` |
 | Toast | | `toasts` | scène | texte bref centré dans un cadre au-dessus de la Barre du bas, tapé lettre par lettre, 4 s, un à la fois → [[render]] |
 <!-- | Composer | editor | `ComposerView` | Inbox, Thread | writes or replies to a message | -->
 

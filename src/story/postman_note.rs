@@ -2,6 +2,7 @@
 pub enum MailStep {
     PostmanNote,
     Letter(usize),
+    Arcane(usize),
     Close,
 }
 
@@ -21,9 +22,14 @@ pub fn next_mail(
     available: usize,
     letters_read: usize,
     is_note_waiting: bool,
+    waiting_arcane: Option<usize>,
 ) -> Option<MailStep> {
+    let arcane_or = |step| waiting_arcane.map_or(step, MailStep::Arcane);
     if available == 0 {
-        return (open_mail == Some(OpenMail::Note)).then_some(MailStep::Close);
+        return match open_mail {
+            Some(OpenMail::Note) => Some(arcane_or(MailStep::Close)),
+            _ => waiting_arcane.map(MailStep::Arcane),
+        };
     }
     Some(match open_mail {
         Some(OpenMail::Letter(index)) if index < range_start => {
@@ -32,15 +38,16 @@ pub fn next_mail(
             } else if is_note_waiting {
                 MailStep::PostmanNote
             } else {
-                MailStep::Close
+                arcane_or(MailStep::Close)
             }
         }
         Some(OpenMail::Letter(index)) if index + 1 < available => MailStep::Letter(index + 1),
-        Some(OpenMail::Letter(_)) => MailStep::Close,
+        Some(OpenMail::Letter(_)) => arcane_or(MailStep::Close),
         _ if is_note_waiting => MailStep::PostmanNote,
         Some(OpenMail::Note) if letters_read < available => MailStep::Letter(letters_read),
-        Some(OpenMail::Note) => MailStep::Close,
-        None => MailStep::Letter(letters_read.min(available - 1)),
+        Some(OpenMail::Note) => arcane_or(MailStep::Close),
+        None if letters_read < available => MailStep::Letter(letters_read),
+        None => arcane_or(MailStep::Letter(available - 1)),
     })
 }
 
@@ -70,15 +77,15 @@ mod tests {
 
         assert!(waiting);
         assert_eq!(
-            next_mail(None, 0, available, 0, waiting),
+            next_mail(None, 0, available, 0, waiting, None),
             Some(MailStep::PostmanNote)
         );
         assert_eq!(
-            next_mail(None, 0, available, 0, false),
+            next_mail(None, 0, available, 0, false, None),
             Some(MailStep::Letter(0))
         );
         assert_eq!(
-            next_mail(Some(OpenMail::Letter(0)), 0, available, 0, waiting),
+            next_mail(Some(OpenMail::Letter(0)), 0, available, 0, waiting, None),
             Some(MailStep::Letter(1))
         );
         assert_eq!(
@@ -87,7 +94,8 @@ mod tests {
                 0,
                 available,
                 0,
-                waiting
+                waiting,
+                None
             ),
             Some(MailStep::Close)
         );
@@ -101,7 +109,7 @@ mod tests {
 
         assert!(!waiting);
         assert_eq!(
-            next_mail(None, 0, available, 0, waiting),
+            next_mail(None, 0, available, 0, waiting, None),
             Some(MailStep::Letter(0))
         );
         assert!(!is_postman_note_waiting(
@@ -119,38 +127,77 @@ mod tests {
     #[test]
     fn test_mail_from_a_past_letter_jumps_to_the_next_unread() {
         assert_eq!(
-            next_mail(Some(OpenMail::Letter(1)), 5, 8, 6, false),
+            next_mail(Some(OpenMail::Letter(1)), 5, 8, 6, false, None),
             Some(MailStep::Letter(6))
         );
         assert_eq!(
-            next_mail(Some(OpenMail::Letter(4)), 5, 8, 6, true),
+            next_mail(Some(OpenMail::Letter(4)), 5, 8, 6, true, None),
             Some(MailStep::Letter(6))
         );
         assert_eq!(
-            next_mail(Some(OpenMail::Letter(1)), 5, 8, 8, true),
+            next_mail(Some(OpenMail::Letter(1)), 5, 8, 8, true, None),
             Some(MailStep::PostmanNote)
         );
         assert_eq!(
-            next_mail(Some(OpenMail::Letter(1)), 5, 8, 8, false),
+            next_mail(Some(OpenMail::Letter(1)), 5, 8, 8, false, None),
             Some(MailStep::Close)
         );
         assert_eq!(
-            next_mail(Some(OpenMail::Letter(5)), 5, 8, 8, false),
+            next_mail(Some(OpenMail::Letter(5)), 5, 8, 8, false, None),
             Some(MailStep::Letter(6))
         );
     }
 
     #[test]
     fn test_empty_courrier_opens_nothing() {
-        assert_eq!(next_mail(None, 0, 0, 0, true), None);
+        assert_eq!(next_mail(None, 0, 0, 0, true, None), None);
     }
 
     #[test]
     fn test_mail_after_a_note_opens_the_next_unread_or_closes() {
         let note = Some(OpenMail::Note);
-        assert_eq!(next_mail(note, 5, 8, 6, true), Some(MailStep::PostmanNote));
-        assert_eq!(next_mail(note, 5, 8, 6, false), Some(MailStep::Letter(6)));
-        assert_eq!(next_mail(note, 5, 8, 8, false), Some(MailStep::Close));
-        assert_eq!(next_mail(note, 0, 0, 0, false), Some(MailStep::Close));
+        assert_eq!(
+            next_mail(note, 5, 8, 6, true, None),
+            Some(MailStep::PostmanNote)
+        );
+        assert_eq!(
+            next_mail(note, 5, 8, 6, false, None),
+            Some(MailStep::Letter(6))
+        );
+        assert_eq!(next_mail(note, 5, 8, 8, false, None), Some(MailStep::Close));
+        assert_eq!(next_mail(note, 0, 0, 0, false, None), Some(MailStep::Close));
+    }
+
+    #[test]
+    fn test_waiting_arcane_comes_after_the_unread_letters() {
+        let letter = |index| Some(OpenMail::Letter(index));
+        assert_eq!(
+            next_mail(None, 0, 5, 3, false, Some(1)),
+            Some(MailStep::Letter(3))
+        );
+        assert_eq!(
+            next_mail(letter(3), 0, 5, 4, false, Some(1)),
+            Some(MailStep::Letter(4))
+        );
+        assert_eq!(
+            next_mail(letter(4), 0, 5, 5, false, Some(1)),
+            Some(MailStep::Arcane(1))
+        );
+        assert_eq!(
+            next_mail(None, 0, 5, 5, false, Some(1)),
+            Some(MailStep::Arcane(1))
+        );
+        assert_eq!(
+            next_mail(None, 0, 5, 5, false, None),
+            Some(MailStep::Letter(4))
+        );
+        assert_eq!(
+            next_mail(None, 0, 5, 3, true, Some(1)),
+            Some(MailStep::PostmanNote)
+        );
+        assert_eq!(
+            next_mail(None, 0, 0, 0, false, Some(1)),
+            Some(MailStep::Arcane(1))
+        );
     }
 }

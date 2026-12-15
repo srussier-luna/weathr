@@ -1,4 +1,5 @@
 pub mod airplanes;
+pub mod arcane;
 pub mod birds;
 pub mod candlemas;
 pub mod cat;
@@ -19,6 +20,7 @@ pub mod frog;
 pub mod garden;
 pub mod gust;
 pub mod halloween;
+pub mod invocation;
 pub mod kid;
 pub mod leaves;
 pub mod lore;
@@ -43,6 +45,7 @@ pub mod squirrel;
 pub mod stars;
 pub mod sun_path;
 pub mod sunny;
+pub mod tarot_card;
 pub mod thunderstorm;
 pub mod trophies;
 
