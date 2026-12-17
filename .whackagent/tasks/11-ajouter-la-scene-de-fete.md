@@ -1,6 +1,6 @@
 ---
 issue: 11
-status: todo
+status: to-test
 wiki: [[scene]], [[animation]], [[mail]]
 note: "Découpé de #3. Jours 119 et 120 : la scène montre la maison de Nadia et Claire (verger, ruches, stands, lampions) au lieu de ton jardin ; Sam arrive par surprise. Après la fête, une touche permet d'y retourner."
 created: 2026-10-26
@@ -38,8 +38,21 @@ created: 2026-10-26
 
 ## Implementation
 
+stacked on: wa/10-ajouter-poules-et-chevre @ 67e2973
+
+- `src/scene/honey_fair/` (mod: `FairDay`, `Fair`, `STORY_DAYS`, layout, stands, tarps, lampions, render · guests.rs). `Place::HoneyFair` « Fête du miel », sky shown, `PlaceContext.fair_day`, `place::opening()` opens it at launch on fair days.
+- Days = story 119/120 mapped by `SeasonTwo` (save start 101 → 159/160). `--day 119/120` → fête; `--simulate`/`--demo` without `--day` → none.
+- Layout: back row house (owl on roof), verger (≤ 3 `Tree`), rucher (≤ 3 Ruches from #9), stands honey/cakes/fish with Nadia, Rose, Paulo; lampions over the row. Front row: Claire, Odile, Léo, Gaston, arrived Habitants (+ Bébé renne if adopted), Sam with suitcase on day 120. Narrow → optional pieces drop, Sam kept. Widths 60–300 tested.
+- Weather: rain/storm → tarps; lampions paper by day, lit at night.
+- Not drawn: Jeanne, Marcel. Running weathr into day 119 doesn't switch by itself; the Lieux menu offers it.
+- Sprite constants made pub for reuse (neighbours_party, hive, dog, duck, frog, squirrel, reindeer, farmyard, cat `EARS`/`FACE`, owl `HEAD`/`BODY`, snail `draw`). `tree::LIGHTS` pub.
+- Lieux key `p` (#21), task says `m`. Glossary: Fête du miel code name `HoneyFair` to add. Wiki scene.md not updated. ASCII art provisional.
+- Proof: fmt ✅, build ✅, tests ✅ 1332. Clippy: pre-existing `double_must_use` + `VILLAGE_LETTER_COUNT` (fixed on #8 round 2).
+
 ## Review
 
 ## Verification
+
+manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback

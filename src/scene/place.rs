@@ -1,4 +1,5 @@
 use crate::animation::lore::Unlocks;
+use crate::scene::honey_fair::FairDay;
 
 /// Where the player looks. Adding a place = one variant, its name, when it is
 /// available, whether it shows the sky, and its scene in `App::render_place`.
@@ -7,6 +8,7 @@ pub enum Place {
     #[default]
     Garden,
     Potager,
+    HoneyFair,
     #[cfg(test)]
     Meadow,
     #[cfg(test)]
@@ -15,10 +17,11 @@ pub enum Place {
 
 /// What a place may read to know whether the player can go there
 /// (Potager after its Apparition, Fête du miel on its Jours de jeu).
-/// Only the test places read `day` until then.
+/// Only the test places read `day`.
 #[allow(dead_code)]
 pub struct PlaceContext<'a> {
     pub day: usize,
+    pub fair_day: Option<FairDay>,
     pub unlocks: &'a Unlocks,
 }
 
@@ -26,6 +29,7 @@ impl Place {
     const ALL: &'static [Place] = &[
         Place::Garden,
         Place::Potager,
+        Place::HoneyFair,
         #[cfg(test)]
         Place::Meadow,
         #[cfg(test)]
@@ -36,6 +40,7 @@ impl Place {
         match self {
             Place::Garden => "Jardin",
             Place::Potager => "Potager",
+            Place::HoneyFair => "Fête du miel",
             #[cfg(test)]
             Place::Meadow => "Pré",
             #[cfg(test)]
@@ -47,6 +52,7 @@ impl Place {
         match self {
             Place::Garden => true,
             Place::Potager => false,
+            Place::HoneyFair => true,
             #[cfg(test)]
             Place::Meadow => true,
             #[cfg(test)]
@@ -62,6 +68,7 @@ impl Place {
         match self {
             Place::Garden => true,
             Place::Potager => context.unlocks.potager,
+            Place::HoneyFair => context.fair_day.is_some(),
             #[cfg(test)]
             Place::Meadow => context.day >= test_days::MEADOW,
             #[cfg(test)]
@@ -103,6 +110,15 @@ pub fn menu_opening(current: Place, available: &[Place]) -> usize {
         .unwrap_or(0)
 }
 
+/// Where weathr opens: the Fête du miel on its Jours de jeu, else the garden.
+pub fn opening(available: &[Place]) -> Place {
+    if available.contains(&Place::HoneyFair) {
+        Place::HoneyFair
+    } else {
+        Place::Garden
+    }
+}
+
 /// A place that is no longer available sends the player back to the garden.
 pub fn settled(current: Place, available: &[Place]) -> Place {
     if available.contains(&current) {
@@ -131,6 +147,7 @@ mod tests {
     fn on_day(day: usize) -> Vec<Place> {
         available(&PlaceContext {
             day,
+            fair_day: None,
             unlocks: &Unlocks::default(),
         })
     }
@@ -197,7 +214,13 @@ mod tests {
             potager: true,
             ..Unlocks::default()
         };
-        let places = |unlocks| available(&PlaceContext { day: 1, unlocks });
+        let places = |unlocks| {
+            available(&PlaceContext {
+                day: 1,
+                fair_day: None,
+                unlocks,
+            })
+        };
         assert_eq!(places(&before), [Place::Garden]);
         assert_eq!(places(&after), [Place::Garden, Place::Potager]);
         assert_eq!(settled(Place::Potager, &places(&before)), Place::Garden);
@@ -209,5 +232,46 @@ mod tests {
         assert!(Place::Garden.shows_sky());
         assert!(Place::Meadow.shows_sky());
         assert!(!Place::Cellar.shows_sky());
+    }
+
+    fn on_fair_day(fair_day: Option<FairDay>) -> Vec<Place> {
+        available(&PlaceContext {
+            day: 1,
+            fair_day,
+            unlocks: &Unlocks::default(),
+        })
+    }
+
+    #[test]
+    fn test_honey_fair_joins_the_menu_on_its_days_only() {
+        assert_eq!(on_fair_day(None), [Place::Garden]);
+        for day in [FairDay::First, FairDay::Second] {
+            let places = on_fair_day(Some(day));
+            assert_eq!(places, [Place::Garden, Place::HoneyFair]);
+            assert!(has_menu(&places));
+            assert_eq!(
+                menu_lines(&places, Place::HoneyFair, 1),
+                ["  Jardin", "> Fête du miel  (ici)"]
+            );
+        }
+    }
+
+    #[test]
+    fn test_weathr_opens_on_the_honey_fair_on_its_days() {
+        assert_eq!(opening(&on_fair_day(None)), Place::Garden);
+        assert_eq!(
+            opening(&on_fair_day(Some(FairDay::First))),
+            Place::HoneyFair
+        );
+        assert_eq!(
+            opening(&on_fair_day(Some(FairDay::Second))),
+            Place::HoneyFair
+        );
+    }
+
+    #[test]
+    fn test_honey_fair_ends_back_in_the_garden() {
+        assert_eq!(settled(Place::HoneyFair, &on_fair_day(None)), Place::Garden);
+        assert!(Place::HoneyFair.shows_sky());
     }
 }

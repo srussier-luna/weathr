@@ -10,16 +10,17 @@ use rand::prelude::*;
 use std::f32::consts::TAU;
 use std::io;
 
-const HIVE: [&str; 4] = [" _____ ", "/_____\\", "|=====|", "|__o__|"];
-const WIDTH: u16 = HIVE[1].len() as u16;
-const HEIGHT: u16 = HIVE.len() as u16;
+pub const HIVE: [&str; 4] = [" _____ ", "/_____\\", "|=====|", "|__o__|"];
+pub const WIDTH: u16 = HIVE[1].len() as u16;
+pub const HEIGHT: u16 = HIVE.len() as u16;
 const GAP: u16 = 1;
 const BEE: &str = "*";
 const BEE_COUNTS: std::ops::RangeInclusive<usize> = 2..=3;
 const ORBIT_WIDTH: f32 = 6.0;
 const ORBIT_HEIGHT: f32 = 2.0;
 const BEE_SPEED: std::ops::Range<f32> = 0.04..0.09;
-const YELLOW: (Color, Color) = (
+/// Day and night colours of a yellow Ruche.
+pub const YELLOW: (Color, Color) = (
     Color::Rgb {
         r: 235,
         g: 190,

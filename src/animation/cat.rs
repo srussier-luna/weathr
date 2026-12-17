@@ -7,7 +7,7 @@ use crossterm::style::Color;
 use rand::prelude::*;
 use std::io;
 
-const DAY_FUR: Color = Color::Rgb {
+pub const DAY_FUR: Color = Color::Rgb {
     r: 230,
     g: 140,
     b: 40,
@@ -22,6 +22,8 @@ const DAY_EYES: Color = Color::Rgb {
     g: 200,
     b: 80,
 };
+pub const EARS: &str = " /\\_/\\ ";
+pub const FACE: &str = "( o.o )";
 const KITTEN: &str = "=^.^=";
 const RIGHT_KITTEN_OFFSET: u16 = 3;
 
@@ -159,10 +161,10 @@ impl Cat {
         } else if eyes_closed {
             ("( -.- )", '-')
         } else {
-            ("( o.o )", 'o')
+            (FACE, 'o')
         };
 
-        garden::draw(renderer, x, y, &[" /\\_/\\ "], fur)?;
+        garden::draw(renderer, x, y, &[EARS], fur)?;
         garden::draw_solid(renderer, x, y + 1, &[face], fur)?;
 
         if !eyes_closed {

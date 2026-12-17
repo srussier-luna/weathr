@@ -1,6 +1,7 @@
 pub mod bunting;
 pub mod decorations;
 pub mod ground;
+pub mod honey_fair;
 pub mod house;
 pub mod mountains;
 pub mod place;

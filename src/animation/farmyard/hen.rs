@@ -31,7 +31,7 @@ const ROOSTER: Poses = Poses {
 const FROM_ABOVE_RIGHT: &str = "@>";
 const FROM_ABOVE_LEFT: &str = "<@";
 
-const WHITE: Color = Color::Rgb {
+pub const WHITE: Color = Color::Rgb {
     r: 240,
     g: 238,
     b: 225,
@@ -51,6 +51,7 @@ const ROOSTER_RED: Color = Color::Rgb {
     g: 60,
     b: 35,
 };
+pub const STANDING: [&str; 3] = HEN.right;
 pub const COUNT: usize = COLORS.len();
 const COLORS: [Color; 3] = [WHITE, RUSSET, SPECKLED];
 /// The hens seen through the poulailler's hatch.

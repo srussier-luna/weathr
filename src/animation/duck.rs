@@ -10,9 +10,9 @@ pub const PUDDLE_WIDTH: u16 = 19;
 const RIGHT_MARGIN: u16 = 1;
 const DUCK_WIDTH: u16 = 5;
 const STEP_FRAMES: u16 = 20;
-const DUCK_RIGHT: [&str; 2] = [" _(o>", "\\___)"];
+pub const DUCK_RIGHT: [&str; 2] = [" _(o>", "\\___)"];
 const DUCK_LEFT: [&str; 2] = ["<o)_ ", "(___/"];
-const BEAK_COLOR: Color = Color::Rgb {
+pub const BEAK_COLOR: Color = Color::Rgb {
     r: 255,
     g: 140,
     b: 0,

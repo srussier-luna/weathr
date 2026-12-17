@@ -19,7 +19,8 @@ const BAUBLE_DENSITY: f32 = 0.12;
 const SNOWY_ROW_STEP: u16 = 4;
 const BLINK_MILLIS: i64 = 500;
 const TWIG_DENSITY: f32 = 0.1;
-const LIGHTS: [Color; 4] = [Color::Red, Color::Yellow, Color::Cyan, Color::Magenta];
+/// Christmas lights and lampions, in turn.
+pub const LIGHTS: [Color; 4] = [Color::Red, Color::Yellow, Color::Cyan, Color::Magenta];
 const FIR_GREEN: Color = Color::Rgb {
     r: 20,
     g: 120,

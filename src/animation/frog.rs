@@ -10,7 +10,7 @@ use std::io;
 const JUMP_FRAMES: u16 = 14;
 const BANK_OFFSET: u16 = 8;
 const POND_OFFSET: u16 = 5;
-const SPRITE: [&str; 2] = [" @..@", "(----)"];
+pub const SPRITE: [&str; 2] = [" @..@", "(----)"];
 
 pub struct Frog {
     is_in_pond: bool,
