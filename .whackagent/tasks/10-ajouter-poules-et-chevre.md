@@ -39,7 +39,7 @@ created: 2026-10-26
 
 ## Implementation
 
-stacked on: wa/9-ajouter-ruches-et-potager @ a7454e0
+stacked on: wa/9-ajouter-ruches-et-potager @ ccb6651
 
 - `src/animation/farmyard/` (mod, hen, goat, roamer). `Thing::Hens` story day 72, `Thing::Goat` 82 (first Lettre of each, shifted by `SeasonTwo`); test against `season_two::LETTERS`. Poulailler arrives with the hens.
 - Garden: shelters sit just above the fence (Poulailler 7 + shed 6 = fence 13 cols, compile-time check). Animals roam from fence end +1 to 1 col before water. < 16 cols free → nothing drawn: shows from ~160 cols.
