@@ -1,6 +1,6 @@
 ---
 issue: 9
-status: todo
+status: to-test
 wiki: [[scene]], [[animation]], [[mail]]
 note: "Découpé de #3. Ruches de Nadia et Claire près du verger, potager qui pousse au fil des Lettres."
 created: 2026-10-26
@@ -44,8 +44,24 @@ created: 2026-10-26
 
 ## Implementation
 
+stacked on: wa/8-ajouter-les-lettres-saison-2 @ 54690f1
+
+- Arrival story days (shifted by `SeasonTwo`, via village ARRIVALS): Potager 66, Ruche 79 (= `hive` echo_letter), bordure (`fence`) 97, épouvantail (`scarecrow`) 110. Test in village.rs checks them against `season_two::CHOICES`. Decision: bordure and épouvantail appear with their Lettre, not with the Potager.
+- Variants in `Choices`: `blue_hive` = hive 2, `lavender_hedge` = fence 2, `pinwheels` = scarecrow 2. Unanswered or 1 → default. `seeds` not drawn: sowing is #44, beds stay empty.
+- Ruche: `src/animation/hive.rs`, box 7×4, centered between pine end +1 and first water −1 (`hive_x`). No pine or no room → no Ruche, no bees. Shows from ~181 columns (≥ 201 with the big house). May overlap the Fête des voisins table (one day a year), not handled.
+- Bees: 2–3 golden `*` orbiting. Guard `WeatherConditions::is_dry_day` (day, no rain/storm/snow, not winter), now shared with butterflies and balloon.
+- Potager: `src/scene/potager.rs`, `Place::Potager`, no sky, top-down 3×3 Carrés (back row smaller), between top and bottom bars. Night → RGB halved. Winter → mulch `%#;,`. Rain/snow from the foreground layer. `[Bed; 9]` (`Bed::Empty`) for #44 to extend.
+- Forced modes without `--day`: Ruche + Potager present (`with_hive_and_potager`), no bordure/épouvantail.
+- Refactors, same behavior: `decorations::pine_x`, `River::left_bank_below`.
+- Lieux key is `p` (#21); task text and glossary say `m`.
+- Glossary: Carré has no code name → `Bed` / `BedFrame`, row to add.
+- ASCII designs picked without the 2–3 options step (autopilot): to validate.
+- Proof: fmt ✅, build ✅, tests ✅ 1257. Clippy: pre-existing `double_must_use` (src/weather/provider.rs:23) + `dead_code` warning on `VILLAGE_LETTER_COUNT` from #8 (bin target) — #8's, not touched here.
+
 ## Review
 
 ## Verification
+
+manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback

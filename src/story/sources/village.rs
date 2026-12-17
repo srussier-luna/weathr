@@ -3,7 +3,7 @@ use crate::story::clock::StoryClock;
 use crate::story::event::{Beat, Entry, Thing};
 use crate::story::season::SeasonTwo;
 
-const ARRIVALS: [(usize, Thing); 25] = [
+const ARRIVALS: [(usize, Thing); 29] = [
     (3, Thing::Cat),
     (4, Thing::Bench),
     (6, Thing::CatBow),
@@ -29,6 +29,10 @@ const ARRIVALS: [(usize, Thing); 25] = [
     (49, Thing::WeatherVane),
     (58, Thing::Bunting),
     (59, Thing::Chest),
+    (66, Thing::Potager),
+    (79, Thing::Hive),
+    (97, Thing::PotagerFence),
+    (110, Thing::Scarecrow),
 ];
 
 pub struct Village {
@@ -54,5 +58,37 @@ impl StorySource for Village {
             .filter(|(number, _)| *number <= self.count)
             .map(|(number, thing)| Beat::arrival(self.day(number - 1), thing));
         mail.chain(arrivals).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::story::content::season_two::CHOICES;
+
+    fn arrival_day(thing: Thing) -> usize {
+        ARRIVALS
+            .into_iter()
+            .find(|(_, arrived)| *arrived == thing)
+            .map(|(day, _)| day)
+            .unwrap()
+    }
+
+    fn choice(id: &str) -> &'static crate::story::content::letters::Choice {
+        CHOICES.iter().find(|choice| choice.id == id).unwrap()
+    }
+
+    #[test]
+    fn test_potager_variants_arrive_with_the_letter_that_tells_them() {
+        assert_eq!(
+            arrival_day(Thing::PotagerFence),
+            choice("fence").echo_letter
+        );
+        assert_eq!(
+            arrival_day(Thing::Scarecrow),
+            choice("scarecrow").echo_letter
+        );
+        assert_eq!(arrival_day(Thing::Hive), choice("hive").echo_letter);
+        assert!(arrival_day(Thing::Potager) <= choice("seeds").letter);
     }
 }

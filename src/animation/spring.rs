@@ -59,11 +59,7 @@ impl Spring {
     }
 
     fn has_butterflies(holiday: &Holiday, conditions: &WeatherConditions) -> bool {
-        holiday.is_spring
-            && conditions.is_day
-            && !conditions.is_raining
-            && !conditions.is_thunderstorm
-            && !conditions.is_snowing
+        holiday.is_spring && conditions.is_dry_day()
     }
 
     pub fn update(

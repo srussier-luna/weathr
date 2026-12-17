@@ -134,6 +134,16 @@ impl River {
         (self.horizon_y + depth, self.pond_span(depth))
     }
 
+    /// Leftmost water column from row `top` down to the Mare: grass left of
+    /// it stays dry.
+    pub fn left_bank_below(&self, top: u16) -> u16 {
+        self.stretches
+            .iter()
+            .filter(|stretch| stretch.y >= top)
+            .map(|stretch| stretch.x)
+            .fold(self.pond_x, u16::min)
+    }
+
     pub fn stretch_count(&self) -> usize {
         self.stretches.len()
     }

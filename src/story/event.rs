@@ -72,6 +72,10 @@ pub enum Thing {
     WhisperingWell,
     Staring,
     Bottles,
+    Potager,
+    Hive,
+    PotagerFence,
+    Scarecrow,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
