@@ -82,6 +82,8 @@ stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
 
 - Round 5 (feedback): scenes redrawn from the proto. The End = A2 « Gaston s'en va au couchant » (9 s): Facteur rides across a setting sun towing « < THE END · SAISON 1 > », Lettres fly behind, then « The End » + « Saison 1 ». Saison 2 = B1 « Lever de soleil » (8 s): stars fade, sun rises over the hills, « Saison 2 » comes down, « · le village se réveille · ». Pure frame functions on a 78×22 grid, centred, clipped when smaller; 30 fps; `RIDER` made pub in postman.rs. Proof: fmt ✅, build ✅ (both), tests ✅.
 
+- Round 6 (feedback): both scenes full screen. 78×22 stays the reference layout: columns scale by w/78, rows by h/22; sun radius and rays scale with height; Gaston crosses the real width in 9 s; star count by area; glyphs and texts unscaled, centred; footer on the last row; resize redraws. Identical frames at 78×22 checked against round 5. Proof: fmt ✅, build ✅ (both), tests ✅.
+
 ## Review
 
 ## Verification
@@ -89,6 +91,8 @@ stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
 manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback
+
+- 2026-12-17: les animations doivent être en plein écran. → fait, round 6.
 
 - 2026-12-17: animations trop sobres → proto de 5 propositions chacune, choix A2 + B1. → fait, round 5.
 

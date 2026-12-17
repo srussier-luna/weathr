@@ -9,11 +9,10 @@ use std::io;
 #[cfg(feature = "dev-date")]
 use std::time::{Duration, Instant};
 
-const WIDTH: i32 = 78;
-const HEIGHT: i32 = 22;
+const DESIGN_WIDTH: i32 = 78;
+const DESIGN_HEIGHT: i32 = 22;
 const FPS: f64 = 30.0;
 const FOOTER: &str = "  [Entrée] continuer  ";
-const FOOTER_ROW: f64 = 21.0;
 const FOOTER_LEAD: f64 = 0.3;
 #[cfg(feature = "dev-date")]
 const REPLAY_FRAME: Duration = Duration::from_millis(1000 / 30);
@@ -86,22 +85,26 @@ impl Scene {
         (self.seconds() * FPS).ceil() as u16
     }
 
-    /// The scene `t` seconds in, on its 78 × 22 grid.
-    fn grid(self, t: f64) -> Grid {
-        let mut grid = Grid::new();
+    /// The scene `t` seconds in, on a `width` × `height` screen.
+    fn grid(self, width: u16, height: u16, t: f64) -> Grid {
+        let mut grid = Grid::new(width, height);
         match self {
             Scene::SeasonOneEnd => sunset(&mut grid, t),
             Scene::SeasonTwoOpening => sunrise(&mut grid, t),
         }
         if t >= self.seconds() - FOOTER_LEAD {
-            grid.centered(FOOTER_ROW, FOOTER, Ink::Dusk, true);
+            let last_row = f64::from(grid.height - 1);
+            grid.centered(last_row, FOOTER, Ink::Dusk, true);
         }
         grid
     }
 }
 
-/// One frame of a scene, drawn off-screen.
+/// One frame of a scene, drawn off-screen. Scenes are laid out on a 78 × 22
+/// design and stretched to the screen; glyphs keep their size.
 struct Grid {
+    width: i32,
+    height: i32,
     cells: Vec<(char, Ink)>,
 }
 
@@ -126,22 +129,46 @@ fn ease(p: f64) -> f64 {
     }
 }
 
-fn ridge(x: i32) -> i32 {
-    let x = f64::from(x);
-    js_round(15.0 - (3.5 + 2.6 * (x / 7.3).sin() + 1.6 * (x / 2.9 + 1.0).sin()))
+/// Height of the hills at design column `x`, in design rows.
+fn ridge(x: f64) -> f64 {
+    15.0 - (3.5 + 2.6 * (x / 7.3).sin() + 1.6 * (x / 2.9 + 1.0).sin())
 }
 
 impl Grid {
-    fn new() -> Self {
+    fn new(width: u16, height: u16) -> Self {
         Self {
-            cells: vec![(' ', Ink::Dusk); (WIDTH * HEIGHT) as usize],
+            width: i32::from(width),
+            height: i32::from(height),
+            cells: vec![(' ', Ink::Dusk); usize::from(width) * usize::from(height)],
         }
+    }
+
+    /// Screen columns per design column.
+    fn wide(&self) -> f64 {
+        f64::from(self.width) / f64::from(DESIGN_WIDTH)
+    }
+
+    /// Screen rows per design row.
+    fn tall(&self) -> f64 {
+        f64::from(self.height) / f64::from(DESIGN_HEIGHT)
+    }
+
+    /// Screen row of design row `y`.
+    fn row_of(&self, y: f64) -> i32 {
+        js_round(y * self.tall())
+    }
+
+    /// Design stars spread over the real area at the same density.
+    fn star_count(&self, design: i32) -> i32 {
+        js_round(
+            f64::from(design * self.width * self.height) / f64::from(DESIGN_WIDTH * DESIGN_HEIGHT),
+        )
     }
 
     fn put(&mut self, x: f64, y: f64, ch: char, ink: Ink) {
         let (x, y) = (js_round(x), js_round(y));
-        if (0..WIDTH).contains(&x) && (0..HEIGHT).contains(&y) {
-            self.cells[(y * WIDTH + x) as usize] = (ch, ink);
+        if (0..self.width).contains(&x) && (0..self.height).contains(&y) {
+            self.cells[(y * self.width + x) as usize] = (ch, ink);
         }
     }
 
@@ -155,75 +182,76 @@ impl Grid {
     }
 
     fn centered(&mut self, y: f64, text: &str, ink: Ink, solid: bool) {
-        let x = (WIDTH - text.chars().count() as i32).div_euclid(2);
+        let x = (self.width - text.chars().count() as i32).div_euclid(2);
         self.text(f64::from(x), y, text, ink, solid);
+    }
+
+    /// Non-blank cells of `art` centred across the screen, top row at `top`,
+    /// with their position inside the art.
+    fn art_cells(&self, art: &[&str], top: i32) -> Vec<(i32, i32, i32, i32, char)> {
+        let width = art.iter().map(|row| row.chars().count()).max().unwrap_or(0) as i32;
+        let left = (self.width - width).div_euclid(2);
+        art.iter()
+            .enumerate()
+            .flat_map(|(y, row)| {
+                row.chars()
+                    .enumerate()
+                    .filter(|(_, ch)| *ch != ' ')
+                    .map(move |(x, ch)| {
+                        let (x, y) = (x as i32, y as i32);
+                        (left + x, top + y, x, y, ch)
+                    })
+            })
+            .collect()
     }
 
     #[cfg(test)]
     fn row(&self, y: i32) -> String {
-        let start = (y * WIDTH) as usize;
-        self.cells[start..start + WIDTH as usize]
+        let start = (y * self.width) as usize;
+        self.cells[start..start + self.width as usize]
             .iter()
             .map(|(ch, _)| ch)
             .collect()
     }
 
-    /// Visible cells as screen positions, the grid centred on a `width` ×
-    /// `height` screen and clipped to it.
-    fn placed(&self, width: u16, height: u16) -> impl Iterator<Item = (u16, u16, char, Ink)> + '_ {
-        let (width, height) = (i32::from(width), i32::from(height));
-        let left = (width - WIDTH) / 2;
-        let top = (height - HEIGHT) / 2;
-        self.cells
-            .iter()
-            .enumerate()
-            .filter(|(_, (ch, _))| *ch != ' ')
-            .map(move |(index, &(ch, ink))| {
-                let x = left + index as i32 % WIDTH;
-                let y = top + index as i32 / WIDTH;
-                (x, y, ch, ink)
-            })
-            .filter(move |&(x, y, _, _)| (0..width).contains(&x) && (0..height).contains(&y))
-            .map(|(x, y, ch, ink)| (x as u16, y as u16, ch, ink))
-    }
-
     fn render(&self, renderer: &mut TerminalRenderer) -> io::Result<()> {
-        let (width, height) = renderer.get_size();
         renderer.clear()?;
-        for (x, y, ch, ink) in self.placed(width, height) {
-            renderer.render_char(x, y, ch, ink.color())?;
+        for (index, &(ch, ink)) in self.cells.iter().enumerate() {
+            if ch != ' ' {
+                let x = index as i32 % self.width;
+                let y = index as i32 / self.width;
+                renderer.render_char(x as u16, y as u16, ch, ink.color())?;
+            }
         }
         Ok(())
     }
 }
 
-/// Non-blank cells of `art` centred on the grid, top row at `top`.
-fn art_cells(art: &[&str], top: i32) -> Vec<(i32, i32, char)> {
-    let width = art.iter().map(|row| row.chars().count()).max().unwrap_or(0) as i32;
-    let left = (WIDTH - width).div_euclid(2);
-    art.iter()
-        .enumerate()
-        .flat_map(|(y, row)| {
-            row.chars()
-                .enumerate()
-                .filter(|(_, ch)| *ch != ' ')
-                .map(move |(x, ch)| (left + x as i32, top + y as i32, ch))
-        })
-        .collect()
-}
-
 fn hills(grid: &mut Grid) {
-    for x in 0..WIDTH {
-        let y = ridge(x);
-        let slope = ridge(x + 1) - y;
+    let step = f64::from(DESIGN_WIDTH) / f64::from(grid.width.max(1));
+    let height_of = |grid: &Grid, x: i32| js_round(ridge(f64::from(x) * step) * grid.tall());
+    for x in 0..grid.width {
+        let y = height_of(grid, x);
+        let slope = height_of(grid, x + 1) - y;
         let ch = match slope {
             s if s < 0 => '/',
             s if s > 0 => '\\',
             _ => '_',
         };
         grid.put(f64::from(x), f64::from(y), ch, Ink::Dusk);
-        for below in y + 1..HEIGHT {
+        for below in y + 1..grid.height {
             grid.put(f64::from(x), f64::from(below), ' ', Ink::Dusk);
+        }
+    }
+}
+
+fn sun(grid: &mut Grid, center_x: f64, center_y: f64, paint: impl Fn(f64) -> Option<(char, Ink)>) {
+    for y in 0..grid.height {
+        for x in 0..grid.width {
+            let distance = ((f64::from(x) - center_x) / 2.0).hypot(f64::from(y) - center_y);
+            if let Some((ch, ink)) = paint(distance) {
+                grid.put(f64::from(x), f64::from(y), ch, ink);
+            }
         }
     }
 }
@@ -231,56 +259,60 @@ fn hills(grid: &mut Grid) {
 /// « Gaston s'en va au couchant »: the Facteur rides across the setting sun
 /// towing a banner, the season's Lettres flying off behind him.
 fn sunset(grid: &mut Grid, t: f64) {
-    for i in 0..30 {
-        let x = (hash(f64::from(i)) * f64::from(WIDTH)).floor();
-        let y = (hash(f64::from(i + 9)) * 8.0).floor();
-        grid.put(x, y, '.', if y < 4.0 { Ink::Mauve } else { Ink::Pink });
+    let (wide, tall) = (grid.wide(), grid.tall());
+    for i in 0..grid.star_count(30) {
+        let x = (hash(f64::from(i)) * f64::from(grid.width)).floor();
+        let y = (hash(f64::from(i + 9)) * 8.0 * tall).floor();
+        let ink = if y < 4.0 * tall {
+            Ink::Mauve
+        } else {
+            Ink::Pink
+        };
+        grid.put(x, y, '.', ink);
     }
-    let sun_y = 7.0 + t * 1.2;
-    for y in 0..HEIGHT {
-        for x in 0..WIDTH {
-            let distance = ((f64::from(x) - 58.0) / 2.0).hypot(f64::from(y) - sun_y);
-            if distance < 4.2 {
-                let (ch, ink) = if distance < 3.0 {
-                    ('@', Ink::Yellow)
-                } else {
-                    ('o', Ink::Orange)
-                };
-                grid.put(f64::from(x), f64::from(y), ch, ink);
-            }
+    sun(grid, 58.0 * wide, (7.0 + t * 1.2) * tall, |distance| {
+        if distance < 3.0 * tall {
+            Some(('@', Ink::Yellow))
+        } else if distance < 4.2 * tall {
+            Some(('o', Ink::Orange))
+        } else {
+            None
         }
-    }
-    for x in 0..WIDTH {
+    });
+    let horizon = grid.row_of(15.0);
+    let road = grid.row_of(19.0);
+    for x in 0..grid.width {
         let column = f64::from(x);
-        for y in 15..HEIGHT {
+        for y in horizon..grid.height {
             grid.put(column, f64::from(y), ' ', Ink::Dusk);
         }
         grid.put(
             column,
-            15.0,
+            f64::from(horizon),
             if x % 4 == 0 { '-' } else { '~' },
             Ink::Orange,
         );
-        grid.put(column, 19.0, '=', Ink::Dusk);
+        grid.put(column, f64::from(road), '=', Ink::Dusk);
     }
     for i in 0..5 {
         grid.text(
-            f64::from((i * 17 + 5) % WIDTH),
-            16.0,
+            f64::from((i * 17 + 5) % DESIGN_WIDTH) * wide,
+            f64::from(horizon + 1),
             "_/\\_",
             Ink::Dusk,
             false,
         );
     }
-    let rider_x = -12.0 + t * 18.0;
+    let rider_top = road - 3;
+    let rider_x = -12.0 + t * 18.0 * wide;
     for i in 0..12 {
         let thrown = f64::from(i) * 0.5;
         let age = t - thrown;
         if age > 0.0 && age < 2.6 {
             let ink = if i % 2 == 1 { Ink::White } else { Ink::Pink };
             grid.text(
-                -12.0 + thrown * 18.0 - age * 5.0,
-                17.0 - age * 5.0 + age * age * 1.3,
+                -12.0 + thrown * 18.0 * wide - age * 5.0 * wide,
+                f64::from(rider_top + 1) - age * 5.0 * tall + age * age * 1.3 * tall,
                 "[]",
                 ink,
                 false,
@@ -288,30 +320,47 @@ fn sunset(grid: &mut Grid, t: f64) {
         }
     }
     for (i, ch) in BANNER.chars().enumerate() {
-        let wave = f64::from(js_round((t * 6.0 - i as f64 * 0.45).sin() * 0.6));
-        grid.put(rider_x - 31.0 + i as f64, 13.0 + wave, ch, Ink::Yellow);
+        let wave = js_round((t * 6.0 - i as f64 * 0.45).sin() * 0.6);
+        grid.put(
+            rider_x - 31.0 + i as f64,
+            f64::from(rider_top - 3 + wave),
+            ch,
+            Ink::Yellow,
+        );
     }
     for i in 0..8 {
-        let sag = if i > 5 { 1.0 } else { 0.0 };
-        grid.put(rider_x - 9.0 + f64::from(i), 14.0 + sag, '-', Ink::Dusk);
+        let sag = if i > 5 { 1 } else { 0 };
+        grid.put(
+            rider_x - 9.0 + f64::from(i),
+            f64::from(rider_top - 2 + sag),
+            '-',
+            Ink::Dusk,
+        );
     }
-    grid.text(rider_x, 16.0, RIDER[0], Ink::White, false);
-    grid.text(rider_x, 17.0, RIDER[1], Ink::White, false);
+    grid.text(rider_x, f64::from(rider_top), RIDER[0], Ink::White, false);
+    grid.text(
+        rider_x,
+        f64::from(rider_top + 1),
+        RIDER[1],
+        Ink::White,
+        false,
+    );
     let wheels = if (t * 8.0).floor() as i64 % 2 == 1 {
         "(*)/ (*)"
     } else {
         "(+)/ (+)"
     };
-    grid.text(rider_x, 18.0, wheels, Ink::White, false);
+    grid.text(rider_x, f64::from(rider_top + 2), wheels, Ink::White, false);
     if t > 6.6 {
         let shown = progress(t, 6.6, 8.0);
-        for (x, y, ch) in art_cells(&THE_END, 2) {
-            if hash(f64::from(x * 3 + y)) < shown {
+        let top = grid.row_of(2.0);
+        for (x, y, art_x, art_y, ch) in grid.art_cells(&THE_END, top) {
+            if hash(f64::from((art_x + 16) * 3 + art_y + 2)) < shown {
                 grid.put(f64::from(x), f64::from(y), ch, Ink::Yellow);
             }
         }
         if t > 8.0 {
-            grid.centered(8.0, "Saison 1", Ink::Orange, false);
+            grid.centered(f64::from(top + 6), "Saison 1", Ink::Orange, false);
         }
     }
 }
@@ -319,8 +368,9 @@ fn sunset(grid: &mut Grid, t: f64) {
 /// « Lever de soleil »: the night fades star by star, the sun clears the
 /// hills and the title comes down in its rays.
 fn sunrise(grid: &mut Grid, t: f64) {
+    let (wide, tall) = (grid.wide(), grid.tall());
     let night = progress(t, 0.8, 4.0);
-    for i in 0..45 {
+    for i in 0..grid.star_count(45) {
         let index = f64::from(i);
         if hash(index + 2.0) > night {
             let ch = if (t * 4.0 + index).sin() > 0.6 {
@@ -330,14 +380,15 @@ fn sunrise(grid: &mut Grid, t: f64) {
             };
             let ink = if t < 3.0 { Ink::White } else { Ink::Blue };
             grid.put(
-                hash(index) * f64::from(WIDTH),
-                hash(index + 5.0) * 13.0,
+                hash(index) * f64::from(grid.width),
+                hash(index + 5.0) * 13.0 * tall,
                 ch,
                 ink,
             );
         }
     }
-    let sun_y = 21.0 - ease(progress(t, 0.4, 4.4)) * 9.0;
+    let center_x = f64::from(grid.width) / 2.0;
+    let sun_y = (21.0 - ease(progress(t, 0.4, 4.4)) * 9.0) * tall;
     for k in 0..16 {
         let angle = f64::from(k) / 16.0 * PI * 2.0 + t * 0.4;
         for radius in [5.5, 6.5] {
@@ -347,33 +398,30 @@ fn sunrise(grid: &mut Grid, t: f64) {
                 ('*', Ink::Orange)
             };
             grid.put(
-                39.0 + angle.cos() * radius * 2.0,
-                sun_y + angle.sin() * radius,
+                center_x + angle.cos() * radius * 2.0 * tall,
+                sun_y + angle.sin() * radius * tall,
                 ch,
                 ink,
             );
         }
     }
-    for y in 0..HEIGHT {
-        for x in 0..WIDTH {
-            if ((f64::from(x) - 39.0) / 2.0).hypot(f64::from(y) - sun_y) < 3.6 {
-                grid.put(f64::from(x), f64::from(y), '@', Ink::Yellow);
-            }
-        }
-    }
+    sun(grid, center_x, sun_y, |distance| {
+        (distance < 3.6 * tall).then_some(('@', Ink::Yellow))
+    });
     hills(grid);
-    for x in 0..WIDTH {
+    let grass = grid.row_of(20.0);
+    for x in 0..grid.width {
         grid.put(
             f64::from(x),
-            20.0,
+            f64::from(grass),
             if x % 3 == 0 { ',' } else { '_' },
             Ink::Forest,
         );
     }
     for i in 0..3 {
         let index = f64::from(i);
-        let x = (t * 7.0 + index * 9.0) % f64::from(WIDTH + 10) - 5.0;
-        let y = 9.0 + index + f64::from(js_round((t * 4.0 + index).sin()));
+        let x = (t * 7.0 * wide + index * 9.0 * wide) % f64::from(grid.width + 10) - 5.0;
+        let y = 9.0 * tall + index + f64::from(js_round((t * 4.0 + index).sin()));
         let wing = if (t * 6.0 + index).floor() as i64 % 2 == 1 {
             'v'
         } else {
@@ -381,14 +429,15 @@ fn sunrise(grid: &mut Grid, t: f64) {
         };
         grid.put(x, y, wing, Ink::Dusk);
     }
+    let title_top = grid.row_of(1.0);
     if t > 4.4 {
-        let top = js_round(1.0 - 7.0 * (1.0 - ease(progress(t, 4.4, 5.8))));
-        for (x, y, ch) in art_cells(&SAISON_2, top) {
+        let top = js_round(1.0 * tall - 7.0 * (1.0 - ease(progress(t, 4.4, 5.8))));
+        for (x, y, _, _, ch) in grid.art_cells(&SAISON_2, top) {
             grid.put(f64::from(x), f64::from(y), ch, Ink::Yellow);
         }
     }
     if t > 6.0 {
-        grid.centered(7.0, WAKING, Ink::Orange, true);
+        grid.centered(f64::from(title_top + 6), WAKING, Ink::Orange, true);
     }
 }
 
@@ -432,8 +481,12 @@ impl Showing {
         }
     }
 
+    /// Drawn for the screen's current size, so a resize applies at once.
     pub fn render(self, renderer: &mut TerminalRenderer) -> io::Result<()> {
-        self.scene.grid(self.seconds()).render(renderer)
+        let (width, height) = renderer.get_size();
+        self.scene
+            .grid(width, height, self.seconds())
+            .render(renderer)
     }
 }
 
@@ -478,87 +531,105 @@ mod tests {
     use super::*;
 
     const SCENES: [Scene; 2] = [Scene::SeasonOneEnd, Scene::SeasonTwoOpening];
+    const SIZES: [(u16, u16); 6] = [(78, 22), (200, 60), (120, 30), (20, 6), (1, 1), (0, 0)];
 
     fn played(scene: Scene, frames: u16) -> Showing {
         (0..frames).fold(Showing::start(scene), |showing, _| showing.tick())
     }
 
     fn shows_art(grid: &Grid, art: &[&str], top: i32) -> bool {
-        art_cells(art, top)
+        grid.art_cells(art, top)
             .into_iter()
-            .all(|(x, y, ch)| grid.cells[(y * WIDTH + x) as usize].0 == ch)
+            .all(|(x, y, _, _, ch)| grid.cells[(y * grid.width + x) as usize].0 == ch)
     }
 
     fn rows(grid: &Grid) -> Vec<String> {
-        (0..HEIGHT).map(|y| grid.row(y)).collect()
+        (0..grid.height).map(|y| grid.row(y)).collect()
     }
 
     #[test]
-    fn test_every_frame_stays_on_the_grid() {
-        for scene in SCENES {
-            for frame in 0..=scene.frames() {
-                let grid = scene.grid(f64::from(frame) / FPS);
-                assert_eq!(grid.cells.len(), (WIDTH * HEIGHT) as usize);
+    fn test_every_frame_fills_the_screen_at_any_size() {
+        for (width, height) in SIZES {
+            for scene in SCENES {
+                for frame in (0..=scene.frames()).step_by(7) {
+                    let grid = scene.grid(width, height, f64::from(frame) / FPS);
+                    assert_eq!(grid.cells.len(), usize::from(width) * usize::from(height));
+                }
             }
         }
     }
 
     #[test]
+    fn test_ground_spans_the_whole_width_of_a_large_screen() {
+        let sunset = Scene::SeasonOneEnd.grid(200, 60, 1.0);
+        let road = sunset.row_of(19.0);
+        assert!(sunset.row(road).chars().all(|ch| ch == '='));
+        let horizon = sunset.row(sunset.row_of(15.0));
+        assert!(horizon.chars().all(|ch| ch == '~' || ch == '-'));
+
+        let sunrise = Scene::SeasonTwoOpening.grid(200, 60, 1.0);
+        let grass = sunrise.row(sunrise.row_of(20.0));
+        assert!(grass.chars().all(|ch| ch == '_' || ch == ','));
+        assert_eq!(grass.chars().count(), 200);
+    }
+
+    #[test]
+    fn test_the_facteur_crosses_the_whole_width() {
+        for width in [78, 200] {
+            let rider_row = |t| {
+                let grid = Scene::SeasonOneEnd.grid(width, 22, t);
+                grid.row(grid.row_of(19.0) - 2)
+            };
+            assert!(!rider_row(0.0).contains('<'));
+            assert!(rider_row(4.0).contains('<'));
+            assert!(!rider_row(9.0).contains('<'));
+        }
+    }
+
+    #[test]
     fn test_the_end_closes_on_its_title_and_season() {
-        let grid = Scene::SeasonOneEnd.grid(9.0);
-        assert!(shows_art(&grid, &THE_END, 2));
-        let rows = rows(&grid);
-        assert!(rows[8].contains("Saison 1"));
-        assert!(rows[21].contains("[Entrée] continuer"));
+        for (width, height) in [(78, 22), (200, 60)] {
+            let grid = Scene::SeasonOneEnd.grid(width, height, 9.0);
+            let top = grid.row_of(2.0);
+            assert!(shows_art(&grid, &THE_END, top));
+            let rows = rows(&grid);
+            assert!(rows[(top + 6) as usize].contains("Saison 1"));
+            assert!(rows[rows.len() - 1].contains("[Entrée] continuer"));
+        }
     }
 
     #[test]
     fn test_the_end_starts_without_its_title() {
-        let rows = rows(&Scene::SeasonOneEnd.grid(0.0));
+        let rows = rows(&Scene::SeasonOneEnd.grid(78, 22, 0.0));
         assert!(!rows.iter().any(|row| row.contains("Saison 1")));
         assert!(!rows[21].contains("[Entrée]"));
     }
 
     #[test]
     fn test_season_two_closes_on_its_title_and_the_waking_village() {
-        let grid = Scene::SeasonTwoOpening.grid(8.0);
-        assert!(shows_art(&grid, &SAISON_2, 1));
-        let rows = rows(&grid);
-        assert!(rows[7].contains("le village se réveille"));
-        assert!(rows[21].contains("[Entrée] continuer"));
+        for (width, height) in [(78, 22), (200, 60)] {
+            let grid = Scene::SeasonTwoOpening.grid(width, height, 8.0);
+            let top = grid.row_of(1.0);
+            assert!(shows_art(&grid, &SAISON_2, top));
+            let rows = rows(&grid);
+            assert!(rows[(top + 6) as usize].contains("le village se réveille"));
+            assert!(rows[rows.len() - 1].contains("[Entrée] continuer"));
+        }
     }
 
     #[test]
     fn test_season_two_rises_from_a_starry_night() {
-        let midway = rows(&Scene::SeasonTwoOpening.grid(4.0));
+        let midway = rows(&Scene::SeasonTwoOpening.grid(78, 22, 4.0));
         assert!(!midway.iter().any(|row| row.contains("le village")));
         assert!(midway.iter().any(|row| row.contains('@')));
     }
 
     #[test]
-    fn test_frames_render_on_small_and_large_terminals() {
-        for (width, height) in [(78, 22), (20, 6), (0, 0), (200, 60)] {
-            for scene in SCENES {
-                for t in [0.0, scene.seconds() / 2.0, scene.seconds()] {
-                    let grid = scene.grid(t);
-                    let placed: Vec<_> = grid.placed(width, height).collect();
-                    assert!(placed.iter().all(|&(x, y, _, _)| x < width && y < height));
-                    if (width, height) == (78, 22) {
-                        assert_eq!(
-                            placed.len(),
-                            grid.cells.iter().filter(|(ch, _)| *ch != ' ').count()
-                        );
-                    }
-                }
-            }
-        }
-        let grid = Scene::SeasonOneEnd.grid(9.0);
-        let centred: Vec<_> = grid.placed(80, 24).collect();
-        assert!(
-            centred
-                .iter()
-                .any(|&(x, y, ch, _)| (x, y, ch) == (18, 3, '_'))
-        );
+    fn test_stars_keep_their_density_on_a_larger_screen() {
+        let grid = Grid::new(156, 44);
+        assert_eq!(grid.star_count(30), 120);
+        assert_eq!(Grid::new(78, 22).star_count(45), 45);
+        assert_eq!(Grid::new(0, 0).star_count(45), 0);
     }
 
     #[test]
