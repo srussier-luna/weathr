@@ -56,7 +56,7 @@ created: 2026-10-26
 
 ## Implementation
 
-stacked on: wa/9-ajouter-ruches-et-potager @ 882362b
+stacked on: wa/9-ajouter-ruches-et-potager @ 81516c2
 
 - Logic `src/potager/` (mod, bed, tending, vegetable), no drawing. Drawing `src/scene/potager/` (mod, plant), moved from #9's `potager.rs`.
 - Jour de plante = first run on a calendar day, closed when the next starts (a week away = one day). Watered → +1 watered; else +1 dry. Ripe at 5 watered; fanée at 3 dry; morte at 6 dry (Carré freed). Watering revives a fanée plant. Ripe plants never wilt.
