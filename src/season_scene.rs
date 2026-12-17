@@ -1,10 +1,18 @@
 use crate::render::TerminalRenderer;
 use crossterm::event::KeyCode;
+#[cfg(feature = "dev-date")]
+use crossterm::event::{self, Event, KeyEvent, KeyModifiers};
 use crossterm::style::Color;
 use std::io;
+#[cfg(feature = "dev-date")]
+use std::time::{Duration, Instant};
 
 const FRAMES_PER_ROW: u16 = 6;
 const FOOTER: &str = "[Entrée] continuer";
+#[cfg(feature = "dev-date")]
+const REPLAY_FRAME: Duration = Duration::from_millis(1000 / 30);
+#[cfg(feature = "dev-date")]
+const REPLAY_HOLD: Duration = Duration::from_secs(3);
 
 const SEASON_ONE_END: [&str; 9] = [
     r"\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/",
@@ -114,6 +122,42 @@ impl Showing {
         }
         Ok(())
     }
+}
+
+/// `--animation`: both scenes back to back, each held on its last frame;
+/// the save is never read nor written.
+#[cfg(feature = "dev-date")]
+pub fn replay(renderer: &mut TerminalRenderer) -> io::Result<()> {
+    for scene in [Scene::SeasonOneEnd, Scene::SeasonTwoOpening] {
+        let mut showing = Showing::start(scene);
+        let mut complete_since: Option<Instant> = None;
+        while complete_since.is_none_or(|since| since.elapsed() < REPLAY_HOLD) {
+            showing.render(renderer)?;
+            renderer.flush()?;
+            if event::poll(REPLAY_FRAME)? {
+                match event::read()? {
+                    Event::Resize(width, height) => renderer.manual_resize(width, height)?,
+                    Event::Key(key) if is_quit(key) => return Ok(()),
+                    Event::Key(key) => match showing.press(key.code) {
+                        Some(next) => showing = next,
+                        None => break,
+                    },
+                    _ => {}
+                }
+            }
+            showing = showing.tick();
+            if showing.is_complete() && complete_since.is_none() {
+                complete_since = Some(Instant::now());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "dev-date")]
+fn is_quit(key: KeyEvent) -> bool {
+    matches!(key.code, KeyCode::Char('q') | KeyCode::Char('Q'))
+        || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
 }
 
 #[cfg(test)]
