@@ -4,7 +4,7 @@ use crate::error::TerminalError;
 use capabilities::TerminalCapabilities;
 use crossterm::{
     cursor, execute, queue,
-    style::{Color, Print, ResetColor, SetForegroundColor},
+    style::{Attribute, Color, Print, ResetColor, SetAttribute, SetForegroundColor},
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use std::io::{self, BufWriter, IsTerminal, Stdout, Write};
@@ -16,6 +16,7 @@ const MIN_TERMINAL_HEIGHT: u16 = 20;
 struct Cell {
     character: char,
     color: Color,
+    is_bold: bool,
 }
 
 impl Default for Cell {
@@ -23,6 +24,7 @@ impl Default for Cell {
         Self {
             character: ' ',
             color: Color::Reset,
+            is_bold: false,
         }
     }
 }
@@ -126,6 +128,7 @@ impl TerminalRenderer {
                             self.buffer[buffer_idx] = Cell {
                                 character: ch,
                                 color: adjusted_color,
+                                is_bold: false,
                             };
                         }
                     }
@@ -156,6 +159,7 @@ impl TerminalRenderer {
                     self.buffer[buffer_idx] = Cell {
                         character: ch,
                         color: adjusted_color,
+                        is_bold: false,
                     };
                 }
             }
@@ -164,12 +168,28 @@ impl TerminalRenderer {
     }
 
     pub fn render_char(&mut self, x: u16, y: u16, ch: char, color: Color) -> io::Result<()> {
+        self.render_styled_char(x, y, ch, color, false)
+    }
+
+    pub fn render_bold_char(&mut self, x: u16, y: u16, ch: char, color: Color) -> io::Result<()> {
+        self.render_styled_char(x, y, ch, color, true)
+    }
+
+    fn render_styled_char(
+        &mut self,
+        x: u16,
+        y: u16,
+        ch: char,
+        color: Color,
+        is_bold: bool,
+    ) -> io::Result<()> {
         if x < self.width && y < self.height {
             let buffer_idx = (y as usize) * (self.width as usize) + (x as usize);
             if buffer_idx < self.buffer.len() {
                 self.buffer[buffer_idx] = Cell {
                     character: ch,
                     color: self.capabilities.adjust_color(color),
+                    is_bold,
                 };
             }
         }
@@ -195,6 +215,7 @@ impl TerminalRenderer {
 
     pub fn flush(&mut self) -> io::Result<()> {
         let mut current_color = Color::Reset;
+        let mut is_bold = false;
         let mut last_pos: Option<(u16, u16)> = None;
 
         for y in 0..self.height {
@@ -214,6 +235,16 @@ impl TerminalRenderer {
                         queue!(self.stdout, cursor::MoveTo(x, y))?;
                     }
 
+                    if cell.is_bold != is_bold {
+                        let attribute = if cell.is_bold {
+                            Attribute::Bold
+                        } else {
+                            Attribute::NormalIntensity
+                        };
+                        queue!(self.stdout, SetAttribute(attribute))?;
+                        is_bold = cell.is_bold;
+                    }
+
                     if cell.color != current_color {
                         queue!(self.stdout, SetForegroundColor(cell.color))?;
                         current_color = cell.color;
@@ -225,6 +256,9 @@ impl TerminalRenderer {
             }
         }
 
+        if is_bold {
+            queue!(self.stdout, SetAttribute(Attribute::NormalIntensity))?;
+        }
         if current_color != Color::Reset {
             queue!(self.stdout, ResetColor)?;
         }

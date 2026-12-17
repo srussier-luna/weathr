@@ -84,6 +84,8 @@ stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
 
 - Round 6 (feedback): both scenes full screen. 78×22 stays the reference layout: columns scale by w/78, rows by h/22; sun radius and rays scale with height; Gaston crosses the real width in 9 s; star count by area; glyphs and texts unscaled, centred; footer on the last row; resize redraws. Identical frames at 78×22 checked against round 5. Proof: fmt ✅, build ✅ (both), tests ✅.
 
+- Round 7 (feedback): A2 slower: Gaston + banner cross the real width in 17 s (speed (w+44)/17 col/s), sun/Lettres/wheels slowed alike; The End from 17.3 s, « Saison 1 » 18.7 s, scene 20 s. Subtitles « Saison 1 » and « le village se réveille » in a 4-row figlet lettering, bold, orange, on a cleared box; fallback to one bold line when it doesn't fit (« le village se réveille » needs ≥ 94 columns). Renderer cells gain a bold flag (`render_bold_char`). Proof: fmt ✅, build ✅ (both), tests ✅.
+
 ## Review
 
 ## Verification
@@ -91,6 +93,8 @@ stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
 manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback
+
+- 2026-12-17: le Facteur va trop vite, sous-titres saison 1 et 2 petits et peu lisibles. → fait, round 7.
 
 - 2026-12-17: les animations doivent être en plein écran. → fait, round 6.
 

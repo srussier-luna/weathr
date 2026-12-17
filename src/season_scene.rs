@@ -14,6 +14,12 @@ const DESIGN_HEIGHT: i32 = 22;
 const FPS: f64 = 30.0;
 const FOOTER: &str = "  [Entrée] continuer  ";
 const FOOTER_LEAD: f64 = 0.3;
+const CROSSING: f64 = 17.0;
+const STORY_CROSSING: f64 = 6.6;
+const PACE: f64 = CROSSING / STORY_CROSSING;
+const TITLE_DELAY: f64 = 0.3;
+const TITLE_REVEAL: f64 = 1.4;
+const SUBTITLE_PADDING: i32 = 2;
 #[cfg(feature = "dev-date")]
 const REPLAY_FRAME: Duration = Duration::from_millis(1000 / 30);
 #[cfg(feature = "dev-date")]
@@ -37,6 +43,26 @@ const SAISON_2: [&str; 5] = [
 
 const BANNER: &str = "< THE END · SAISON 1 >";
 const WAKING: &str = "  ·  le village se réveille  ·  ";
+const SEASON_ONE: &str = "Saison 1";
+const SEASON_ONE_LINE: &str = "  Saison 1  ";
+const VILLAGE_WAKES: &str = "le village se réveille";
+
+const LETTERING_ROWS: usize = 5;
+const LETTERING: [(char, [&str; LETTERING_ROWS]); 13] = [
+    ('S', [" ___ ", "/ __|", "\\__ \\", "|___/", "     "]),
+    ('a', ["      ", " __ _ ", "/ _` |", "\\__,_|", "      "]),
+    ('e', ["     ", " ___ ", "/ -_)", "\\___|", "     "]),
+    ('é', ["   / ", " ___ ", "/ -_)", "\\___|", "     "]),
+    ('g', ["      ", " __ _ ", "/ _` |", "\\__, |", "|___/ "]),
+    ('i', [" _ ", "(_)", "| |", "|_|", "   "]),
+    ('l', [" _ ", "| |", "| |", "|_|", "   "]),
+    ('n', ["      ", " _ _  ", "| ' \\ ", "|_||_|", "      "]),
+    ('o', ["     ", " ___ ", "/ _ \\", "\\___/", "     "]),
+    ('r', ["     ", " _ _ ", "| '_|", "|_|  ", "     "]),
+    ('s', ["    ", " ___", "(_-<", "/__/", "    "]),
+    ('v', ["      ", "__ __ ", "\\ V / ", " \\_/  ", "      "]),
+    ('1', [" _ ", "/ |", "| |", "|_|", "   "]),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ink {
@@ -76,7 +102,7 @@ pub enum Scene {
 impl Scene {
     fn seconds(self) -> f64 {
         match self {
-            Scene::SeasonOneEnd => 9.0,
+            Scene::SeasonOneEnd => CROSSING + TITLE_DELAY + TITLE_REVEAL + 1.3,
             Scene::SeasonTwoOpening => 8.0,
         }
     }
@@ -105,8 +131,21 @@ impl Scene {
 struct Grid {
     width: i32,
     height: i32,
-    cells: Vec<(char, Ink)>,
+    cells: Vec<Cell>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Cell {
+    ch: char,
+    ink: Ink,
+    is_bold: bool,
+}
+
+const BLANK: Cell = Cell {
+    ch: ' ',
+    ink: Ink::Dusk,
+    is_bold: false,
+};
 
 fn js_round(value: f64) -> i32 {
     (value + 0.5).floor() as i32
@@ -139,7 +178,7 @@ impl Grid {
         Self {
             width: i32::from(width),
             height: i32::from(height),
-            cells: vec![(' ', Ink::Dusk); usize::from(width) * usize::from(height)],
+            cells: vec![BLANK; usize::from(width) * usize::from(height)],
         }
     }
 
@@ -166,9 +205,61 @@ impl Grid {
     }
 
     fn put(&mut self, x: f64, y: f64, ch: char, ink: Ink) {
-        let (x, y) = (js_round(x), js_round(y));
+        self.set(
+            js_round(x),
+            js_round(y),
+            Cell {
+                ch,
+                ink,
+                is_bold: false,
+            },
+        );
+    }
+
+    fn set(&mut self, x: i32, y: i32, cell: Cell) {
         if (0..self.width).contains(&x) && (0..self.height).contains(&y) {
-            self.cells[(y * self.width + x) as usize] = (ch, ink);
+            self.cells[(y * self.width + x) as usize] = cell;
+        }
+    }
+
+    /// A subtitle in small lettering below `top`, bold on cleared cells so
+    /// nothing shows through; one padded bold line when the lettering does
+    /// not fit across the screen or above `floor`.
+    fn subtitle(&mut self, top: i32, floor: i32, text: &str, line: &str, ink: Ink) {
+        let rows = lettering(text);
+        let width = rows
+            .iter()
+            .map(|row| row.chars().count())
+            .max()
+            .unwrap_or(0) as i32;
+        let height = rows.len() as i32;
+        let (rows, width, height) =
+            if width + 2 * SUBTITLE_PADDING <= self.width && top + height < floor {
+                (rows, width, height)
+            } else {
+                (vec![line.to_string()], line.chars().count() as i32, 1)
+            };
+        let left = (self.width - width).div_euclid(2);
+        let padding = i32::from(height > 1);
+        for y in top - padding..top + height + padding {
+            for x in left - SUBTITLE_PADDING..left + width + SUBTITLE_PADDING {
+                self.set(x, y, BLANK);
+            }
+        }
+        for (y, row) in rows.iter().enumerate() {
+            for (x, ch) in row.chars().enumerate() {
+                if ch != ' ' {
+                    self.set(
+                        left + x as i32,
+                        top + y as i32,
+                        Cell {
+                            ch,
+                            ink,
+                            is_bold: true,
+                        },
+                    );
+                }
+            }
         }
     }
 
@@ -210,17 +301,23 @@ impl Grid {
         let start = (y * self.width) as usize;
         self.cells[start..start + self.width as usize]
             .iter()
-            .map(|(ch, _)| ch)
+            .map(|cell| cell.ch)
             .collect()
     }
 
     fn render(&self, renderer: &mut TerminalRenderer) -> io::Result<()> {
         renderer.clear()?;
-        for (index, &(ch, ink)) in self.cells.iter().enumerate() {
-            if ch != ' ' {
-                let x = index as i32 % self.width;
-                let y = index as i32 / self.width;
-                renderer.render_char(x as u16, y as u16, ch, ink.color())?;
+        for (index, cell) in self.cells.iter().enumerate() {
+            if cell.ch != ' ' {
+                let (x, y) = (
+                    (index as i32 % self.width) as u16,
+                    (index as i32 / self.width) as u16,
+                );
+                if cell.is_bold {
+                    renderer.render_bold_char(x, y, cell.ch, cell.ink.color())?;
+                } else {
+                    renderer.render_char(x, y, cell.ch, cell.ink.color())?;
+                }
             }
         }
         Ok(())
@@ -260,6 +357,9 @@ fn sun(grid: &mut Grid, center_x: f64, center_y: f64, paint: impl Fn(f64) -> Opt
 /// towing a banner, the season's Lettres flying off behind him.
 fn sunset(grid: &mut Grid, t: f64) {
     let (wide, tall) = (grid.wide(), grid.tall());
+    let story = t / PACE;
+    let crossed = f64::from(grid.width) + 44.0;
+    let rider_at = |story: f64| -12.0 + story / STORY_CROSSING * crossed;
     for i in 0..grid.star_count(30) {
         let x = (hash(f64::from(i)) * f64::from(grid.width)).floor();
         let y = (hash(f64::from(i + 9)) * 8.0 * tall).floor();
@@ -270,7 +370,7 @@ fn sunset(grid: &mut Grid, t: f64) {
         };
         grid.put(x, y, '.', ink);
     }
-    sun(grid, 58.0 * wide, (7.0 + t * 1.2) * tall, |distance| {
+    sun(grid, 58.0 * wide, (7.0 + story * 1.2) * tall, |distance| {
         if distance < 3.0 * tall {
             Some(('@', Ink::Yellow))
         } else if distance < 4.2 * tall {
@@ -304,14 +404,14 @@ fn sunset(grid: &mut Grid, t: f64) {
         );
     }
     let rider_top = road - 3;
-    let rider_x = -12.0 + t * 18.0 * wide;
+    let rider_x = rider_at(story);
     for i in 0..12 {
         let thrown = f64::from(i) * 0.5;
-        let age = t - thrown;
+        let age = story - thrown;
         if age > 0.0 && age < 2.6 {
             let ink = if i % 2 == 1 { Ink::White } else { Ink::Pink };
             grid.text(
-                -12.0 + thrown * 18.0 * wide - age * 5.0 * wide,
+                rider_at(thrown) - age * 5.0 * wide,
                 f64::from(rider_top + 1) - age * 5.0 * tall + age * age * 1.3 * tall,
                 "[]",
                 ink,
@@ -320,7 +420,7 @@ fn sunset(grid: &mut Grid, t: f64) {
         }
     }
     for (i, ch) in BANNER.chars().enumerate() {
-        let wave = js_round((t * 6.0 - i as f64 * 0.45).sin() * 0.6);
+        let wave = js_round((story * 6.0 - i as f64 * 0.45).sin() * 0.6);
         grid.put(
             rider_x - 31.0 + i as f64,
             f64::from(rider_top - 3 + wave),
@@ -345,22 +445,23 @@ fn sunset(grid: &mut Grid, t: f64) {
         Ink::White,
         false,
     );
-    let wheels = if (t * 8.0).floor() as i64 % 2 == 1 {
+    let wheels = if (story * 8.0).floor() as i64 % 2 == 1 {
         "(*)/ (*)"
     } else {
         "(+)/ (+)"
     };
     grid.text(rider_x, f64::from(rider_top + 2), wheels, Ink::White, false);
-    if t > 6.6 {
-        let shown = progress(t, 6.6, 8.0);
+    let title_from = CROSSING + TITLE_DELAY;
+    if t > title_from {
+        let shown = progress(t, title_from, title_from + TITLE_REVEAL);
         let top = grid.row_of(2.0);
         for (x, y, art_x, art_y, ch) in grid.art_cells(&THE_END, top) {
             if hash(f64::from((art_x + 16) * 3 + art_y + 2)) < shown {
                 grid.put(f64::from(x), f64::from(y), ch, Ink::Yellow);
             }
         }
-        if t > 8.0 {
-            grid.centered(f64::from(top + 6), "Saison 1", Ink::Orange, false);
+        if t > title_from + TITLE_REVEAL {
+            grid.subtitle(top + 6, horizon, SEASON_ONE, SEASON_ONE_LINE, Ink::Orange);
         }
     }
 }
@@ -437,8 +538,28 @@ fn sunrise(grid: &mut Grid, t: f64) {
         }
     }
     if t > 6.0 {
-        grid.centered(f64::from(title_top + 6), WAKING, Ink::Orange, true);
+        let grass = grid.row_of(20.0);
+        grid.subtitle(title_top + 6, grass, VILLAGE_WAKES, WAKING, Ink::Orange);
     }
+}
+
+/// `text` in small lettering, one string per row.
+fn lettering(text: &str) -> Vec<String> {
+    let mut rows = vec![String::new(); LETTERING_ROWS];
+    for ch in text.chars() {
+        match LETTERING.iter().find(|(known, _)| *known == ch) {
+            Some((_, glyph)) => {
+                for (row, part) in rows.iter_mut().zip(glyph) {
+                    row.push_str(part);
+                }
+            }
+            None => rows.iter_mut().for_each(|row| row.push_str("  ")),
+        }
+    }
+    while rows.last().is_some_and(|row| row.trim().is_empty()) {
+        rows.pop();
+    }
+    rows
 }
 
 /// A scene being played, one frame at a time.
@@ -540,11 +661,52 @@ mod tests {
     fn shows_art(grid: &Grid, art: &[&str], top: i32) -> bool {
         grid.art_cells(art, top)
             .into_iter()
-            .all(|(x, y, _, _, ch)| grid.cells[(y * grid.width + x) as usize].0 == ch)
+            .all(|(x, y, _, _, ch)| grid.cells[(y * grid.width + x) as usize].ch == ch)
     }
 
     fn rows(grid: &Grid) -> Vec<String> {
         (0..grid.height).map(|y| grid.row(y)).collect()
+    }
+
+    fn rider_row(width: u16, t: f64) -> String {
+        let grid = Scene::SeasonOneEnd.grid(width, 22, t);
+        grid.row(grid.row_of(19.0) - 2)
+    }
+
+    /// Big subtitle rows `top..` if every cell of its padded box is either a
+    /// bold lettering cell or cleared.
+    fn shows_subtitle(grid: &Grid, text: &str, top: i32) -> bool {
+        let rows = lettering(text);
+        let width = rows.iter().map(|row| row.chars().count()).max().unwrap() as i32;
+        let left = (grid.width - width).div_euclid(2);
+        let drawn = rows.iter().enumerate().all(|(y, row)| {
+            row.chars().enumerate().all(|(x, ch)| {
+                let cell = grid.cells[((top + y as i32) * grid.width + left + x as i32) as usize];
+                if ch == ' ' {
+                    cell == BLANK
+                } else {
+                    cell.ch == ch && cell.is_bold
+                }
+            })
+        });
+        let cleared = (left - SUBTITLE_PADDING..left + width + SUBTITLE_PADDING).all(|x| {
+            [top - 1, top + rows.len() as i32]
+                .iter()
+                .all(|&y| grid.cells[(y * grid.width + x) as usize] == BLANK)
+        });
+        drawn && cleared
+    }
+
+    fn bold_line(grid: &Grid, y: i32, line: &str) -> bool {
+        let left = (grid.width - line.chars().count() as i32).div_euclid(2);
+        line.chars().enumerate().all(|(x, ch)| {
+            let cell = grid.cells[(y * grid.width + left + x as i32) as usize];
+            if ch == ' ' {
+                cell == BLANK
+            } else {
+                cell.ch == ch && cell.is_bold
+            }
+        })
     }
 
     #[test]
@@ -574,28 +736,52 @@ mod tests {
     }
 
     #[test]
-    fn test_the_facteur_crosses_the_whole_width() {
+    fn test_the_facteur_takes_seventeen_seconds_to_cross_any_width() {
         for width in [78, 200] {
-            let rider_row = |t| {
+            assert!(!rider_row(width, 0.0).contains('<'));
+            assert!(rider_row(width, 1.5).contains('<'));
+            assert!(rider_row(width, 8.5).contains('<'));
+            assert!(rider_row(width, 11.0).contains('<'));
+            assert!(!rider_row(width, 16.9).contains('<'));
+            let banner_row = |t| {
                 let grid = Scene::SeasonOneEnd.grid(width, 22, t);
-                grid.row(grid.row_of(19.0) - 2)
+                (grid.row_of(19.0) - 7..grid.row_of(19.0) - 4).any(|y| grid.row(y).contains('<'))
             };
-            assert!(!rider_row(0.0).contains('<'));
-            assert!(rider_row(4.0).contains('<'));
-            assert!(!rider_row(9.0).contains('<'));
+            assert!(banner_row(16.0));
+            assert!(!banner_row(17.0));
+        }
+        assert_eq!(Scene::SeasonOneEnd.seconds(), 20.0);
+    }
+
+    #[test]
+    fn test_the_end_waits_for_the_facteur_to_leave() {
+        for width in [78, 200] {
+            for tenth in 0..=173 {
+                let grid = Scene::SeasonOneEnd.grid(width, 22, f64::from(tenth) / 10.0);
+                assert!(!rows(&grid).iter().any(|row| row.contains("|_   _|")));
+            }
+            let grid = Scene::SeasonOneEnd.grid(width, 22, 18.7);
+            assert!(shows_art(&grid, &THE_END, grid.row_of(2.0)));
         }
     }
 
     #[test]
-    fn test_the_end_closes_on_its_title_and_season() {
+    fn test_the_end_closes_on_its_title_and_big_bold_season() {
         for (width, height) in [(78, 22), (200, 60)] {
-            let grid = Scene::SeasonOneEnd.grid(width, height, 9.0);
+            let grid = Scene::SeasonOneEnd.grid(width, height, 20.0);
             let top = grid.row_of(2.0);
             assert!(shows_art(&grid, &THE_END, top));
+            assert!(shows_subtitle(&grid, SEASON_ONE, top + 6));
             let rows = rows(&grid);
-            assert!(rows[(top + 6) as usize].contains("Saison 1"));
             assert!(rows[rows.len() - 1].contains("[Entrée] continuer"));
         }
+    }
+
+    #[test]
+    fn test_season_one_turns_into_a_bold_line_when_too_small() {
+        let grid = Scene::SeasonOneEnd.grid(40, 10, 20.0);
+        let top = grid.row_of(2.0);
+        assert!(bold_line(&grid, top + 6, SEASON_ONE_LINE));
     }
 
     #[test]
@@ -612,8 +798,20 @@ mod tests {
             let top = grid.row_of(1.0);
             assert!(shows_art(&grid, &SAISON_2, top));
             let rows = rows(&grid);
-            assert!(rows[(top + 6) as usize].contains("le village se réveille"));
             assert!(rows[rows.len() - 1].contains("[Entrée] continuer"));
+        }
+        let wide = Scene::SeasonTwoOpening.grid(200, 60, 8.0);
+        assert!(shows_subtitle(&wide, VILLAGE_WAKES, wide.row_of(1.0) + 6));
+        let narrow = Scene::SeasonTwoOpening.grid(78, 22, 8.0);
+        assert!(bold_line(&narrow, 7, WAKING));
+        assert!(narrow.row(7).contains("le village se réveille"));
+    }
+
+    #[test]
+    fn test_no_star_or_ray_passes_under_the_waking_line() {
+        for tenth in 61..=80 {
+            let grid = Scene::SeasonTwoOpening.grid(78, 22, f64::from(tenth) / 10.0);
+            assert!(bold_line(&grid, 7, WAKING));
         }
     }
 
@@ -649,7 +847,7 @@ mod tests {
         let done = played(Scene::SeasonOneEnd, 1000);
         assert_eq!(done.tick(), done);
         assert!(done.is_complete());
-        assert!(!played(Scene::SeasonOneEnd, 8 * 30).is_complete());
-        assert!(played(Scene::SeasonOneEnd, 9 * 30 - 8).is_complete());
+        assert!(!played(Scene::SeasonOneEnd, 19 * 30).is_complete());
+        assert!(played(Scene::SeasonOneEnd, 20 * 30 - 8).is_complete());
     }
 }
