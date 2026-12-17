@@ -32,7 +32,7 @@ created: 2026-10-26
 
 ## Implementation
 
-stacked on: wa/8-ajouter-les-lettres-saison-2 @ cd709db
+stacked on: wa/8-ajouter-les-lettres-saison-2 @ 61391b6
 
 - Only `src/animation/lore.rs`. Flags in `Choices::from_answers`: `bench_green` = bench 1 · `flag_skull` = flag 1, `flag_bee` = flag 2 · `garland_yellow` = garland 1 · `vane_rooster` = vane 1, `vane_bee` = vane 2.
 - Looks: bench 1 DarkGreen (2 / none: season 1 wood). Flag: none = no flag; answered = 2-row pole above the treehouse roof (x+7), cloth white `X` (1) or yellow `8` (2). Garland 1: night lights Yellow/DarkYellow (2 / none: season 1 multicolor). Vane: rooster red `(o>`/`<o)` (1), bee yellow `=8>`/`<8=` (2), none grey arrow; follows the wind.
