@@ -4,6 +4,7 @@ pub mod ground;
 pub mod house;
 pub mod mountains;
 pub mod place;
+pub mod potager;
 pub mod river;
 pub mod tree;
 

@@ -229,6 +229,11 @@ impl WeatherConditions {
             && !self.is_snowing
             && !self.is_foggy
     }
+
+    /// Daylight with nothing falling: butterflies, balloon and bees come out.
+    pub fn is_dry_day(&self) -> bool {
+        self.is_day && !self.is_raining && !self.is_thunderstorm && !self.is_snowing
+    }
 }
 
 impl Default for WeatherConditions {

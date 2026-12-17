@@ -1,6 +1,6 @@
 use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
-use crate::scene::decorations::{FENCE_GAP, GardenPlan};
+use crate::scene::decorations::{self, FENCE_GAP, GardenPlan};
 use crate::scene::house::House;
 use crate::scene::tree::Growth;
 use crossterm::style::Color;
@@ -55,6 +55,10 @@ impl GardenLayout {
 
     pub fn fence_x(&self) -> u16 {
         self.house_x + self.house.width() + FENCE_GAP
+    }
+
+    pub fn pine_x(&self) -> Option<u16> {
+        decorations::pine_x(self.house_x, self.house.width(), self.width)
     }
 }
 

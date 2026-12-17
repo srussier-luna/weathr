@@ -1,4 +1,3 @@
-use crate::animation::duck::puddle_x;
 use crate::animation::garden::{self, GardenLayout};
 use crate::animation::{kid, postman};
 use crate::render::TerminalRenderer;
@@ -95,13 +94,7 @@ fn look(neighbour: Neighbour) -> Look {
 
 fn party_x(layout: &GardenLayout, river: &River) -> Option<u16> {
     let top = layout.horizon_y.saturating_sub(ROWS - 1);
-    let river_x = (0..river.stretch_count())
-        .filter_map(|index| river.stretch(index))
-        .filter(|stretch| stretch.y >= top)
-        .map(|stretch| stretch.x)
-        .chain([puddle_x(layout.width)])
-        .min()?;
-    let latest = river_x.checked_sub(RIVER_GAP + WIDTH)?;
+    let latest = river.left_bank_below(top).checked_sub(RIVER_GAP + WIDTH)?;
     let earliest = layout.house_x + layout.house.width() + PINE_OFFSET + PINE_WIDTH + 1;
     let x = if latest >= earliest {
         earliest + (latest - earliest) / 2
@@ -173,6 +166,7 @@ fn render_guest(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::animation::duck::puddle_x;
     use crate::scene::tree::Growth;
 
     fn placed(width: u16, height: u16) -> (GardenLayout, River, u16) {

@@ -36,6 +36,13 @@ pub fn violet_mailbox_at(mailbox_x: u16, horizon_y: u16) -> (u16, u16) {
     )
 }
 
+/// Column of the extra pine right of the house, when the terminal is wide
+/// enough to show it whole.
+pub fn pine_x(house_x: u16, house_width: u16, width: u16) -> Option<u16> {
+    let x = house_x + house_width + PINE_OFFSET;
+    (width > 120 && x + PINE_WIDTH < width).then_some(x)
+}
+
 pub fn draw_violet_mailbox(renderer: &mut TerminalRenderer, (x, y): (u16, u16)) -> io::Result<()> {
     garden::draw(renderer, x, y, &VIOLET_MAILBOX, ARCANE_VIOLET)
 }
@@ -139,24 +146,20 @@ impl Decorations {
         }
 
         // Render Second Tree (Right of house, only if terminal is wide enough)
-        if config.width > 120 {
+        if let Some(pine_x) = pine_x(config.house_x, config.house_width, config.width) {
             let (pine_lines, pine_color) = self.get_pine_tree(config.is_day);
             let pine_height = pine_lines.len() as u16;
-            let pine_x = config.house_x + config.house_width + PINE_OFFSET;
             let pine_y = config.horizon_y.saturating_sub(pine_height);
 
-            if pine_x + PINE_WIDTH < config.width {
-                // Check if full tree fits
-                for (i, line) in pine_lines.iter().enumerate() {
-                    for (j, ch) in line.chars().enumerate() {
-                        if ch != ' ' {
-                            renderer.render_char(
-                                pine_x + j as u16,
-                                pine_y + i as u16,
-                                ch,
-                                pine_color,
-                            )?;
-                        }
+            for (i, line) in pine_lines.iter().enumerate() {
+                for (j, ch) in line.chars().enumerate() {
+                    if ch != ' ' {
+                        renderer.render_char(
+                            pine_x + j as u16,
+                            pine_y + i as u16,
+                            ch,
+                            pine_color,
+                        )?;
                     }
                 }
             }

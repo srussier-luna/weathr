@@ -6,6 +6,7 @@ use crate::animation::lore::Unlocks;
 pub enum Place {
     #[default]
     Garden,
+    Potager,
     #[cfg(test)]
     Meadow,
     #[cfg(test)]
@@ -14,7 +15,7 @@ pub enum Place {
 
 /// What a place may read to know whether the player can go there
 /// (Potager after its Apparition, Fête du miel on its Jours de jeu).
-/// Only the test places read it until then.
+/// Only the test places read `day` until then.
 #[allow(dead_code)]
 pub struct PlaceContext<'a> {
     pub day: usize,
@@ -24,6 +25,7 @@ pub struct PlaceContext<'a> {
 impl Place {
     const ALL: &'static [Place] = &[
         Place::Garden,
+        Place::Potager,
         #[cfg(test)]
         Place::Meadow,
         #[cfg(test)]
@@ -33,6 +35,7 @@ impl Place {
     pub fn name(self) -> &'static str {
         match self {
             Place::Garden => "Jardin",
+            Place::Potager => "Potager",
             #[cfg(test)]
             Place::Meadow => "Pré",
             #[cfg(test)]
@@ -43,6 +46,7 @@ impl Place {
     pub fn shows_sky(self) -> bool {
         match self {
             Place::Garden => true,
+            Place::Potager => false,
             #[cfg(test)]
             Place::Meadow => true,
             #[cfg(test)]
@@ -54,10 +58,10 @@ impl Place {
         self == Place::Garden
     }
 
-    #[cfg_attr(not(test), allow(unused_variables))]
     fn is_available(self, context: &PlaceContext) -> bool {
         match self {
             Place::Garden => true,
+            Place::Potager => context.unlocks.potager,
             #[cfg(test)]
             Place::Meadow => context.day >= test_days::MEADOW,
             #[cfg(test)]
@@ -184,6 +188,20 @@ mod tests {
             settled(Place::Meadow, &on_day(test_days::MEADOW)),
             Place::Meadow
         );
+    }
+
+    #[test]
+    fn test_potager_opens_with_its_arrival_without_sky() {
+        let before = Unlocks::default();
+        let after = Unlocks {
+            potager: true,
+            ..Unlocks::default()
+        };
+        let places = |unlocks| available(&PlaceContext { day: 1, unlocks });
+        assert_eq!(places(&before), [Place::Garden]);
+        assert_eq!(places(&after), [Place::Garden, Place::Potager]);
+        assert_eq!(settled(Place::Potager, &places(&before)), Place::Garden);
+        assert!(!Place::Potager.shows_sky());
     }
 
     #[test]

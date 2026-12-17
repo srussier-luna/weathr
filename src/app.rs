@@ -23,6 +23,7 @@ use crate::remote_weather::{self, Reply, Request};
 use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
 use crate::scene::place::{self, Place, PlaceContext};
+use crate::scene::potager;
 use crate::scene::tree::Growth;
 use crate::season_scene::{self, Scene};
 use crate::settings::{self, AutoLocation, CitySearch, Row, Settings};
@@ -123,6 +124,10 @@ fn unlocks_on(timeline: &Timeline, day: usize, answers: &BTreeMap<String, u8>) -
         staring: has_arrived(Thing::Staring),
         found_objects: has_arrived(Thing::FoundObjects),
         bottles: has_arrived(Thing::Bottles),
+        potager: has_arrived(Thing::Potager),
+        hive: has_arrived(Thing::Hive),
+        potager_fence: has_arrived(Thing::PotagerFence),
+        scarecrow: has_arrived(Thing::Scarecrow),
         choices: Choices::from_answers(answers),
     }
 }
@@ -1749,7 +1754,7 @@ impl App {
     fn unlocks(&self) -> Unlocks {
         let unlocks = unlocks_on(&self.timeline, self.timeline_day, &self.progress.answers);
         if self.shows_every_habitant {
-            unlocks.with_every_habitant()
+            unlocks.with_every_habitant().with_hive_and_potager()
         } else {
             unlocks
         }
@@ -3180,6 +3185,9 @@ impl App {
             match self.place {
                 Place::Garden => {
                     self.render_garden(renderer, &sky, term_width, term_height, &mut rng)?;
+                }
+                Place::Potager => {
+                    potager::render(renderer, &self.unlocks(), &sky, &self.state.holiday)?;
                 }
                 #[cfg(test)]
                 Place::Meadow | Place::Cellar => {}
@@ -4664,7 +4672,7 @@ mod tests {
         }
     }
 
-    const ARRIVAL_DAYS: [(Thing, usize); 30] = [
+    const ARRIVAL_DAYS: [(Thing, usize); 34] = [
         (Thing::Cat, 3),
         (Thing::Bench, 4),
         (Thing::CatBow, 6),
@@ -4695,6 +4703,10 @@ mod tests {
         (Thing::WhisperingWell, 33),
         (Thing::Staring, 45),
         (Thing::Bottles, 40),
+        (Thing::Potager, 66),
+        (Thing::Hive, 79),
+        (Thing::PotagerFence, 97),
+        (Thing::Scarecrow, 110),
     ];
 
     fn shows(unlocks: &Unlocks, thing: Thing) -> bool {
@@ -4729,6 +4741,10 @@ mod tests {
             Thing::WhisperingWell => unlocks.whispering_well,
             Thing::Staring => unlocks.staring,
             Thing::Bottles => unlocks.bottles,
+            Thing::Potager => unlocks.potager,
+            Thing::Hive => unlocks.hive,
+            Thing::PotagerFence => unlocks.potager_fence,
+            Thing::Scarecrow => unlocks.scarecrow,
         }
     }
 
@@ -4772,6 +4788,72 @@ mod tests {
             );
             assert!(shows(&unlocks_on_day(day), thing), "{thing:?} on day {day}");
         }
+    }
+
+    #[test]
+    fn test_potager_joins_the_places_menu_on_its_arrival() {
+        let has_potager = |day| {
+            place::available(&PlaceContext {
+                day,
+                unlocks: &unlocks_on_day(day),
+            })
+            .contains(&Place::Potager)
+        };
+        assert!(!has_potager(65));
+        assert!(has_potager(66));
+        assert!(has_potager(120));
+    }
+
+    #[test]
+    fn test_escape_leaves_the_potager_for_the_garden() {
+        let (overlay, place) = after_escape(None, Place::Potager);
+        assert!(overlay.is_none());
+        assert_eq!(place, Place::Garden);
+    }
+
+    #[test]
+    fn test_hive_and_potager_follow_a_late_season_two_start() {
+        let season_two = SeasonTwo::starting_on(101);
+        let timeline = Timeline::for_village(
+            letters::defaults().len(),
+            season_two,
+            &clock(),
+            160,
+            Recipes::default(),
+        );
+        let unlocks = |day| unlocks_on(&timeline, day, &BTreeMap::new());
+        assert!(!unlocks(season_two.day(66) - 1).potager);
+        assert!(unlocks(season_two.day(66)).potager);
+        assert!(!unlocks(season_two.day(79) - 1).hive);
+        assert!(unlocks(season_two.day(79)).hive);
+        assert_eq!(season_two.day(79), 119);
+    }
+
+    #[test]
+    fn test_hive_and_potager_answers_pick_their_variants() {
+        let unanswered = Choices::from_answers(&BTreeMap::new());
+        assert!(!unanswered.blue_hive && !unanswered.lavender_hedge && !unanswered.pinwheels);
+        let first = BTreeMap::from([
+            ("hive".to_string(), 1),
+            ("fence".to_string(), 1),
+            ("scarecrow".to_string(), 1),
+        ]);
+        let first = Choices::from_answers(&first);
+        assert!(!first.blue_hive && !first.lavender_hedge && !first.pinwheels);
+        let second = BTreeMap::from([
+            ("hive".to_string(), 2),
+            ("fence".to_string(), 2),
+            ("scarecrow".to_string(), 2),
+        ]);
+        let second = Choices::from_answers(&second);
+        assert!(second.blue_hive && second.lavender_hedge && second.pinwheels);
+    }
+
+    #[test]
+    fn test_forced_mode_brings_the_hive_and_the_potager() {
+        let forced = Unlocks::default().with_hive_and_potager();
+        assert!(forced.hive && forced.potager);
+        assert!(!forced.potager_fence && !forced.scarecrow);
     }
 
     const HABITANTS: [Thing; 7] = [

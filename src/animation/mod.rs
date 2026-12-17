@@ -20,6 +20,7 @@ pub mod frog;
 pub mod garden;
 pub mod gust;
 pub mod halloween;
+pub mod hive;
 pub mod invocation;
 pub mod kid;
 pub mod leaves;

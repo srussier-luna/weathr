@@ -23,6 +23,7 @@ use crate::animation::{
     garden::{self, GardenLayout},
     gust::Gust,
     halloween::Halloween,
+    hive::Hive,
     invocation::Invocation,
     kid::Kid,
     leaves::FallingLeaves,
@@ -140,6 +141,7 @@ pub struct AnimationManager {
     giant_crepe: GiantCrepe,
     giant_muguet: GiantMuguet,
     spring: Spring,
+    hive: Hive,
     new_year_banner: NewYearBanner,
     rainbow: Rainbow,
     snow_cover: SnowCover,
@@ -203,6 +205,7 @@ impl AnimationManager {
             giant_crepe: GiantCrepe::new(),
             giant_muguet: GiantMuguet,
             spring: Spring::new(),
+            hive: Hive::new(),
             new_year_banner: NewYearBanner::new(),
             rainbow: Rainbow,
             snow_cover: SnowCover::new(),
@@ -622,6 +625,9 @@ impl AnimationManager {
         self.lore.update(&layout, conditions, &mut rng);
         self.lore.render_balloon(renderer)?;
         self.lore.render_scenery(renderer, &layout, conditions)?;
+        self.hive
+            .update(&layout, &river, &unlocks, conditions, holiday, &mut rng);
+        self.hive.render(renderer, &unlocks, conditions.is_day)?;
         self.trophies
             .render(renderer, &layout, &river, conditions.is_day)?;
         if !self.sleigh.is_flying() {
@@ -745,6 +751,7 @@ impl AnimationManager {
         }
 
         self.spring.render_butterflies(renderer)?;
+        self.hive.render_bees(renderer)?;
 
         self.finds.render_object(renderer, &layout)?;
 

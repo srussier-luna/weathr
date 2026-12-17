@@ -59,6 +59,9 @@ pub struct Choices {
     pub lampions: bool,
     pub white_kittens: bool,
     pub three_ducklings: bool,
+    pub blue_hive: bool,
+    pub lavender_hedge: bool,
+    pub pinwheels: bool,
 }
 
 impl Choices {
@@ -76,6 +79,9 @@ impl Choices {
             lampions: chose("party", 2),
             white_kittens: chose("kittens", 2),
             three_ducklings: chose("ducklings", 1),
+            blue_hive: chose("hive", 2),
+            lavender_hedge: chose("fence", 2),
+            pinwheels: chose("scarecrow", 2),
         }
     }
 }
@@ -112,6 +118,10 @@ pub struct Unlocks {
     pub staring: bool,
     pub found_objects: bool,
     pub bottles: bool,
+    pub potager: bool,
+    pub hive: bool,
+    pub potager_fence: bool,
+    pub scarecrow: bool,
     pub choices: Choices,
 }
 
@@ -122,6 +132,14 @@ impl Unlocks {
 
     pub fn without_habitants(self) -> Self {
         self.with_habitants(false)
+    }
+
+    pub fn with_hive_and_potager(self) -> Self {
+        Self {
+            hive: true,
+            potager: true,
+            ..self
+        }
     }
 
     fn with_habitants(self, are_home: bool) -> Self {
@@ -169,13 +187,6 @@ impl Lore {
         self.wind = -direction_deg.to_radians().sin();
     }
 
-    fn has_balloon_weather(conditions: &WeatherConditions) -> bool {
-        conditions.is_day
-            && !conditions.is_raining
-            && !conditions.is_thunderstorm
-            && !conditions.is_snowing
-    }
-
     pub fn update(
         &mut self,
         layout: &GardenLayout,
@@ -183,7 +194,7 @@ impl Lore {
         rng: &mut impl Rng,
     ) {
         self.frame = self.frame.wrapping_add(1);
-        if !self.unlocks.balloon || !Self::has_balloon_weather(conditions) {
+        if !self.unlocks.balloon || !conditions.is_dry_day() {
             self.balloon_x = None;
             return;
         }
