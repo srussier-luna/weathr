@@ -12,6 +12,7 @@ use crate::error::{GeolocationError, WeatherError};
 use crate::geolocation::{self, DetectedLocation, GeoLocation};
 use crate::holiday::{Holiday, HolidayBox, MeteorShower};
 use crate::hud::{self, Placed, toast, toolbar, weather_bar::WeatherBar};
+use crate::inventory;
 use crate::invocation;
 use crate::overlay;
 use crate::progress::{Opening, Progress, Recovery};
@@ -21,6 +22,7 @@ use crate::release_notes::{self, Section};
 use crate::remote_weather::{self, Reply, Request};
 use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
+use crate::scene::place::{self, Place, PlaceContext};
 use crate::scene::tree::Growth;
 use crate::settings::{self, AutoLocation, CitySearch, Row, Settings};
 use crate::story::arcane::{self, ArcanePost};
@@ -30,7 +32,7 @@ use crate::story::content::neighbours_note::NeighboursNote;
 use crate::story::content::recipes::{
     Diet, diet_for_key, diet_ids, diets_from_ids, has_every_recipe, toggle_diet,
 };
-use crate::story::content::tabs::{self, Tab};
+use crate::story::content::tabs::{self, Season, Tab};
 use crate::story::content::{self, ReadContext};
 use crate::story::knocking_card::{self, KnockingCard};
 use crate::story::postman_note::{self, MailStep, OpenMail};
@@ -219,6 +221,19 @@ fn day_beside(advent: &[Delivery], selected: usize, step: isize) -> Option<usize
     selected
         .checked_add_signed(step)
         .filter(|&beside| beside < advent.len())
+}
+
+/// `Esc` closes the open window first, else brings the player back to the garden.
+fn after_escape(overlay: Option<Overlay>, place: Place) -> (Option<Overlay>, Place) {
+    match overlay {
+        Some(_) => (closed_overlay(overlay), place),
+        None => (None, Place::Garden),
+    }
+}
+
+/// Sky sightings only count where the sky is drawn.
+fn sees_sky(is_visible: bool, place: Place) -> bool {
+    is_visible && place.shows_sky()
 }
 
 fn closed_overlay(overlay: Option<Overlay>) -> Option<Overlay> {
@@ -860,6 +875,13 @@ enum Overlay {
         tab: Tab,
         selected: usize,
     },
+    Inventory {
+        selected: usize,
+        is_used: bool,
+    },
+    Places {
+        selected: usize,
+    },
     NeighboursNote,
     NewBadge(Award),
     NoteBadge(Award),
@@ -959,6 +981,7 @@ pub struct App {
     diet_editor: Option<BTreeSet<Diet>>,
     is_santa_due: bool,
     reindeer_draft: String,
+    place: Place,
 }
 
 impl App {
@@ -1137,6 +1160,7 @@ impl App {
             is_real_date,
             session_start: Instant::now(),
             star_watch: StarWatch::default(),
+            place: Place::Garden,
             rain_receiver,
             rain_alert: None,
             riddle_input: None,
@@ -1321,10 +1345,10 @@ impl App {
 
             let holiday = self.state.holiday;
             let sightings = self.animations.sightings(&self.state.weather_conditions);
-            found.extend(
-                self.star_watch
-                    .observe(sightings.shooting_star, holiday.meteor_shower),
-            );
+            found.extend(self.star_watch.observe(
+                sees_sky(sightings.shooting_star, self.place),
+                holiday.meteor_shower,
+            ));
 
             let has_all_weathers =
                 badges::weather_badges().all(|badge| self.progress.badges.contains(badge.id));
@@ -1748,6 +1772,14 @@ impl App {
             }
             return;
         }
+        if let Some(Overlay::Index { tab, .. }) = self.overlay {
+            if let Some(season) = Season::from_key(key)
+                && let Some(tab) = tabs::season_tab(&self.courrier(), tab, season)
+            {
+                self.overlay = Some(self.index_on(tab));
+            }
+            return;
+        }
         match key {
             '1' => self.press_option(1),
             '2' => self.press_option(2),
@@ -1944,6 +1976,14 @@ impl App {
                 return overlay::render_with_chevrons(renderer, &view, has_previous, has_next);
             }
             Some(Overlay::Arcane(number)) => content::arcane_view(number, &self.read_context()),
+            Some(Overlay::Inventory { selected, is_used }) => {
+                inventory::view(&self.held_items(), selected, is_used)
+            }
+            Some(Overlay::Places { selected }) => views::places_view(&place::menu_lines(
+                &self.available_places(),
+                self.place,
+                selected,
+            )),
             Some(Overlay::Album { page, selected }) => {
                 let mut pages = self.album_pages(selected);
                 let last = pages.len().saturating_sub(1);
@@ -2065,6 +2105,8 @@ impl App {
                     matches!(entry, Entry::Gazette(_))
                 }) > 0,
                 self.state.holiday.is_december,
+                !self.held_items().is_empty(),
+                place::has_menu(&self.available_places()),
             ),
             Some(Overlay::Settings(selected)) => match (&self.city_search, &self.diet_editor) {
                 (Some(search), _) => views::city_search_view(search),
@@ -2475,6 +2517,17 @@ impl App {
                     selected.saturating_add_signed(step).min(last),
                 ));
             }
+            Some(Overlay::Places { selected }) => {
+                self.overlay = Some(Overlay::Places {
+                    selected: place::menu_selection_after(selected, step, &self.available_places()),
+                });
+            }
+            Some(Overlay::Inventory { selected, .. }) => {
+                self.overlay = Some(Overlay::Inventory {
+                    selected: inventory::selection_after(selected, step, self.held_items().len()),
+                    is_used: false,
+                });
+            }
             Some(Overlay::Album { .. }) => {
                 self.overlay = album_after_scroll(
                     self.overlay,
@@ -2535,6 +2588,18 @@ impl App {
                 | Overlay::ChocolutinNote(_),
             ) => self.overlay = closed_overlay(self.overlay),
             Some(Overlay::Settings(_)) => self.change_setting(1),
+            Some(Overlay::Inventory { selected, .. }) => {
+                self.overlay = Some(Overlay::Inventory {
+                    selected,
+                    is_used: true,
+                });
+            }
+            Some(Overlay::Places { selected }) => {
+                if let Some(&place) = self.available_places().get(selected) {
+                    self.go_to(place);
+                }
+                self.overlay = None;
+            }
             Some(Overlay::Letter { .. }) if self.is_diet_letter_waiting() => self.send_diets(),
             _ => self.reread_selected(),
         }
@@ -2785,6 +2850,81 @@ impl App {
         self.state.set_location(weather_location, location.city);
     }
 
+    fn render_garden(
+        &mut self,
+        renderer: &mut TerminalRenderer,
+        sky: &WeatherConditions,
+        term_width: u16,
+        term_height: u16,
+        rng: &mut impl rand::Rng,
+    ) -> io::Result<()> {
+        self.scene.render(renderer, sky, &self.state.holiday)?;
+        self.animations
+            .render_chimney_smoke(renderer, sky, term_width, term_height)?;
+        self.animations.render_garden(
+            renderer,
+            sky,
+            &self.state.holiday,
+            term_width,
+            term_height,
+            rng,
+        )
+    }
+
+    fn available_places(&self) -> Vec<Place> {
+        place::available(&PlaceContext {
+            day: self.timeline_day,
+            unlocks: &self.unlocks(),
+        })
+    }
+
+    fn settle_place(&mut self) {
+        if !self.place.is_garden() {
+            let settled = place::settled(self.place, &self.available_places());
+            self.go_to(settled);
+        }
+    }
+
+    fn go_to(&mut self, place: Place) {
+        if place != self.place {
+            self.place = place;
+            self.state
+                .set_place_label((!place.is_garden()).then(|| place.name().to_string()));
+        }
+    }
+
+    fn toggle_places(&mut self) {
+        let available = self.available_places();
+        self.overlay = match self.overlay {
+            Some(Overlay::Places { .. }) => None,
+            _ if !place::has_menu(&available) => self.overlay,
+            _ => Some(Overlay::Places {
+                selected: place::menu_opening(self.place, &available),
+            }),
+        };
+    }
+
+    fn press_escape(&mut self) {
+        let (overlay, place) = after_escape(self.overlay, self.place);
+        self.overlay = overlay;
+        self.go_to(place);
+    }
+
+    fn held_items(&self) -> Vec<inventory::Held<'static>> {
+        inventory::held(inventory::ITEMS, &self.progress.inventory)
+    }
+
+    fn toggle_inventory(&mut self) {
+        self.overlay = match self.overlay {
+            Some(Overlay::Inventory { .. }) => None,
+            _ if self.held_items().is_empty() => self.overlay,
+            _ => Some(Overlay::Inventory {
+                selected: 0,
+                is_used: false,
+            }),
+        };
+    }
+
     fn toggle_album(&mut self) {
         self.overlay = match self.overlay {
             Some(Overlay::Album { .. }) => None,
@@ -2887,28 +3027,31 @@ impl App {
             let (term_width, term_height) = renderer.get_size();
             let sky = self.sky();
 
-            self.animations.render_background(
-                renderer,
-                &sky,
-                &self.state,
-                term_width,
-                term_height,
-                &mut rng,
-            )?;
+            self.settle_place();
+            if !self.place.is_garden() {
+                // The Facteur, Bouteilles and Habitants keep their schedule, unseen.
+                self.render_garden(renderer, &sky, term_width, term_height, &mut rng)?;
+                renderer.clear()?;
+            }
 
-            self.scene.render(renderer, &sky, &self.state.holiday)?;
+            if self.place.shows_sky() {
+                self.animations.render_background(
+                    renderer,
+                    &sky,
+                    &self.state,
+                    term_width,
+                    term_height,
+                    &mut rng,
+                )?;
+            }
 
-            self.animations
-                .render_chimney_smoke(renderer, &sky, term_width, term_height)?;
-
-            self.animations.render_garden(
-                renderer,
-                &sky,
-                &self.state.holiday,
-                term_width,
-                term_height,
-                &mut rng,
-            )?;
+            match self.place {
+                Place::Garden => {
+                    self.render_garden(renderer, &sky, term_width, term_height, &mut rng)?;
+                }
+                #[cfg(test)]
+                Place::Meadow | Place::Cellar => {}
+            }
 
             self.animations
                 .render_foreground(renderer, &sky, term_width, term_height, &mut rng)?;
@@ -3007,15 +3150,19 @@ impl App {
                             KeyCode::Char('v') | KeyCode::Char('V') => self.toggle_calendar(),
                             KeyCode::Char(key @ '1'..='8') => self.press_number(key),
                             KeyCode::Char('a') | KeyCode::Char('A') => self.toggle_album(),
+                            KeyCode::Char('i') | KeyCode::Char('I') => self.toggle_inventory(),
+                            KeyCode::Char('p') | KeyCode::Char('P') => self.toggle_places(),
                             KeyCode::Char('h') | KeyCode::Char('H') => self.toggle_help(),
                             KeyCode::Char('s') | KeyCode::Char('S') => self.toggle_settings(),
                             KeyCode::Char('l') | KeyCode::Char('L') => self.toggle_index(),
                             KeyCode::Up => self.scroll(-1, rows, width),
                             KeyCode::Down => self.scroll(1, rows, width),
                             KeyCode::Enter => self.press_enter(),
-                            KeyCode::Char('r') | KeyCode::Char('R') => self.pick_up(),
+                            KeyCode::Char('r') | KeyCode::Char('R') if self.place.is_garden() => {
+                                self.pick_up();
+                            }
                             KeyCode::Char('e') | KeyCode::Char('E') => self.start_riddle(),
-                            KeyCode::Esc => self.overlay = closed_overlay(self.overlay),
+                            KeyCode::Esc => self.press_escape(),
                             KeyCode::Left => self.browse(-1),
                             KeyCode::Right => self.browse(1),
                             _ => {}
@@ -3053,6 +3200,34 @@ mod tests {
     use crate::story::punishment::Punishment;
     use crate::weather::WeatherUnits;
     use chrono::{NaiveDate, NaiveDateTime};
+
+    #[test]
+    fn test_escape_closes_the_window_then_goes_back_to_the_garden() {
+        let letter = Some(Overlay::Letter {
+            index: 0,
+            from: None,
+        });
+        let (overlay, place) = after_escape(letter, Place::Meadow);
+        assert!(overlay.is_none());
+        assert_eq!(place, Place::Meadow);
+        let (overlay, place) = after_escape(overlay, place);
+        assert!(overlay.is_none());
+        assert_eq!(place, Place::Garden);
+    }
+
+    #[test]
+    fn test_shooting_stars_count_only_under_a_drawn_sky() {
+        let mut star_watch = StarWatch::default();
+        assert_eq!(
+            star_watch.observe(sees_sky(true, Place::Cellar), None),
+            None
+        );
+        assert_eq!(
+            star_watch.observe(sees_sky(true, Place::Meadow), None),
+            Some("shooting_star")
+        );
+        assert_eq!(star_watch.seen, 1);
+    }
 
     fn card_id(overlay: Option<Overlay>) -> Option<&'static str> {
         badge_card(overlay).map(|award| award.badge.id)
@@ -3283,14 +3458,14 @@ mod tests {
     fn test_only_a_letter_opened_from_the_courrier_ignores_the_mail_key() {
         assert!(is_reread(Some(Overlay::Letter {
             index: 2,
-            from: Some((Tab::Letters, 1)),
+            from: Some((Tab::Letters(Season::One), 1)),
         })));
         assert!(!is_reread(Some(Overlay::Letter {
             index: 2,
             from: None,
         })));
         assert!(!is_reread(Some(Overlay::Index {
-            tab: Tab::Letters,
+            tab: Tab::Letters(Season::One),
             selected: 1,
         })));
         assert!(!is_reread(None));
@@ -3305,17 +3480,18 @@ mod tests {
             (4, Entry::Main(2)),
             (9, Entry::Main(3)),
         ];
-        let (selected, _) = tabs::entry_beside(&read, Tab::Letters, 1, 1).unwrap();
-        let (selected, index) = tabs::entry_beside(&read, Tab::Letters, selected, 1).unwrap();
+        let (selected, _) = tabs::entry_beside(&read, Tab::Letters(Season::One), 1, 1).unwrap();
+        let (selected, index) =
+            tabs::entry_beside(&read, Tab::Letters(Season::One), selected, 1).unwrap();
         assert_eq!(index, 4);
 
         assert!(matches!(
             closed_overlay(Some(Overlay::Letter {
                 index,
-                from: Some((Tab::Letters, selected)),
+                from: Some((Tab::Letters(Season::One), selected)),
             })),
             Some(Overlay::Index {
-                tab: Tab::Letters,
+                tab: Tab::Letters(Season::One),
                 selected: 3
             })
         ));
@@ -3526,7 +3702,7 @@ mod tests {
         let switched = index_opening(
             &read,
             &advent,
-            tabs::switch_tab(&read, advent.len(), Tab::Letters, 1),
+            tabs::switch_tab(&read, advent.len(), Tab::Letters(Season::One), 1),
         );
 
         for overlay in [opened, switched] {
@@ -3540,9 +3716,9 @@ mod tests {
             assert_eq!(advent[selected], Delivery::InPerson(date(2026, 12, 4)));
         }
         assert!(matches!(
-            index_opening(&read, &advent, Tab::Letters),
+            index_opening(&read, &advent, Tab::Letters(Season::One)),
             Overlay::Index {
-                tab: Tab::Letters,
+                tab: Tab::Letters(Season::One),
                 selected: 1
             }
         ));
@@ -3725,7 +3901,7 @@ mod tests {
         assert_eq!(
             open_mail_item(Some(Overlay::Letter {
                 index: 3,
-                from: Some((Tab::Letters, 0))
+                from: Some((Tab::Letters(Season::One), 0))
             })),
             None
         );

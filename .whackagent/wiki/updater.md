@@ -52,6 +52,7 @@ One command for new players (Mac + Linux): `curl -fsSL https://raw.githubusercon
 | `--export <FICHIER>` | write a Sauvegarde (version, progress.json, config.toml text) to the file, exit (#39, `src/backup.rs`) |
 | `--import <FICHIER>` | restore a Sauvegarde, `[o/N]` when a progress already exists, warning if another version; unreadable → « Sauvegarde illisible », exit 1 (#39) |
 | `--update` | update now, exit |
+| `--feedback` | `src/feedback.rs` (#57): type Avis/Idée/Souci, message until an empty line, preview, `Envoyer ? [O/n]` → `gh issue create` on `srussier-luna/weathr` with labels `retour-utilisateur` + `wa-ignore` (body = message + `weathr <version> · <os> · <date>`, nothing else); `gh` missing or failing → prefilled `issues/new?…` URL printed; no TUI. Triage = issues labelled `retour-utilisateur`: keep → `/wa-task <n>`, drop → close « not planned » |
 | `--diagnostic` | check the install (git, cargo, source clone, Open-Meteo + git fetch, config dir, progress.json, binary dir), print one `✓`/`✗` line each with a fix hint, exit 0 if all ✓ else 1; no TUI |
 
 Any simulation flag marks session simulated: weather/Fête Badges and rain

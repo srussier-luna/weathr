@@ -213,6 +213,8 @@ pub struct Progress {
     pub knocking_card_picked: bool,
     #[serde(default)]
     second_secret_unlocked_on: Option<String>,
+    #[serde(default)]
+    pub inventory: BTreeMap<String, u32>,
 }
 
 impl Progress {
@@ -594,6 +596,25 @@ mod tests {
             serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":4}"#).unwrap();
         assert_eq!(progress.letters_read, 4);
         assert_eq!(progress.notes_seen_date(), None);
+    }
+
+    #[test]
+    fn test_save_without_inventory_loads_with_nothing_held() {
+        let progress: Progress =
+            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":4}"#).unwrap();
+        assert!(progress.inventory.is_empty());
+    }
+
+    #[test]
+    fn test_unknown_inventory_ids_survive_a_save() {
+        let progress: Progress = serde_json::from_str(
+            r#"{"started_on":"2026-09-01","inventory":{"graines-radis":3,"cle-mystere":1}}"#,
+        )
+        .unwrap();
+        let saved = serde_json::to_string(&progress).unwrap();
+        let loaded: Progress = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.inventory.get("cle-mystere"), Some(&1));
+        assert_eq!(loaded.inventory.get("graines-radis"), Some(&3));
     }
 
     #[test]

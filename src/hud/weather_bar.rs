@@ -91,7 +91,8 @@ fn left_block(state: &AppState) -> Vec<Line> {
     let rain_alert = state.umbrella.as_deref().map(|alert| (alert, ALERT));
     let offline = state.is_offline.then_some(("Hors ligne", ALERT));
     let demo = state.demo_label.as_deref().map(|label| (label, MUTED));
-    let extras = [rain_alert, offline, demo]
+    let place = state.place_label.as_deref().map(|label| (label, MUTED));
+    let extras = [rain_alert, offline, demo, place]
         .into_iter()
         .flatten()
         .map(|(text, color)| vec![Segment::new(text, color)]);
@@ -318,6 +319,14 @@ mod tests {
         state.set_demo_label(Some("Demo 1/8".to_string()));
 
         assert_eq!(left_texts(&state).last().unwrap(), "Demo 1/8");
+    }
+
+    #[test]
+    fn test_place_label_gets_its_own_line() {
+        let mut state = state_with(weather(WeatherCondition::Clear, 20.0, 0.0, 0.0));
+        state.set_place_label(Some("Pré".to_string()));
+
+        assert_eq!(left_texts(&state).last().unwrap(), "Pré");
     }
 
     #[test]

@@ -19,6 +19,14 @@
 - **Decorations** (`src/scene/decorations.rs:52`) — fence right of house, mailbox left of tree, extra pine on wide terminals. Once the secret is unlocked: **Boîte violette** (`.--.` / `|__|`) sitting centred on the yellow mailbox (`violet_mailbox_at`, `:31`, `VIOLET_MAILBOX_WIDTH`), where the Arcano-Facteur drops Arcanes ([[animation]]).
 - **GardenPlan** (`src/scene/decorations.rs:20`) — tree + mailbox placement. Embedded in `GardenLayout` (`src/animation/garden.rs:9`) so Facteur stops at mailbox drawn here.
 
+## Places — `src/scene/place.rs` (#21)
+
+`Place` = where the player looks. Only `Garden` ships; `Meadow` (sky) and `Cellar` (no sky) exist under `#[cfg(test)]` to test the mechanism. A place declares `name`, `shows_sky`, `is_available(&PlaceContext { day, unlocks })`. `App.place` + `App::go_to` (sets `AppState.place_label`, shown as its own muted line in the Barre du haut outside the garden).
+
+- Frame (`App::run`): away from the garden, the garden layers still run then `renderer.clear()` (Facteur, Bouteilles keep their schedule unseen); sky (`render_background`) only if `shows_sky`; then the place's scene (garden = scene + smoke + `render_garden`); weather foreground, Barres, overlays everywhere. A place no longer available → back to the garden (`settle_place`).
+- Lieux menu: `p` → `Overlay::Places { selected }` (opens on the current place, marked « (ici) »), `↑`/`↓`, `Entrée` goes. Only the garden available → `p` ignored and no `[p]` in the Aide. `Esc` closes a window first, else back to the garden (`after_escape`). `r` only in the garden. Shooting-star Badges only where the sky is drawn (`sees_sky`).
+- New place (#9 Potager, #11 Fête du miel) = one variant + name + availability + sky flag + its arm in the `match self.place` of `App::run`.
+
 ## Invariants
 
 - Layout = pure function of `(width, height)`. Scene and garden must compute same `House`/`GardenPlan`; both call `House::for_terminal` + `x_on` independently, so placement changes must stay consistent in both.
