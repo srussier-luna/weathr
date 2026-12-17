@@ -3,7 +3,7 @@ use crate::story::clock::StoryClock;
 use crate::story::event::{Beat, Entry, Thing};
 use crate::story::season::SeasonTwo;
 
-const ARRIVALS: [(usize, Thing); 29] = [
+const ARRIVALS: [(usize, Thing); 31] = [
     (3, Thing::Cat),
     (4, Thing::Bench),
     (6, Thing::CatBow),
@@ -30,7 +30,9 @@ const ARRIVALS: [(usize, Thing); 29] = [
     (58, Thing::Bunting),
     (59, Thing::Chest),
     (66, Thing::Potager),
+    (72, Thing::Hens),
     (79, Thing::Hive),
+    (82, Thing::Goat),
     (97, Thing::PotagerFence),
     (110, Thing::Scarecrow),
 ];
@@ -64,7 +66,8 @@ impl StorySource for Village {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::story::content::season_two::CHOICES;
+    use crate::story::content::season_two::{CHOICES, LETTERS};
+    use crate::story::season::FIRST_DAY;
 
     fn arrival_day(thing: Thing) -> usize {
         ARRIVALS
@@ -90,5 +93,31 @@ mod tests {
         );
         assert_eq!(arrival_day(Thing::Hive), choice("hive").echo_letter);
         assert!(arrival_day(Thing::Potager) <= choice("seeds").letter);
+    }
+
+    fn first_letter_of(sender: &str) -> usize {
+        let index = LETTERS
+            .iter()
+            .position(|(written_by, _)| *written_by == sender)
+            .unwrap();
+        FIRST_DAY + index
+    }
+
+    #[test]
+    fn test_hens_and_goat_arrive_with_their_first_letter() {
+        assert_eq!(
+            arrival_day(Thing::Hens),
+            first_letter_of("Cocotte, la poule")
+        );
+        assert_eq!(
+            arrival_day(Thing::Goat),
+            first_letter_of("Capucine, la chèvre")
+        );
+        for id in ["coop", "rooster"] {
+            assert!(arrival_day(Thing::Hens) <= choice(id).echo_letter, "{id}");
+        }
+        for id in ["goat_bell", "goat_rope"] {
+            assert!(arrival_day(Thing::Goat) <= choice(id).echo_letter, "{id}");
+        }
     }
 }

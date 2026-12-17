@@ -62,6 +62,13 @@ pub struct Choices {
     pub blue_hive: bool,
     pub lavender_hedge: bool,
     pub pinwheels: bool,
+    pub red_coop: bool,
+    pub green_coop: bool,
+    pub goat_bell: bool,
+    pub goat_ribbon: bool,
+    pub goat_tied: bool,
+    pub goat_free: bool,
+    pub rooster: bool,
 }
 
 impl Choices {
@@ -82,6 +89,13 @@ impl Choices {
             blue_hive: chose("hive", 2),
             lavender_hedge: chose("fence", 2),
             pinwheels: chose("scarecrow", 2),
+            red_coop: chose("coop", 1),
+            green_coop: chose("coop", 2),
+            goat_bell: chose("goat_bell", 1),
+            goat_ribbon: chose("goat_bell", 2),
+            goat_tied: chose("goat_rope", 1),
+            goat_free: chose("goat_rope", 2),
+            rooster: chose("rooster", 1),
         }
     }
 }
@@ -122,6 +136,8 @@ pub struct Unlocks {
     pub hive: bool,
     pub potager_fence: bool,
     pub scarecrow: bool,
+    pub hens: bool,
+    pub goat: bool,
     pub choices: Choices,
 }
 
@@ -151,6 +167,8 @@ impl Unlocks {
             snail: are_home,
             squirrel: are_home,
             frog: are_home,
+            hens: are_home,
+            goat: are_home,
             ..self
         }
     }

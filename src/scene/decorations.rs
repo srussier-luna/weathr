@@ -19,6 +19,8 @@ const MAILBOX_NIGHT: Color = Color::Rgb {
     g: 120,
     b: 0,
 };
+const FENCE: [&str; 2] = ["|--|--|--|--|", "|  |  |  |  |"];
+pub const FENCE_WIDTH: u16 = FENCE[0].len() as u16;
 const MAILBOX: [&str; 3] = [" .--. ", "|____|", "  ||  "];
 const VIOLET_MAILBOX: [&str; 2] = [".--.", "|__|"];
 pub const VIOLET_MAILBOX_WIDTH: u16 = VIOLET_MAILBOX[1].len() as u16;
@@ -170,7 +172,7 @@ impl Decorations {
 
     fn get_fence(&self, is_day: bool) -> (Vec<&'static str>, Color) {
         (
-            vec!["|--|--|--|--|", "|  |  |  |  |"],
+            FENCE.to_vec(),
             if is_day { Color::White } else { Color::Grey },
         )
     }

@@ -128,6 +128,8 @@ fn unlocks_on(timeline: &Timeline, day: usize, answers: &BTreeMap<String, u8>) -
         hive: has_arrived(Thing::Hive),
         potager_fence: has_arrived(Thing::PotagerFence),
         scarecrow: has_arrived(Thing::Scarecrow),
+        hens: has_arrived(Thing::Hens),
+        goat: has_arrived(Thing::Goat),
         choices: Choices::from_answers(answers),
     }
 }
@@ -3188,6 +3190,7 @@ impl App {
                 }
                 Place::Potager => {
                     potager::render(renderer, &self.unlocks(), &sky, &self.state.holiday)?;
+                    self.animations.render_potager_farmyard(renderer, &sky)?;
                 }
                 #[cfg(test)]
                 Place::Meadow | Place::Cellar => {}
@@ -4672,7 +4675,7 @@ mod tests {
         }
     }
 
-    const ARRIVAL_DAYS: [(Thing, usize); 34] = [
+    const ARRIVAL_DAYS: [(Thing, usize); 36] = [
         (Thing::Cat, 3),
         (Thing::Bench, 4),
         (Thing::CatBow, 6),
@@ -4707,6 +4710,8 @@ mod tests {
         (Thing::Hive, 79),
         (Thing::PotagerFence, 97),
         (Thing::Scarecrow, 110),
+        (Thing::Hens, 72),
+        (Thing::Goat, 82),
     ];
 
     fn shows(unlocks: &Unlocks, thing: Thing) -> bool {
@@ -4745,6 +4750,8 @@ mod tests {
             Thing::Hive => unlocks.hive,
             Thing::PotagerFence => unlocks.potager_fence,
             Thing::Scarecrow => unlocks.scarecrow,
+            Thing::Hens => unlocks.hens,
+            Thing::Goat => unlocks.goat,
         }
     }
 
@@ -4854,6 +4861,22 @@ mod tests {
         let forced = Unlocks::default().with_hive_and_potager();
         assert!(forced.hive && forced.potager);
         assert!(!forced.potager_fence && !forced.scarecrow);
+    }
+
+    #[test]
+    fn test_late_player_finds_the_hens_and_the_goat_at_once() {
+        let unlocks = unlocks_on_day(120);
+        assert!(unlocks.hens && unlocks.goat);
+        let before = unlocks_on_day(71);
+        assert!(!before.hens && !before.goat);
+    }
+
+    #[test]
+    fn test_forced_mode_brings_the_hens_and_the_goat() {
+        let forced = unlocks_on_day(1).with_every_habitant();
+        assert!(forced.hens && forced.goat);
+        let bare = unlocks_on_day(120).without_habitants();
+        assert!(!bare.hens && !bare.goat);
     }
 
     const HABITANTS: [Thing; 7] = [

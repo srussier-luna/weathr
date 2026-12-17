@@ -15,6 +15,7 @@ use crate::animation::{
     dog::Dog,
     duck::Duck,
     epiphany,
+    farmyard::Farmyard,
     finds::Finds,
     fireflies::FireflySystem,
     fireworks::Fireworks,
@@ -142,6 +143,7 @@ pub struct AnimationManager {
     giant_muguet: GiantMuguet,
     spring: Spring,
     hive: Hive,
+    farmyard: Farmyard,
     new_year_banner: NewYearBanner,
     rainbow: Rainbow,
     snow_cover: SnowCover,
@@ -206,6 +208,7 @@ impl AnimationManager {
             giant_muguet: GiantMuguet,
             spring: Spring::new(),
             hive: Hive::new(),
+            farmyard: Farmyard::new(),
             new_year_banner: NewYearBanner::new(),
             rainbow: Rainbow,
             snow_cover: SnowCover::new(),
@@ -628,6 +631,9 @@ impl AnimationManager {
         self.hive
             .update(&layout, &river, &unlocks, conditions, holiday, &mut rng);
         self.hive.render(renderer, &unlocks, conditions.is_day)?;
+        self.farmyard
+            .update(&layout, &river, &unlocks, conditions, &mut rng);
+        self.farmyard.render_shelters(renderer, conditions.is_day)?;
         self.trophies
             .render(renderer, &layout, &river, conditions.is_day)?;
         if !self.sleigh.is_flying() {
@@ -679,6 +685,8 @@ impl AnimationManager {
             self.dog
                 .render(renderer, &layout, conditions, holiday.is_winter)?;
         }
+
+        self.farmyard.render(renderer, conditions.is_day)?;
 
         if unlocks.duck {
             self.duck.update(conditions, &mut rng);
@@ -771,6 +779,15 @@ impl AnimationManager {
         }
 
         Ok(())
+    }
+
+    /// The garden's hens and goat, seen from above in the Potager.
+    pub fn render_potager_farmyard(
+        &self,
+        renderer: &mut TerminalRenderer,
+        conditions: &WeatherConditions,
+    ) -> io::Result<()> {
+        self.farmyard.render_from_above(renderer, conditions.is_day)
     }
 
     pub fn render_foreground(

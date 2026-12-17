@@ -76,6 +76,8 @@ pub enum Thing {
     Hive,
     PotagerFence,
     Scarecrow,
+    Hens,
+    Goat,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

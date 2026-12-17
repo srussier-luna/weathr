@@ -1,6 +1,6 @@
 ---
 issue: 10
-status: todo
+status: to-test
 wiki: [[animation]], [[scene]], [[mail]]
 note: "Découpé de #3. Nouveaux Habitants, arrivée comme #4 (à la lecture de leur 1re Lettre)."
 created: 2026-10-26
@@ -39,8 +39,22 @@ created: 2026-10-26
 
 ## Implementation
 
+stacked on: wa/9-ajouter-ruches-et-potager @ caba974
+
+- `src/animation/farmyard/` (mod, hen, goat, roamer). `Thing::Hens` story day 72, `Thing::Goat` 82 (first Lettre of each, shifted by `SeasonTwo`); test against `season_two::LETTERS`. Poulailler arrives with the hens.
+- Garden: shelters sit just above the fence (Poulailler 7 + shed 6 = fence 13 cols, compile-time check). Animals roam from fence end +1 to 1 col before water. < 16 cols free → nothing drawn: shows from ~160 cols.
+- Potager (#9 view): Poulailler, shed, goat on grass left of the Carrés; hens in the aisles. No room → nothing.
+- Shelters: `WeatherConditions::is_shelter_time()` (night, rain, storm), shared with the dog. Eyes in the openings in the garden. Snow by day → outside.
+- One source for both scenes: `Roamer` keeps position as a share of the path, each scene maps it. Update in `render_garden` (runs off-garden too), Potager calls `render_potager_farmyard`.
+- Forced modes: `with_every_habitant` / `without_habitants` include hens + goat.
+- Variants: `coop` 1 red / 2 green / none wood grey roof · `rooster` 1 = extra rooster / else 3 hens · `goat_bell` 1 golden bell / 2 pink ribbon / none · `goat_rope` 1 tied to the pine (12-col rope, garden only) / 2 free over the whole garden / none right of the fence.
+- Glossary to add: goat shed (`SHED`). ASCII art provisional.
+- Proof: fmt ✅, build ✅, tests ✅ 1294. Clippy: pre-existing `double_must_use` + `VILLAGE_LETTER_COUNT` (fixed on #8 round 2).
+
 ## Review
 
 ## Verification
+
+manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback
