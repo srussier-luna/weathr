@@ -1,4 +1,4 @@
-use crate::badges::{self, BADGES, Badge, BadgeKind, KINDS, SAM_TRAIL};
+use crate::badges::{self, BADGES, Badge, BadgeKind, KINDS, SAM_TRAIL, Visibility};
 use crate::hud::PINK;
 use crate::real_time;
 use crate::render::TerminalRenderer;
@@ -423,7 +423,7 @@ pub fn render_badges(
     streak: u32,
     visit_days: u32,
     sam_cities: usize,
-    is_december: bool,
+    visibility: Visibility,
 ) -> io::Result<()> {
     let box_width = Frame::Stars.fit(MAX_BADGES_WIDTH.min(renderer.get_size().0.saturating_sub(4)));
     let BadgeLines { lines, highlights } = badge_lines(
@@ -432,14 +432,14 @@ pub fn render_badges(
         streak,
         visit_days,
         sam_cities,
-        is_december,
+        visibility,
         Frame::Stars.inner_width(box_width),
     );
     let highlights = if is_blink_lit() { &highlights[..] } else { &[] };
     render_box(
         renderer,
         Frame::Stars,
-        &badges_title(earned, is_december),
+        &badges_title(earned, visibility),
         &lines,
         highlights,
         BADGES_FOOTER,
@@ -453,8 +453,8 @@ fn days(count: u32) -> String {
     format!("{count} jour{plural}")
 }
 
-fn badges_title(earned: &BTreeSet<String>, is_december: bool) -> String {
-    let (owned, total) = badges::collection_progress(earned, is_december);
+fn badges_title(earned: &BTreeSet<String>, visibility: Visibility) -> String {
+    let (owned, total) = badges::collection_progress(earned, visibility);
     format!("Badges {owned}/{total}")
 }
 
@@ -464,7 +464,7 @@ fn badge_lines(
     streak: u32,
     visit_days: u32,
     sam_cities: usize,
-    is_december: bool,
+    visibility: Visibility,
     inner: usize,
 ) -> BadgeLines {
     let streak_part = format!("Série en cours\u{202F}: {} d'affilée", days(streak));
@@ -479,7 +479,7 @@ fn badge_lines(
     for kind in KINDS {
         let badges: Vec<_> = BADGES
             .iter()
-            .filter(|badge| badge.kind == kind && badges::is_shown(badge, earned, is_december))
+            .filter(|badge| badge.kind == kind && badges::is_shown(badge, earned, visibility))
             .collect();
         if badges.is_empty() {
             continue;
@@ -754,6 +754,10 @@ fn pack<'a>(words: impl Iterator<Item = &'a str>, gap: &str, width: usize) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::story::content::tabs::Season;
+
+    const DECEMBER: Visibility = Visibility::new(true, Season::One);
+    const JUNE: Visibility = Visibility::new(false, Season::One);
 
     #[test]
     fn test_secret_badges_explain_themselves_once_earned() {
@@ -777,7 +781,17 @@ mod tests {
     fn test_header_counts_streak_and_visit_days() {
         let earned = BTreeSet::new();
         let header = |streak, visit_days| {
-            badge_lines(&earned, &BTreeSet::new(), streak, visit_days, 0, true, 76).lines[0].clone()
+            badge_lines(
+                &earned,
+                &BTreeSet::new(),
+                streak,
+                visit_days,
+                0,
+                DECEMBER,
+                76,
+            )
+            .lines[0]
+                .clone()
         };
         assert_eq!(
             header(1, 1),
@@ -796,7 +810,7 @@ mod tests {
     #[test]
     fn test_badges_header_wraps_inside_narrow_boxes() {
         let earned = BTreeSet::new();
-        let lines = badge_lines(&earned, &BTreeSet::new(), 365, 1000, 0, true, 40).lines;
+        let lines = badge_lines(&earned, &BTreeSet::new(), 365, 1000, 0, DECEMBER, 40).lines;
         assert_eq!(lines[0], "Série en cours\u{202F}: 365 jours d'affilée");
         assert_eq!(lines[1], "1000 jours de visite");
     }
@@ -805,20 +819,23 @@ mod tests {
     fn test_cheater_family_shows_only_once_earned_and_never_counts() {
         let honest = BTreeSet::from(["rain".to_string()]);
         let cheater = BTreeSet::from(["rain".to_string(), badges::CHEATER.to_string()]);
-        let total = BADGES.len() - 5;
+        let total = BADGES.len() - 6;
 
-        let lines = badge_lines(&honest, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        let lines = badge_lines(&honest, &BTreeSet::new(), 1, 1, 0, DECEMBER, 76).lines;
         assert!(!lines.iter().any(|line| line.contains("Mauvais points")));
         assert!(!lines.iter().any(|line| line.contains("Tricheur")));
-        assert_eq!(badges_title(&honest, true), format!("Badges 1/{total}"));
+        assert_eq!(badges_title(&honest, DECEMBER), format!("Badges 1/{total}"));
 
-        let lines = badge_lines(&cheater, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        let lines = badge_lines(&cheater, &BTreeSet::new(), 1, 1, 0, DECEMBER, 76).lines;
         let family = lines
             .iter()
             .position(|line| line == "Mauvais points")
             .unwrap();
         assert_eq!(lines[family + 1], "[x] Tricheur (pris la main dans le sac)");
-        assert_eq!(badges_title(&cheater, true), format!("Badges 1/{total}"));
+        assert_eq!(
+            badges_title(&cheater, DECEMBER),
+            format!("Badges 1/{total}")
+        );
     }
 
     #[test]
@@ -834,7 +851,7 @@ mod tests {
             .filter(|badge| badge.kind == BadgeKind::Secret)
             .count();
 
-        let lines = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        let lines = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, DECEMBER, 76).lines;
         assert!(!lines.iter().any(|line| line.starts_with("Contribution")));
         assert!(!lines.iter().any(|line| line.contains("Vigie du ciel")));
         assert!(!lines.iter().any(|line| line.contains("Maître du temps")));
@@ -850,11 +867,11 @@ mod tests {
             .sum::<usize>();
         assert_eq!(hidden, secrets);
         assert_eq!(
-            badges_title(&fresh, true),
-            format!("Badges 1/{}", BADGES.len() - 5)
+            badges_title(&fresh, DECEMBER),
+            format!("Badges 1/{}", BADGES.len() - 6)
         );
 
-        let lines = badge_lines(&owner, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        let lines = badge_lines(&owner, &BTreeSet::new(), 1, 1, 0, DECEMBER, 76).lines;
         let secrets_row = lines
             .iter()
             .position(|line| *line == format!("Secrets (0/{secrets})"))
@@ -887,8 +904,8 @@ mod tests {
                 .any(|line| line.contains("Créateur du village"))
         );
         assert_eq!(
-            badges_title(&owner, true),
-            format!("Badges 3/{}", BADGES.len() - 3)
+            badges_title(&owner, DECEMBER),
+            format!("Badges 3/{}", BADGES.len() - 4)
         );
     }
 
@@ -897,18 +914,18 @@ mod tests {
         let fresh = BTreeSet::from(["rain".to_string()]);
         let locked = "[ ] Ami de Chocolutin (accueilli Chocolutin 24 jours)";
 
-        let december = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, true, 76).lines;
+        let december = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, DECEMBER, 76).lines;
         let loyalty = december
             .iter()
             .position(|line| line.starts_with("Fidélité"))
             .unwrap();
         assert!(december[loyalty..].iter().any(|line| line.contains(locked)));
 
-        let june = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, false, 76).lines;
+        let june = badge_lines(&fresh, &BTreeSet::new(), 1, 1, 0, JUNE, 76).lines;
         assert!(!june.iter().any(|line| line.contains("Ami de Chocolutin")));
         assert_eq!(
-            badges_title(&fresh, false),
-            format!("Badges 1/{}", BADGES.len() - 6)
+            badges_title(&fresh, JUNE),
+            format!("Badges 1/{}", BADGES.len() - 7)
         );
     }
 
@@ -922,7 +939,7 @@ mod tests {
                 badges::CHOCOLUTIN_FRIEND.to_string(),
             ]),
         ] {
-            let lines = badge_lines(&earned, &BTreeSet::new(), 1, 1, 0, true, inner).lines;
+            let lines = badge_lines(&earned, &BTreeSet::new(), 1, 1, 0, DECEMBER, inner).lines;
             assert!(lines.iter().all(|line| line.chars().count() <= inner));
             let loyalty = lines
                 .iter()
@@ -988,10 +1005,10 @@ mod tests {
         let earned = BTreeSet::from(["rain".to_string(), "clear".to_string()]);
         let unseen = BTreeSet::from(["rain".to_string()]);
 
-        let badges = badge_lines(&earned, &unseen, 1, 1, 0, true, 76);
+        let badges = badge_lines(&earned, &unseen, 1, 1, 0, DECEMBER, 76);
         assert_eq!(highlighted(&badges), ["[x] Pluie"]);
         assert!(
-            badge_lines(&earned, &BTreeSet::new(), 1, 1, 0, true, 76)
+            badge_lines(&earned, &BTreeSet::new(), 1, 1, 0, DECEMBER, 76)
                 .highlights
                 .is_empty()
         );
@@ -1006,7 +1023,7 @@ mod tests {
         ]);
         let unseen = BTreeSet::from(["clear".to_string(), "patience".to_string()]);
 
-        let badges = badge_lines(&earned, &unseen, 1, 1, 0, true, 76);
+        let badges = badge_lines(&earned, &unseen, 1, 1, 0, DECEMBER, 76);
         assert_eq!(
             highlighted(&badges),
             [
@@ -1021,7 +1038,7 @@ mod tests {
         let earned = BTreeSet::from([SAM_TRAIL.id.to_string()]);
         let unseen = earned.clone();
 
-        let badges = badge_lines(&earned, &unseen, 1, 1, 12, true, 40);
+        let badges = badge_lines(&earned, &unseen, 1, 1, 12, DECEMBER, 40);
         let rows = wrap_cell(&badge_cell(&SAM_TRAIL, true, 12), 40);
         assert!(rows.len() > 1);
         assert_eq!(badges.highlights.len(), rows.len());

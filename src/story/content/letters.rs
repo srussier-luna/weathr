@@ -1,6 +1,9 @@
 use super::previous_letters::PREVIOUS_LETTERS;
+use super::season_two;
+use super::tabs::Season;
 use crate::progress::write_creating_dir;
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 const FILE_HEADER: &str = "# Lettres de weathr : une nouvelle lettre arrive chaque jour.
@@ -8,9 +11,10 @@ const FILE_HEADER: &str = "# Lettres de weathr : une nouvelle lettre arrive chaq
 # Tu peux réécrire les textes librement ou ajouter des lettres après la dernière.
 ";
 
-pub const VILLAGE_LETTER_COUNT: usize = 60;
+pub const SEASON_ONE_LETTER_COUNT: usize = 60;
+pub const VILLAGE_LETTER_COUNT: usize = SEASON_ONE_LETTER_COUNT + season_two::LETTERS.len();
 
-const DEFAULT_LETTERS: [(&str, &str); VILLAGE_LETTER_COUNT] = [
+const DEFAULT_LETTERS: [(&str, &str); SEASON_ONE_LETTER_COUNT] = [
     (
         "Rose, la boulangère",
         "Bienvenue au bout du chemin\u{202F}! Moi c'est Rose, la boulangère. Le matin, si ça sent le beurre chaud devant chez toi, c'est que je passe avec mon panier. Sonne pas, hein, je suis sourde\u{202F}: un signe par la fenêtre, c'est parfait. Gaston t'apportera une lettre par jour, il adore ça.\nP.-S. Je t'ai gardé un croissant. Le moins brûlé.",
@@ -254,9 +258,9 @@ const DEFAULT_LETTERS: [(&str, &str); VILLAGE_LETTER_COUNT] = [
 ];
 
 pub const CREEPY_SENDER: &str = "Le voisin du n°13";
-pub const CREEPY_LETTER_COUNT: usize = 15;
+pub const CREEPY_LETTER_COUNT: usize = CREEPY_LETTERS.len() + season_two::CREEPY_LETTERS.len();
 
-pub const CREEPY_LETTERS: [&str; CREEPY_LETTER_COUNT] = [
+pub const CREEPY_LETTERS: [&str; 15] = [
     "Bonjour. J'habite au numéro 13, juste derrière chez toi. Tu ne vois pas ma maison d'ici, c'est normal. Je voulais simplement te dire que la lumière de ta cuisine est très jolie, le soir.",
     "Tu as bien dormi ? Moi, je dors peu. Je regarde les fenêtres du village. La tienne reste allumée plus tard que les autres.",
     "J'ai marché dans ton jardin cette nuit. J'espère que ça ne te dérange pas. Les traces vont du puits à ta porte : c'est le chemin le plus court.",
@@ -296,7 +300,7 @@ pub struct Choice {
     pub echoes: [&'static str; 2],
 }
 
-const fn choice(
+pub(super) const fn choice(
     id: &'static str,
     letter: usize,
     prompt: &'static str,
@@ -449,17 +453,30 @@ pub const CHOICES: [Choice; 12] = [
     ),
 ];
 
+fn choices() -> impl Iterator<Item = &'static Choice> {
+    CHOICES.iter().chain(&season_two::CHOICES)
+}
+
+/// Village and n°13 Lettre indices written for a season.
+pub fn letters_of(season: Season) -> (Range<usize>, Range<usize>) {
+    match season {
+        Season::One => (0..SEASON_ONE_LETTER_COUNT, 0..CREEPY_LETTERS.len()),
+        Season::Two => (
+            SEASON_ONE_LETTER_COUNT..VILLAGE_LETTER_COUNT,
+            CREEPY_LETTERS.len()..CREEPY_LETTER_COUNT,
+        ),
+    }
+}
+
 pub fn choice_for(letter_number: usize) -> Option<&'static Choice> {
-    CHOICES.iter().find(|choice| choice.letter == letter_number)
+    choices().find(|choice| choice.letter == letter_number)
 }
 
 pub fn echo_for(
     letter_number: usize,
     answers: &std::collections::BTreeMap<String, u8>,
 ) -> Option<&'static str> {
-    let choice = CHOICES
-        .iter()
-        .find(|choice| choice.echo_letter == letter_number)?;
+    let choice = choices().find(|choice| choice.echo_letter == letter_number)?;
     let answer = *answers.get(choice.id)?;
     choice
         .echoes
@@ -470,7 +487,7 @@ pub fn echo_for(
 pub fn answered_choices(
     answers: &std::collections::BTreeMap<String, u8>,
 ) -> impl Iterator<Item = (&'static Choice, usize)> {
-    CHOICES.iter().filter_map(|choice| {
+    choices().filter_map(|choice| {
         let option = usize::from(*answers.get(choice.id)?).checked_sub(1)?;
         (option < choice.options.len()).then_some((choice, option))
     })
@@ -484,6 +501,7 @@ pub struct Letter {
 pub fn defaults() -> Vec<Letter> {
     DEFAULT_LETTERS
         .iter()
+        .chain(&season_two::LETTERS)
         .map(|(sender, body)| Letter {
             sender: sender.to_string(),
             body: body.to_string(),
@@ -672,6 +690,50 @@ mod tests {
     }
 
     #[test]
+    fn test_season_two_choices_are_asked_and_echoed_in_season_two() {
+        let first = SEASON_ONE_LETTER_COUNT + 1;
+        assert_eq!(season_two::CHOICES.len(), 12);
+        for choice in &season_two::CHOICES {
+            assert!(choice.letter >= first, "{}", choice.id);
+            assert!(choice.echo_letter > choice.letter, "{}", choice.id);
+            assert!(choice.echo_letter <= VILLAGE_LETTER_COUNT, "{}", choice.id);
+        }
+        let ids: std::collections::BTreeSet<&str> = choices().map(|choice| choice.id).collect();
+        let letters: std::collections::BTreeSet<usize> =
+            choices().map(|choice| choice.letter).collect();
+        let echoes: std::collections::BTreeSet<usize> =
+            choices().map(|choice| choice.echo_letter).collect();
+        let count = CHOICES.len() + season_two::CHOICES.len();
+        assert_eq!(
+            (ids.len(), letters.len(), echoes.len()),
+            (count, count, count)
+        );
+
+        let first_choice = &season_two::CHOICES[0];
+        let answers = std::collections::BTreeMap::from([(first_choice.id.to_string(), 2)]);
+        assert_eq!(
+            choice_for(first_choice.letter).map(|choice| choice.id),
+            Some(first_choice.id)
+        );
+        assert_eq!(
+            echo_for(first_choice.echo_letter, &answers),
+            Some(first_choice.echoes[1])
+        );
+        assert_eq!(answered_choices(&answers).count(), 1);
+    }
+
+    #[test]
+    fn test_season_one_answers_keep_their_echoes() {
+        let answers = std::collections::BTreeMap::from([
+            ("bow".to_string(), 1),
+            ("ducklings".to_string(), 2),
+        ]);
+        assert_eq!(echo_for(6, &answers), Some(CHOICES[0].echoes[0]));
+        assert_eq!(echo_for(57, &answers), Some(CHOICES[11].echoes[1]));
+        assert_eq!(choice_for(3).map(|choice| choice.id), Some("bow"));
+    }
+
+    #[test]
     fn test_answered_choices_follow_question_order_and_skip_unknown_answers() {
         let answers = std::collections::BTreeMap::from([
             ("well".to_string(), 2),
@@ -787,7 +849,7 @@ mod tests {
     }
 
     #[test]
-    fn test_appended_letter_stays_in_game_and_file() {
+    fn test_custom_letter_61_replaces_the_first_season_two_letter_in_game_and_file() {
         let path = previous_file(|letters| {
             letters.push(Letter {
                 sender: "Moi".to_string(),
@@ -797,13 +859,34 @@ mod tests {
 
         let letters = load_from(&path);
 
-        assert_eq!(letters.len(), VILLAGE_LETTER_COUNT + 1);
-        assert_eq!(letters[VILLAGE_LETTER_COUNT].body, "Une lettre en plus.");
+        assert_eq!(letters.len(), VILLAGE_LETTER_COUNT);
+        assert_eq!(letters[SEASON_ONE_LETTER_COUNT].sender, "Moi");
+        assert_eq!(letters[SEASON_ONE_LETTER_COUNT].body, "Une lettre en plus.");
+        assert_eq!(
+            letters[SEASON_ONE_LETTER_COUNT + 1].body,
+            season_two::LETTERS[1].1
+        );
         let written = file_letters(&path);
-        assert_eq!(written.len(), VILLAGE_LETTER_COUNT + 1);
-        assert_eq!(written[VILLAGE_LETTER_COUNT].0, VILLAGE_LETTER_COUNT + 1);
-        assert_eq!(written[VILLAGE_LETTER_COUNT].1.body, "Une lettre en plus.");
+        assert_eq!(written.len(), SEASON_ONE_LETTER_COUNT + 1);
+        assert_eq!(
+            written[SEASON_ONE_LETTER_COUNT].0,
+            SEASON_ONE_LETTER_COUNT + 1
+        );
+        assert_eq!(
+            written[SEASON_ONE_LETTER_COUNT].1.body,
+            "Une lettre en plus."
+        );
         remove(&path);
+    }
+
+    #[test]
+    fn test_letter_after_season_two_is_appended() {
+        let content = format!("=== {} | Moi\nEncore une.\n", VILLAGE_LETTER_COUNT + 1);
+
+        let letters = merged(&parse(&content));
+
+        assert_eq!(letters.len(), VILLAGE_LETTER_COUNT + 1);
+        assert_eq!(letters[VILLAGE_LETTER_COUNT].body, "Encore une.");
     }
 
     #[test]

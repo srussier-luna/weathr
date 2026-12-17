@@ -25,6 +25,7 @@ mod release_notes;
 mod remote_weather;
 mod render;
 mod scene;
+mod season_scene;
 mod settings;
 mod story;
 mod travel;
@@ -51,6 +52,22 @@ const LONG_VERSION: &str = concat!(
     "Geocoding powered by Nominatim/OpenStreetMap (https://nominatim.openstreetmap.org/)\n",
     "Data \u{00a9} OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/copyright)"
 );
+
+fn open_renderer() -> TerminalRenderer {
+    let mut renderer = match TerminalRenderer::new() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("\n{}\n", e.user_friendly_message());
+            std::process::exit(1);
+        }
+    };
+
+    if let Err(e) = renderer.init() {
+        eprintln!("\n{}\n", e.user_friendly_message());
+        std::process::exit(1);
+    };
+    renderer
+}
 
 fn info(silent: bool, msg: &str) {
     if !silent {
@@ -127,6 +144,13 @@ struct Cli {
     #[cfg(feature = "dev-date")]
     #[arg(long, value_name = "AAAA-MM-JJ", hide = true)]
     today: Option<chrono::NaiveDate>,
+
+    #[cfg(feature = "dev-date")]
+    #[arg(
+        long,
+        help = "Play the end of season 1 then the opening of season 2, without touching your save"
+    )]
+    animation: bool,
 
     #[arg(long, help = "Auto-detect location via IP (uses ipinfo.io)")]
     auto_location: bool,
@@ -259,6 +283,14 @@ async fn main() -> io::Result<()> {
             std::process::exit(1);
         }
         return Ok(());
+    }
+
+    #[cfg(feature = "dev-date")]
+    if cli.animation {
+        let mut renderer = open_renderer();
+        let result = season_scene::replay(&mut renderer);
+        renderer.cleanup()?;
+        return result;
     }
 
     if cli.feedback {
@@ -408,18 +440,7 @@ async fn main() -> io::Result<()> {
         }
     }
 
-    let mut renderer = match TerminalRenderer::new() {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("\n{}\n", e.user_friendly_message());
-            std::process::exit(1);
-        }
-    };
-
-    if let Err(e) = renderer.init() {
-        eprintln!("\n{}\n", e.user_friendly_message());
-        std::process::exit(1);
-    };
+    let mut renderer = open_renderer();
 
     let (term_width, term_height) = renderer.get_size();
 
@@ -517,6 +538,32 @@ mod tests {
             .err()
             .unwrap();
         assert_eq!(err.kind(), clap::error::ErrorKind::UnknownArgument);
+    }
+
+    #[cfg(not(feature = "dev-date"))]
+    #[test]
+    fn test_animation_flag_is_unknown_without_dev_date() {
+        let err = Cli::try_parse_from(["weathr", "--animation"])
+            .err()
+            .unwrap();
+        assert_eq!(err.kind(), clap::error::ErrorKind::UnknownArgument);
+        let help = Cli::command().render_long_help().to_string();
+        assert!(!help.contains("--animation"));
+    }
+
+    #[cfg(feature = "dev-date")]
+    #[test]
+    fn test_animation_flag_parses() {
+        let cli = Cli::try_parse_from(["weathr", "--animation"]).unwrap();
+        assert!(cli.animation);
+        assert!(!Cli::try_parse_from(["weathr"]).unwrap().animation);
+    }
+
+    #[cfg(feature = "dev-date")]
+    #[test]
+    fn test_help_lists_animation_flag() {
+        let help = Cli::command().render_help().to_string();
+        assert!(help.contains("--animation"));
     }
 
     #[cfg(feature = "dev-date")]

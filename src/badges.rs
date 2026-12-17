@@ -1,3 +1,4 @@
+use crate::story::content::tabs::Season;
 use crate::weather::WeatherCondition;
 use std::collections::BTreeSet;
 
@@ -37,6 +38,24 @@ pub struct Badge {
     pub hint: Option<&'static str>,
     pub icon: [&'static str; 3],
     pub only_in_december: bool,
+    /// Hidden, not even locked, until the save reaches this season.
+    pub season: Season,
+}
+
+/// What the save may see of the collection right now.
+#[derive(Clone, Copy)]
+pub struct Visibility {
+    pub is_december: bool,
+    pub season: Season,
+}
+
+impl Visibility {
+    pub const fn new(is_december: bool, season: Season) -> Self {
+        Self {
+            is_december,
+            season,
+        }
+    }
 }
 
 const fn badge(
@@ -52,6 +71,7 @@ const fn badge(
         hint: None,
         icon,
         only_in_december: false,
+        season: Season::One,
     }
 }
 
@@ -69,6 +89,7 @@ const fn hinted(
         hint: Some(hint),
         icon,
         only_in_december: false,
+        season: Season::One,
     }
 }
 
@@ -82,6 +103,13 @@ const fn december_only(
     Badge {
         only_in_december: true,
         ..hinted(id, name, kind, hint, icon)
+    }
+}
+
+const fn in_season_two(badge: Badge) -> Badge {
+    Badge {
+        season: Season::Two,
+        ..badge
     }
 }
 
@@ -213,6 +241,8 @@ pub fn sam_trail_line(sam_cities: usize) -> Option<String> {
 
 pub const CHEATER: &str = "cheater";
 pub const CHOCOLUTIN_FRIEND: &str = "streak_advent";
+pub const SEASON_ONE_LETTERS: &str = "all_letters";
+pub const SEASON_TWO_LETTERS: &str = "season_two_letters";
 
 const TIERS: [Tier; 5] = [
     Tier::Chocolate,
@@ -516,10 +546,16 @@ pub const BADGES: &[Badge] = &[
     ),
     badge(
         "all_letters",
-        "Toutes les lettres",
+        "Lettres saison 1",
         BadgeKind::Epic,
         ["_____", "|\\_/|", "|___|"],
     ),
+    in_season_two(badge(
+        SEASON_TWO_LETTERS,
+        "Lettres saison 2",
+        BadgeKind::Epic,
+        ["_____", "|\\_/|", "|_2_|"],
+    )),
     badge(
         "all_objects",
         "Tous les objets",
@@ -616,15 +652,15 @@ pub const BADGES: &[Badge] = &[
 
 pub fn collection(
     earned: &BTreeSet<String>,
-    is_december: bool,
+    visibility: Visibility,
 ) -> impl Iterator<Item = &'static Badge> + '_ {
     BADGES.iter().filter(move |badge| {
-        badge.kind != BadgeKind::Demerit && is_shown(badge, earned, is_december)
+        badge.kind != BadgeKind::Demerit && is_shown(badge, earned, visibility)
     })
 }
 
-pub fn collection_progress(earned: &BTreeSet<String>, is_december: bool) -> (usize, usize) {
-    let shown: Vec<&Badge> = collection(earned, is_december).collect();
+pub fn collection_progress(earned: &BTreeSet<String>, visibility: Visibility) -> (usize, usize) {
+    let shown: Vec<&Badge> = collection(earned, visibility).collect();
     let owned = shown
         .iter()
         .filter(|badge| earned.contains(badge.id))
@@ -632,12 +668,15 @@ pub fn collection_progress(earned: &BTreeSet<String>, is_december: bool) -> (usi
     (owned, shown.len())
 }
 
-pub fn is_shown(badge: &Badge, earned: &BTreeSet<String>, is_december: bool) -> bool {
+pub fn is_shown(badge: &Badge, earned: &BTreeSet<String>, visibility: Visibility) -> bool {
     if earned.contains(badge.id) {
         return true;
     }
+    if badge.season > visibility.season {
+        return false;
+    }
     if badge.only_in_december {
-        return is_december;
+        return visibility.is_december;
     }
     !matches!(badge.kind, BadgeKind::Demerit | BadgeKind::Contribution)
 }
@@ -695,6 +734,9 @@ fn is_listed(user_name: Option<&str>, logins: &[&str]) -> bool {
 mod tests {
     use super::*;
 
+    const DECEMBER: Visibility = Visibility::new(true, Season::One);
+    const JUNE: Visibility = Visibility::new(false, Season::One);
+
     #[test]
     fn test_every_badge_icon_is_three_lines_of_five_chars() {
         for badge in BADGES {
@@ -716,7 +758,7 @@ mod tests {
         assert_eq!(demerits, [CHEATER]);
         assert!(find(CHEATER).is_some_and(|badge| badge.hint.is_some()));
         let cheater = BTreeSet::from([CHEATER.to_string()]);
-        assert!(collection(&cheater, false).all(|badge| badge.id != CHEATER));
+        assert!(collection(&cheater, JUNE).all(|badge| badge.id != CHEATER));
     }
 
     #[test]
@@ -878,7 +920,8 @@ mod tests {
         assert_eq!(
             row(BadgeKind::Epic),
             [
-                "Toutes les lettres",
+                "Lettres saison 1",
+                "Lettres saison 2",
                 "Tous les objets",
                 "Toutes les énigmes",
                 "Toutes les recettes",
@@ -1016,12 +1059,12 @@ mod tests {
     fn test_contribution_badges_leave_the_collection_unless_owned() {
         let none = BTreeSet::new();
         let owned = BTreeSet::from(["sky_lookout".to_string(), "village_quill".to_string()]);
-        assert!(collection(&none, true).all(|badge| badge.kind != BadgeKind::Contribution));
-        assert_eq!(collection(&none, true).count(), BADGES.len() - 5);
-        assert_eq!(collection(&owned, true).count(), BADGES.len() - 3);
-        assert_eq!(collection_progress(&owned, true), (2, BADGES.len() - 3));
-        assert!(is_shown(find("village_quill").unwrap(), &owned, true));
-        assert!(!is_shown(find("time_master").unwrap(), &owned, true));
+        assert!(collection(&none, DECEMBER).all(|badge| badge.kind != BadgeKind::Contribution));
+        assert_eq!(collection(&none, DECEMBER).count(), BADGES.len() - 6);
+        assert_eq!(collection(&owned, DECEMBER).count(), BADGES.len() - 4);
+        assert_eq!(collection_progress(&owned, DECEMBER), (2, BADGES.len() - 4));
+        assert!(is_shown(find("village_quill").unwrap(), &owned, DECEMBER));
+        assert!(!is_shown(find("time_master").unwrap(), &owned, DECEMBER));
     }
 
     #[test]
@@ -1034,22 +1077,37 @@ mod tests {
         assert_eq!(december_only, [CHOCOLUTIN_FRIEND]);
         let badge = find(CHOCOLUTIN_FRIEND).unwrap();
         let none = BTreeSet::new();
-        assert!(!is_shown(badge, &none, false));
-        assert!(collection(&none, false).all(|badge| badge.id != CHOCOLUTIN_FRIEND));
-        assert_eq!(collection_progress(&none, false), (0, BADGES.len() - 6));
+        assert!(!is_shown(badge, &none, JUNE));
+        assert!(collection(&none, JUNE).all(|badge| badge.id != CHOCOLUTIN_FRIEND));
+        assert_eq!(collection_progress(&none, JUNE), (0, BADGES.len() - 7));
+    }
+
+    #[test]
+    fn test_season_two_badges_stay_hidden_until_season_two_starts() {
+        let none = BTreeSet::new();
+        let badge = find(SEASON_TWO_LETTERS).unwrap();
+        let season_two = Visibility::new(false, Season::Two);
+        assert!(!is_shown(badge, &none, JUNE));
+        assert!(collection(&none, JUNE).all(|badge| badge.id != SEASON_TWO_LETTERS));
+        assert!(is_shown(badge, &none, season_two));
+        assert_eq!(
+            collection_progress(&none, season_two),
+            (0, collection_progress(&none, JUNE).1 + 1)
+        );
+        assert!(is_shown(find(SEASON_ONE_LETTERS).unwrap(), &none, JUNE));
     }
 
     #[test]
     fn test_chocolutin_friend_shows_in_december_even_when_not_owned() {
         let none = BTreeSet::new();
-        assert!(is_shown(find(CHOCOLUTIN_FRIEND).unwrap(), &none, true));
-        assert_eq!(collection_progress(&none, true), (0, BADGES.len() - 5));
+        assert!(is_shown(find(CHOCOLUTIN_FRIEND).unwrap(), &none, DECEMBER));
+        assert_eq!(collection_progress(&none, DECEMBER), (0, BADGES.len() - 6));
     }
 
     #[test]
     fn test_owned_chocolutin_friend_shows_all_year() {
         let owned = BTreeSet::from([CHOCOLUTIN_FRIEND.to_string()]);
-        assert!(is_shown(find(CHOCOLUTIN_FRIEND).unwrap(), &owned, false));
-        assert_eq!(collection_progress(&owned, false), (1, BADGES.len() - 5));
+        assert!(is_shown(find(CHOCOLUTIN_FRIEND).unwrap(), &owned, JUNE));
+        assert_eq!(collection_progress(&owned, JUNE), (1, BADGES.len() - 6));
     }
 }

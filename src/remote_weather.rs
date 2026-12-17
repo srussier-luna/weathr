@@ -1,4 +1,5 @@
 use crate::badges;
+use crate::story::content::Card;
 use crate::story::content::WEEKDAYS;
 use crate::weather::WeatherCondition;
 use crate::weather::normalizer::WeatherNormalizer;
@@ -16,7 +17,7 @@ const STRONG_GUSTS_KMH: f64 = 70.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Request {
-    Postcard(usize),
+    Postcard(Card),
     WeekForecast { week: usize, monday: NaiveDate },
 }
 

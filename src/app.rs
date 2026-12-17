@@ -5,7 +5,7 @@ use crate::animation::neighbours_party::Neighbour;
 use crate::animation::trophies::Trophy;
 use crate::animation_manager::AnimationManager;
 use crate::app_state::AppState;
-use crate::badges::{self, Award, SAM_TRAIL, Tier};
+use crate::badges::{self, Award, SAM_TRAIL, Tier, Visibility};
 use crate::config::{Config, LocationDisplay, Setting};
 use crate::demo::{Demo, SCENE_DURATION};
 use crate::error::{GeolocationError, WeatherError};
@@ -24,19 +24,21 @@ use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
 use crate::scene::place::{self, Place, PlaceContext};
 use crate::scene::tree::Growth;
+use crate::season_scene::{self, Scene};
 use crate::settings::{self, AutoLocation, CitySearch, Row, Settings};
 use crate::story::arcane::{self, ArcanePost};
-use crate::story::content::chronicles::{self, BOTTLE_MESSAGES, CITIES, OBJECTS, RIDDLES};
+use crate::story::content::chronicles::{self, BOTTLE_MESSAGES, OBJECTS, RIDDLES};
 use crate::story::content::letters::{self, Choice, Letter};
 use crate::story::content::neighbours_note::NeighboursNote;
 use crate::story::content::recipes::{
     Diet, diet_for_key, diet_ids, diets_from_ids, has_every_recipe, toggle_diet,
 };
 use crate::story::content::tabs::{self, Season, Tab};
-use crate::story::content::{self, ReadContext};
+use crate::story::content::{self, Card, ReadContext};
 use crate::story::knocking_card::{self, KnockingCard};
 use crate::story::postman_note::{self, MailStep, OpenMail};
 use crate::story::reach::{launch_reach, settle};
+use crate::story::season::{self, SeasonTwo};
 use crate::story::sources::{self, Recipes};
 use crate::story::tarot_card::TarotCard;
 use crate::story::today_letters::TodayLetters;
@@ -596,10 +598,15 @@ fn first_chocolutin_note(
         .copied()
 }
 
-fn index_opening(read: &[(usize, Entry)], advent: &[Delivery], tab: Tab) -> Overlay {
+fn index_opening(
+    read: &[(usize, Entry)],
+    season_two: SeasonTwo,
+    advent: &[Delivery],
+    tab: Tab,
+) -> Overlay {
     let selected = match tab {
         Tab::Advent => 0,
-        _ => tabs::count_in(read, advent.len(), tab).saturating_sub(1),
+        _ => tabs::count_in(read, season_two, advent.len(), tab).saturating_sub(1),
     };
     Overlay::Index { tab, selected }
 }
@@ -887,12 +894,14 @@ enum Overlay {
     NoteBadge(Award),
     Notes(usize),
     PostmanNote,
+    RestNote,
     RereadAdventDay(usize),
     Settings(usize),
     TarotCard,
     KnockingCard,
     Welcome(Step),
     Invocation(invocation::Step),
+    SeasonScene(season_scene::Showing),
     SantaNote,
     Reindeer,
 }
@@ -1049,6 +1058,7 @@ impl App {
                     StoryClock::frozen(real_time::now().date_naive(), config.mail.hour, day);
                 let mut progress = Progress::in_memory(clock.date_of(1));
                 progress.diet_letter_day = Some(sources::diet_letter_day(1));
+                progress.season_two_day = Some(season::FIRST_DAY);
                 (progress, letters::read(), clock, Opening::default())
             }
             None => {
@@ -1058,9 +1068,14 @@ impl App {
             }
         };
         let timeline_day = clock.today();
+        if SeasonTwo::settle(&mut progress, timeline_day) {
+            progress.save();
+        }
+        let season_two = SeasonTwo::saved(&progress);
         if simulation.day.is_none() {
             let reach = launch_reach(
                 letters.len(),
+                season_two,
                 &clock,
                 timeline_day,
                 Recipes::from_progress(&progress),
@@ -1096,7 +1111,8 @@ impl App {
             progress.save();
         }
         let recipes = freeze_recipes(&mut progress, &clock, timeline_day);
-        let timeline = Timeline::for_village(letters.len(), &clock, timeline_day, recipes);
+        let timeline =
+            Timeline::for_village(letters.len(), season_two, &clock, timeline_day, recipes);
         let (remote_sender, remote_receiver) = mpsc::channel(REMOTE_CHANNEL_SIZE);
 
         let pending_holiday_box = (!simulation.demo)
@@ -1231,13 +1247,14 @@ impl App {
             .available_letters()
             .saturating_sub(self.progress.letters_read);
         let is_mail_waiting =
-            (unread > 0 || self.first_chocolutin_note().is_some()) && !self.hides_mail();
+            (unread > 0 || self.first_chocolutin_note().is_some() || self.is_rest_note_waiting())
+                && !self.hides_mail();
         self.animations.set_mail_waiting(is_mail_waiting);
         self.animations.set_story_frozen(
             self.clock.is_frozen() || self.is_box_full() || self.is_mail_banned(),
         );
         let (earned, total) =
-            badges::collection_progress(&self.progress.badges, self.state.holiday.is_december);
+            badges::collection_progress(&self.progress.badges, self.badge_visibility());
         self.state
             .set_progress_summary(is_mail_waiting, earned, total);
         self.state.is_arcane_waiting = self.arcanes.waiting().is_some() && !self.hides_mail();
@@ -1312,7 +1329,14 @@ impl App {
             (self.progress.visit_days() >= 365, "visit_365"),
             (self.progress.visited_cities.len() >= 7, "traveller"),
             (self.progress.visited_cities.len() >= 15, "backpacker"),
-            (self.has_read_all_letters(), "all_letters"),
+            (
+                self.has_read_season_letters(Season::One),
+                badges::SEASON_ONE_LETTERS,
+            ),
+            (
+                self.has_read_season_letters(Season::Two),
+                badges::SEASON_TWO_LETTERS,
+            ),
             (!self.progress.riddles_solved.is_empty(), "riddle_1"),
             (self.progress.riddles_solved.len() >= 10, "riddle_10"),
             (
@@ -1603,6 +1627,73 @@ impl App {
         has_every_recipe(&diets_from_ids(&self.progress.diets), &received)
     }
 
+    fn badge_visibility(&self) -> Visibility {
+        let season = if self.season_two().holds(self.timeline_day) {
+            Season::Two
+        } else {
+            Season::One
+        };
+        Visibility::new(self.state.holiday.is_december, season)
+    }
+
+    fn season_scene(&self) -> Option<season_scene::Showing> {
+        match self.overlay {
+            Some(Overlay::SeasonScene(showing)) => Some(showing),
+            _ => None,
+        }
+    }
+
+    /// The end of season 1 once Lettre 60 is read, then the opening of
+    /// season 2 on its first day; never with `--day N`.
+    fn pending_season_scene(&self) -> Option<Scene> {
+        if self.clock.is_frozen() {
+            return None;
+        }
+        if !self.progress.season_one_end_seen {
+            let last = count_read(&self.timeline, &self.progress, |entry| {
+                *entry == Entry::Main(letters::SEASON_ONE_LETTER_COUNT - 1)
+            });
+            return (last > 0).then_some(Scene::SeasonOneEnd);
+        }
+        (!self.progress.season_two_opening_seen && self.season_two().holds(self.timeline_day))
+            .then_some(Scene::SeasonTwoOpening)
+    }
+
+    fn is_rest_note_waiting(&self) -> bool {
+        self.progress.season_one_end_seen
+            && !self.progress.rest_note_read
+            && self.season_two().is_resting(self.timeline_day)
+    }
+
+    fn update_season_scene(&mut self) {
+        match (self.season_scene(), self.overlay) {
+            (Some(showing), _) => self.overlay = Some(Overlay::SeasonScene(showing.tick())),
+            (None, None) => {
+                if let Some(scene) = self.pending_season_scene() {
+                    self.overlay = Some(Overlay::SeasonScene(season_scene::Showing::start(scene)));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn press_season_scene_key(&mut self, code: KeyCode) {
+        let Some(showing) = self.season_scene() else {
+            return;
+        };
+        match showing.press(code) {
+            Some(next) => self.overlay = Some(Overlay::SeasonScene(next)),
+            None => {
+                self.overlay = None;
+                match showing.scene {
+                    Scene::SeasonOneEnd => self.progress.season_one_end_seen = true,
+                    Scene::SeasonTwoOpening => self.progress.season_two_opening_seen = true,
+                }
+                self.progress.save();
+            }
+        }
+    }
+
     fn invocation_step(&self) -> Option<invocation::Step> {
         match self.overlay {
             Some(Overlay::Invocation(step)) => Some(step),
@@ -1643,14 +1734,16 @@ impl App {
         sky
     }
 
-    fn has_read_all_letters(&self) -> bool {
-        let village = count_read(&self.timeline, &self.progress, |entry| {
-            matches!(entry, Entry::Main(_))
-        });
-        let strange = count_read(&self.timeline, &self.progress, |entry| {
-            matches!(entry, Entry::Creepy(_))
-        });
-        village >= self.letters.len() && strange >= letters::CREEPY_LETTER_COUNT
+    fn has_read_season_letters(&self, season: Season) -> bool {
+        let (village, strange) = letters::letters_of(season);
+        let read = self.timeline.first_mail(self.progress.letters_read);
+        let count = |is_kind: &dyn Fn(&Entry) -> bool| {
+            read.iter().filter(|(_, entry)| is_kind(entry)).count()
+        };
+        count(&|entry| matches!(entry, Entry::Main(index) if village.contains(index)))
+            == village.len()
+            && count(&|entry| matches!(entry, Entry::Creepy(index) if strange.contains(index)))
+                == strange.len()
     }
 
     fn unlocks(&self) -> Unlocks {
@@ -1774,7 +1867,8 @@ impl App {
         }
         if let Some(Overlay::Index { tab, .. }) = self.overlay {
             if let Some(season) = Season::from_key(key)
-                && let Some(tab) = tabs::season_tab(&self.courrier(), tab, season)
+                && let Some(tab) =
+                    tabs::season_tab(&self.courrier(), self.season_two(), tab, season)
             {
                 self.overlay = Some(self.index_on(tab));
             }
@@ -1811,6 +1905,16 @@ impl App {
 
     fn press_mail(&mut self) {
         if is_reread(self.overlay) {
+            return;
+        }
+        if let Some(scene) = self.pending_season_scene() {
+            self.overlay = Some(Overlay::SeasonScene(season_scene::Showing::start(scene)));
+            return;
+        }
+        if self.is_rest_note_waiting() {
+            self.overlay = Some(Overlay::RestNote);
+            self.progress.rest_note_read = true;
+            self.progress.save();
             return;
         }
         self.refresh_todays_notes();
@@ -1871,7 +1975,7 @@ impl App {
                 ..
             }) => {
                 if let Some((selected, index)) =
-                    tabs::entry_beside(self.read_entries(), tab, selected, step)
+                    tabs::entry_beside(self.read_entries(), self.season_two(), tab, selected, step)
                 {
                     self.open_letter_from(index, Some((tab, selected)));
                 }
@@ -1959,9 +2063,10 @@ impl App {
                 let (has_previous, has_next) = match from {
                     Some((tab, selected)) => {
                         let read = self.read_entries();
+                        let season_two = self.season_two();
                         (
-                            tabs::entry_beside(read, tab, selected, -1).is_some(),
-                            tabs::entry_beside(read, tab, selected, 1).is_some(),
+                            tabs::entry_beside(read, season_two, tab, selected, -1).is_some(),
+                            tabs::entry_beside(read, season_two, tab, selected, 1).is_some(),
                         )
                     }
                     None => {
@@ -2094,6 +2199,7 @@ impl App {
                 };
                 let (has_previous, has_next) = tabs::has_neighbours(
                     &courrier,
+                    self.season_two(),
                     advent::deliveries_in(&self.progress).len(),
                     tab,
                 );
@@ -2126,11 +2232,15 @@ impl App {
                     self.progress.streak,
                     self.progress.visit_days(),
                     self.progress.sam_cities.len(),
-                    self.state.holiday.is_december,
+                    self.badge_visibility(),
                 );
             }
             Some(Overlay::Welcome(step)) => return self.render_welcome(renderer, step),
             Some(Overlay::Invocation(step)) => return self.render_invocation(renderer, step),
+            Some(Overlay::SeasonScene(showing)) => return showing.render(renderer),
+            Some(Overlay::RestNote) => {
+                views::rest_note_view(self.clock.date_of(self.season_two().start()))
+            }
             Some(Overlay::SantaNote) => views::santa_note_view(),
             Some(Overlay::Reindeer) => views::reindeer_view(&self.reindeer_draft),
             None => return Ok(()),
@@ -2196,6 +2306,10 @@ impl App {
             .first_mail(self.progress.letters_read.min(self.available_letters()))
     }
 
+    fn season_two(&self) -> SeasonTwo {
+        SeasonTwo::saved(&self.progress)
+    }
+
     fn courrier(&self) -> Vec<(usize, Entry)> {
         self.arcanes.courrier(self.read_entries(), &self.clock)
     }
@@ -2237,7 +2351,13 @@ impl App {
         let is_new_day = today != self.timeline_day;
         if is_new_day {
             let recipes = freeze_recipes(&mut self.progress, &self.clock, today);
-            self.timeline = Timeline::for_village(self.letters.len(), &self.clock, today, recipes);
+            self.timeline = Timeline::for_village(
+                self.letters.len(),
+                self.season_two(),
+                &self.clock,
+                today,
+                recipes,
+            );
             self.timeline_day = today;
         }
         let bare_village = self.is_village_bare();
@@ -2273,20 +2393,25 @@ impl App {
         let available = self.available_letters();
         let mut requests = Vec::new();
         for (day, entry) in self.timeline.mail().take(available) {
-            let request = match entry {
-                Entry::Postcard(index) if !self.progress.postcard_weather.contains_key(&index) => {
-                    let city = &CITIES[index % CITIES.len()];
-                    (Request::Postcard(index), city.latitude, city.longitude)
+            let request = if let Some(card) = Card::of(entry) {
+                if card.weather(&self.progress).is_some() {
+                    continue;
                 }
-                Entry::Gazette(week) if !self.progress.gazette_weather.contains_key(&week) => (
+                let city = card.city();
+                (Request::Postcard(card), city.latitude, city.longitude)
+            } else if let Entry::Gazette(week) = entry
+                && !self.progress.gazette_weather.contains_key(&week)
+            {
+                (
                     Request::WeekForecast {
                         week,
                         monday: self.clock.date_of(day),
                     },
                     self.state.location.latitude,
                     self.state.location.longitude,
-                ),
-                _ => continue,
+                )
+            } else {
+                continue;
             };
             requests.push(request);
         }
@@ -2303,11 +2428,11 @@ impl App {
         while let Ok(Reply { request, text }) = self.remote_receiver.try_recv() {
             self.pending_requests.remove(&request);
             match request {
-                Request::Postcard(index) => self.progress.postcard_weather.insert(index, text),
+                Request::Postcard(card) => card.keep_weather(&mut self.progress, text),
                 Request::WeekForecast { week, .. } => {
-                    self.progress.gazette_weather.insert(week, text)
+                    self.progress.gazette_weather.insert(week, text);
                 }
-            };
+            }
             has_changed = true;
         }
         if has_changed {
@@ -2451,6 +2576,7 @@ impl App {
             Some(Overlay::Index { .. }) => None,
             _ => Some(self.index_on(tabs::opening_tab(
                 &self.courrier(),
+                self.season_two(),
                 advent::deliveries_in(&self.progress).len(),
             ))),
         };
@@ -2459,6 +2585,7 @@ impl App {
     fn index_on(&self, tab: Tab) -> Overlay {
         index_opening(
             &self.courrier(),
+            self.season_two(),
             &advent::deliveries_in(&self.progress),
             tab,
         )
@@ -2467,6 +2594,7 @@ impl App {
     fn count_in_tab(&self, tab: Tab) -> usize {
         tabs::count_in(
             &self.courrier(),
+            self.season_two(),
             advent::deliveries_in(&self.progress).len(),
             tab,
         )
@@ -2491,6 +2619,7 @@ impl App {
         if let Some(Overlay::Index { tab, .. }) = self.overlay {
             let tab = tabs::switch_tab(
                 &self.courrier(),
+                self.season_two(),
                 advent::deliveries_in(&self.progress).len(),
                 tab,
                 step,
@@ -2560,7 +2689,9 @@ impl App {
             }
             Some(Overlay::Index { tab, selected }) => {
                 let courrier = self.courrier();
-                let Some(&position) = tabs::entries_in(&courrier, tab).get(selected) else {
+                let Some(&position) =
+                    tabs::entries_in(&courrier, self.season_two(), tab).get(selected)
+                else {
                     return;
                 };
                 match arcane::reopened(&courrier, position) {
@@ -2582,6 +2713,7 @@ impl App {
                 | Overlay::NoteBadge(_)
                 | Overlay::Notes(_)
                 | Overlay::PostmanNote
+                | Overlay::RestNote
                 | Overlay::Chocolate(_)
                 | Overlay::ChocolutinIntroduction(_)
                 | Overlay::ChocolutinSpeech(_)
@@ -3063,6 +3195,7 @@ impl App {
             self.update_santa_visit();
             self.update_welcome(term_width, term_height);
             self.update_invocation();
+            self.update_season_scene();
             self.update_toasts(term_width);
             self.refresh_rain_alert();
             self.receive_city_search();
@@ -3128,6 +3261,9 @@ impl App {
                             }
                             _ if self.invocation_step().is_some() => {
                                 self.press_invocation_key(key_event.code);
+                            }
+                            _ if self.season_scene().is_some() => {
+                                self.press_season_scene_key(key_event.code);
                             }
                             _ if matches!(self.overlay, Some(Overlay::Welcome(_))) => {
                                 self.press_welcome_key(
@@ -3480,9 +3616,17 @@ mod tests {
             (4, Entry::Main(2)),
             (9, Entry::Main(3)),
         ];
-        let (selected, _) = tabs::entry_beside(&read, Tab::Letters(Season::One), 1, 1).unwrap();
-        let (selected, index) =
-            tabs::entry_beside(&read, Tab::Letters(Season::One), selected, 1).unwrap();
+        let (selected, _) =
+            tabs::entry_beside(&read, SeasonTwo::default(), Tab::Letters(Season::One), 1, 1)
+                .unwrap();
+        let (selected, index) = tabs::entry_beside(
+            &read,
+            SeasonTwo::default(),
+            Tab::Letters(Season::One),
+            selected,
+            1,
+        )
+        .unwrap();
         assert_eq!(index, 4);
 
         assert!(matches!(
@@ -3656,7 +3800,10 @@ mod tests {
         progress.receive_chocolutin_visit(2026, 1);
         let advent = advent::deliveries_in(&progress);
         assert_eq!(advent, vec![Delivery::InPerson(date(2026, 12, 1))]);
-        assert_eq!(tabs::opening_tab(&[], advent.len()), Tab::Advent);
+        assert_eq!(
+            tabs::opening_tab(&[], SeasonTwo::default(), advent.len()),
+            Tab::Advent
+        );
     }
 
     #[test]
@@ -3698,11 +3845,24 @@ mod tests {
         let advent = advent::deliveries_in(&progress);
         let read = [(1, Entry::Main(0)), (2, Entry::Main(1))];
 
-        let opened = index_opening(&[], &advent, tabs::opening_tab(&[], advent.len()));
+        let season_two = SeasonTwo::default();
+        let opened = index_opening(
+            &[],
+            season_two,
+            &advent,
+            tabs::opening_tab(&[], season_two, advent.len()),
+        );
         let switched = index_opening(
             &read,
+            season_two,
             &advent,
-            tabs::switch_tab(&read, advent.len(), Tab::Letters(Season::One), 1),
+            tabs::switch_tab(
+                &read,
+                season_two,
+                advent.len(),
+                Tab::Letters(Season::One),
+                1,
+            ),
         );
 
         for overlay in [opened, switched] {
@@ -3716,7 +3876,7 @@ mod tests {
             assert_eq!(advent[selected], Delivery::InPerson(date(2026, 12, 4)));
         }
         assert!(matches!(
-            index_opening(&read, &advent, Tab::Letters(Season::One)),
+            index_opening(&read, season_two, &advent, Tab::Letters(Season::One)),
             Overlay::Index {
                 tab: Tab::Letters(Season::One),
                 selected: 1
@@ -3814,8 +3974,13 @@ mod tests {
     fn test_absence_mail_gives_each_day_note_then_its_letters_in_date_order() {
         let clock = StoryClock::new(date(2026, 11, 28), 9);
         let today = clock.day_of(date(2026, 12, 5));
-        let timeline =
-            Timeline::for_village(letters::defaults().len(), &clock, today, Recipes::default());
+        let timeline = Timeline::for_village(
+            letters::defaults().len(),
+            SeasonTwo::default(),
+            &clock,
+            today,
+            Recipes::default(),
+        );
         let mut progress = Progress::default();
         progress.receive_chocolutin_visit(2026, 1);
         let (notes, _) =
@@ -4576,7 +4741,13 @@ mod tests {
     }
 
     fn timeline_on(day: usize) -> Timeline {
-        Timeline::for_village(letters::defaults().len(), &clock(), day, Recipes::default())
+        Timeline::for_village(
+            letters::defaults().len(),
+            SeasonTwo::default(),
+            &clock(),
+            day,
+            Recipes::default(),
+        )
     }
 
     fn unlocks_at(now: NaiveDateTime) -> Unlocks {
@@ -4810,8 +4981,13 @@ mod tests {
     #[test]
     fn test_frozen_clock_never_fills_the_box() {
         let frozen = StoryClock::frozen(date(2026, 10, 26), 9, NonZeroU16::new(7).unwrap());
-        let timeline =
-            Timeline::for_village(letters::defaults().len(), &frozen, 7, Recipes::default());
+        let timeline = Timeline::for_village(
+            letters::defaults().len(),
+            SeasonTwo::default(),
+            &frozen,
+            7,
+            Recipes::default(),
+        );
         assert!(!is_live_box_full(&frozen, &timeline, 7, 0));
     }
 
@@ -4942,7 +5118,7 @@ mod tests {
     fn test_each_tier_opens_one_new_tier_card() {
         let mut progress = Progress::default();
         let mut cards = Vec::new();
-        for (index, city) in CITIES.iter().enumerate() {
+        for (index, city) in chronicles::CITIES.iter().enumerate() {
             let location = detected(city.name, city.latitude, city.longitude);
             for card in launch(&mut progress, Some(&location), None) {
                 cards.push((index + 1, card.is_new_tier(), card.name(), card.hint()));

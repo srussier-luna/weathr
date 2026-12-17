@@ -1,7 +1,10 @@
 use super::clock::StoryClock;
 use super::content::chronicles::OBJECTS;
-use super::content::letters::{CREEPY_LETTER_COUNT, VILLAGE_LETTER_COUNT};
+use super::content::letters::{
+    CREEPY_LETTER_COUNT, CREEPY_LETTERS, SEASON_ONE_LETTER_COUNT, VILLAGE_LETTER_COUNT,
+};
 use super::event::{Entry, Thing};
+use super::season::SeasonTwo;
 use super::sources::Recipes;
 use super::timeline::Timeline;
 use crate::badges;
@@ -80,7 +83,11 @@ impl Reach {
             ("streak_100", self.days >= 100),
             ("streak_365", self.days >= 365),
             (
-                "all_letters",
+                badges::SEASON_ONE_LETTERS,
+                progress.letters_read >= SEASON_ONE_LETTER_COUNT + CREEPY_LETTERS.len(),
+            ),
+            (
+                badges::SEASON_TWO_LETTERS,
                 progress.letters_read >= VILLAGE_LETTER_COUNT + CREEPY_LETTER_COUNT,
             ),
             ("riddle_1", !progress.riddles_solved.is_empty()),
@@ -98,13 +105,14 @@ impl Reach {
 
 pub(crate) fn launch_reach(
     village_count: usize,
+    season_two: SeasonTwo,
     clock: &StoryClock,
     today: usize,
     recipes: Recipes,
 ) -> Reach {
     let next_day = today + 1;
     Reach::on(
-        &Timeline::for_village(village_count, clock, next_day, recipes),
+        &Timeline::for_village(village_count, season_two, clock, next_day, recipes),
         next_day,
         clock.start(),
         real_time::now().date_naive(),
@@ -128,6 +136,7 @@ pub(crate) fn settle_on_launch(
     let clock = StoryClock::for_progress(progress, mail_hour);
     let reach = launch_reach(
         village_count,
+        SeasonTwo::saved(progress),
         &clock,
         clock.today(),
         Recipes::from_progress(progress),
@@ -148,7 +157,11 @@ mod tests {
         let start = date(9, 1);
         let clock = StoryClock::new(start, 9);
         let timeline = Timeline::new(
-            &sources::registered(VILLAGE_LETTER_COUNT, Recipes::default()),
+            &sources::registered(
+                VILLAGE_LETTER_COUNT,
+                SeasonTwo::default(),
+                Recipes::default(),
+            ),
             &clock,
             day,
         );
@@ -192,7 +205,11 @@ mod tests {
         let start = date(9, 1);
         let clock = StoryClock::new(start, 9);
         let timeline = Timeline::new(
-            &sources::registered(VILLAGE_LETTER_COUNT, Recipes::default()),
+            &sources::registered(
+                VILLAGE_LETTER_COUNT,
+                SeasonTwo::default(),
+                Recipes::default(),
+            ),
             &clock,
             10,
         );
@@ -240,8 +257,8 @@ mod tests {
 
     #[test]
     fn test_reach_rules_follow_the_current_content() {
-        assert_eq!(VILLAGE_LETTER_COUNT, 60);
-        assert_eq!(CREEPY_LETTER_COUNT, 15);
+        assert_eq!(SEASON_ONE_LETTER_COUNT, 60);
+        assert_eq!(CREEPY_LETTERS.len(), 15);
         assert_eq!(OBJECTS.len(), 25);
         assert_eq!(badges::weather_badges().count(), 14);
     }

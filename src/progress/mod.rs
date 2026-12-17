@@ -126,6 +126,8 @@ pub struct Progress {
     #[serde(default)]
     pub postcard_weather: BTreeMap<usize, String>,
     #[serde(default)]
+    pub route_weather: BTreeMap<usize, String>,
+    #[serde(default)]
     pub gazette_weather: BTreeMap<usize, String>,
     #[serde(default)]
     pub notes_seen_on: Option<String>,
@@ -147,6 +149,14 @@ pub struct Progress {
     pub diet_letter_day: Option<usize>,
     #[serde(default)]
     pub diet_answered_day: Option<usize>,
+    #[serde(default)]
+    pub season_two_day: Option<usize>,
+    #[serde(default)]
+    pub season_one_end_seen: bool,
+    #[serde(default)]
+    pub rest_note_read: bool,
+    #[serde(default)]
+    pub season_two_opening_seen: bool,
     #[serde(default)]
     pub diets: BTreeSet<String>,
     #[serde(default, deserialize_with = "delivered_recipes")]
@@ -768,6 +778,30 @@ mod tests {
         assert!(progress.diets.is_empty());
         assert!(progress.diet_recipes.is_empty());
         assert_eq!(progress.diet_recipes_until, None);
+    }
+
+    #[test]
+    fn test_season_two_day_loads_empty_from_an_old_save_and_round_trips() {
+        let old: Progress =
+            serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":75}"#).unwrap();
+        assert_eq!(old.season_two_day, None);
+        assert!(!old.season_one_end_seen);
+        assert!(!old.rest_note_read);
+        assert!(!old.season_two_opening_seen);
+
+        let progress = Progress {
+            season_two_day: Some(101),
+            season_one_end_seen: true,
+            rest_note_read: true,
+            season_two_opening_seen: true,
+            ..Progress::default()
+        };
+        let loaded: Progress =
+            serde_json::from_str(&serde_json::to_string(&progress).unwrap()).unwrap();
+        assert_eq!(loaded.season_two_day, Some(101));
+        assert!(loaded.season_one_end_seen);
+        assert!(loaded.rest_note_read);
+        assert!(loaded.season_two_opening_seen);
     }
 
     #[test]
