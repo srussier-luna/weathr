@@ -4,6 +4,7 @@ pub mod config;
 pub mod error;
 pub mod geolocation;
 pub mod holiday;
+pub mod potager;
 pub mod real_time;
 pub mod render;
 pub mod scene;

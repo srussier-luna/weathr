@@ -819,7 +819,7 @@ mod tests {
     fn test_cheater_family_shows_only_once_earned_and_never_counts() {
         let honest = BTreeSet::from(["rain".to_string()]);
         let cheater = BTreeSet::from(["rain".to_string(), badges::CHEATER.to_string()]);
-        let total = BADGES.len() - 6;
+        let total = BADGES.len() - 10;
 
         let lines = badge_lines(&honest, &BTreeSet::new(), 1, 1, 0, DECEMBER, 76).lines;
         assert!(!lines.iter().any(|line| line.contains("Mauvais points")));
@@ -868,7 +868,7 @@ mod tests {
         assert_eq!(hidden, secrets);
         assert_eq!(
             badges_title(&fresh, DECEMBER),
-            format!("Badges 1/{}", BADGES.len() - 6)
+            format!("Badges 1/{}", BADGES.len() - 10)
         );
 
         let lines = badge_lines(&owner, &BTreeSet::new(), 1, 1, 0, DECEMBER, 76).lines;
@@ -905,7 +905,7 @@ mod tests {
         );
         assert_eq!(
             badges_title(&owner, DECEMBER),
-            format!("Badges 3/{}", BADGES.len() - 4)
+            format!("Badges 3/{}", BADGES.len() - 8)
         );
     }
 
@@ -925,7 +925,7 @@ mod tests {
         assert!(!june.iter().any(|line| line.contains("Ami de Chocolutin")));
         assert_eq!(
             badges_title(&fresh, JUNE),
-            format!("Badges 1/{}", BADGES.len() - 7)
+            format!("Badges 1/{}", BADGES.len() - 11)
         );
     }
 

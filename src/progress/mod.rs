@@ -1,6 +1,7 @@
 mod journal;
 mod reindeer;
 
+use crate::potager::Potager;
 use crate::real_time;
 use chrono::{Datelike, NaiveDate, NaiveDateTime};
 use journal::Journal;
@@ -225,6 +226,8 @@ pub struct Progress {
     second_secret_unlocked_on: Option<String>,
     #[serde(default)]
     pub inventory: BTreeMap<String, u32>,
+    #[serde(default)]
+    pub potager: Potager,
 }
 
 impl Progress {

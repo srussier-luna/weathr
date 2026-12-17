@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 pub const NO_ACTION: &str = "Ça servira bien un jour.";
 const FOOTER: &str = "[↑] [↓] choisir  [Entrée] utiliser  [i] ou [Echap] fermer";
+const SOWING_FOOTER: &str = "[↑] [↓] choisir  [Entrée] semer  [Echap] annuler";
 
 pub struct Item {
     pub id: &'static str,
@@ -10,11 +11,78 @@ pub struct Item {
     pub description: &'static str,
 }
 
-pub const ITEMS: &[Item] = &[Item {
-    id: "graines-radis",
-    name: "Graines de radis",
-    description: "Une pincée de petites graines rondes. Ça pousse vite, paraît-il.",
-}];
+pub const ITEMS: &[Item] = &[
+    Item {
+        id: "arrosoir",
+        name: "Arrosoir",
+        description: "Cabossé, il fuit un peu. Les plantes ne s'en plaignent pas.",
+    },
+    Item {
+        id: "transplantoir",
+        name: "Transplantoir",
+        description: "Le manche est usé, la lame encore bonne. Il connaît la terre mieux que toi.",
+    },
+    Item {
+        id: "graines-radis",
+        name: "Graines de radis",
+        description: "Une pincée de petites graines rondes. Ça pousse vite, paraît-il.",
+    },
+    Item {
+        id: "graines-salade",
+        name: "Graines de salade",
+        description: "Des graines plates et légères. Surtout, n'éternue pas dessus.",
+    },
+    Item {
+        id: "graines-petits-pois",
+        name: "Graines de petits pois",
+        description: "Des pois secs et ridés. Ils n'attendent qu'un carré.",
+    },
+    Item {
+        id: "graines-tomate",
+        name: "Graines de tomate",
+        description: "Minuscules, pour des tomates qui montent jusqu'à la gouttière.",
+    },
+    Item {
+        id: "graines-courgette",
+        name: "Graines de courgette",
+        description: "De grosses graines pâles. Une seule suffit pour nourrir la rue.",
+    },
+    Item {
+        id: "graines-haricot",
+        name: "Graines de haricot",
+        description: "Des haricots secs et tachetés. Ils grimpent sur tout ce qui ne bouge pas.",
+    },
+    Item {
+        id: "radis",
+        name: "Radis",
+        description: "Rose dehors, blanc dedans, piquant juste ce qu'il faut.",
+    },
+    Item {
+        id: "salade",
+        name: "Salade",
+        description: "Une belle tête qui croque. Regarde quand même s'il n'y a pas d'escargot.",
+    },
+    Item {
+        id: "petits-pois",
+        name: "Petits pois",
+        description: "Une poignée de cosses bien pleines, à écosser sur les marches.",
+    },
+    Item {
+        id: "tomate",
+        name: "Tomate",
+        description: "Rouge et chaude de soleil. Elle sent le jardin.",
+    },
+    Item {
+        id: "courgette",
+        name: "Courgette",
+        description: "Une courgette. Demain, il y en aura trois. C'est comme ça.",
+    },
+    Item {
+        id: "haricot",
+        name: "Haricots",
+        description: "Une poignée de haricots verts qui cassent net.",
+    },
+];
 
 pub struct Held<'a> {
     pub item: &'a Item,
@@ -33,8 +101,6 @@ pub fn held<'a>(catalog: &'a [Item], inventory: &BTreeMap<String, u32>) -> Vec<H
         .collect()
 }
 
-// Used once items can be obtained (#44, #45).
-#[allow(dead_code)]
 pub fn add(inventory: &mut BTreeMap<String, u32>, id: &str, count: u32) {
     if count == 0 {
         return;
@@ -43,8 +109,6 @@ pub fn add(inventory: &mut BTreeMap<String, u32>, id: &str, count: u32) {
     *held = held.saturating_add(count);
 }
 
-// Used once items can be obtained (#44, #45).
-#[allow(dead_code)]
 pub fn remove(inventory: &mut BTreeMap<String, u32>, id: &str, count: u32) {
     let Some(held) = inventory.get_mut(id) else {
         return;
@@ -61,14 +125,15 @@ pub fn selection_after(selected: usize, step: isize, held_count: usize) -> usize
         .min(held_count.saturating_sub(1))
 }
 
+fn held_line(held: &Held, is_selected: bool) -> Line {
+    let marker = if is_selected { ">" } else { " " };
+    Line::Preformatted(format!("{marker} {} ×{}", held.item.name, held.count))
+}
+
 pub fn view(held: &[Held], selected: usize, is_used: bool) -> View {
     let mut lines = Vec::new();
     for (index, held) in held.iter().enumerate() {
-        let marker = if index == selected { ">" } else { " " };
-        lines.push(Line::Preformatted(format!(
-            "{marker} {} ×{}",
-            held.item.name, held.count
-        )));
+        lines.push(held_line(held, index == selected));
         if index == selected {
             lines.push(Line::Preformatted(format!("  {}", held.item.description)));
         }
@@ -85,9 +150,24 @@ pub fn view(held: &[Held], selected: usize, is_used: bool) -> View {
     }
 }
 
+/// Seeds to pick from for an empty Carré.
+pub fn sowing_view(seeds: &[Held], selected: usize) -> View {
+    View {
+        title: "Semer".to_string(),
+        lines: seeds
+            .iter()
+            .enumerate()
+            .map(|(index, held)| held_line(held, index == selected))
+            .collect(),
+        footer: SOWING_FOOTER.to_string(),
+        frame: Frame::Plain,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::potager::{TROWEL, Vegetable, WATERING_CAN};
 
     const TEST_ITEMS: &[Item] = &[
         Item {
@@ -186,8 +266,18 @@ mod tests {
     }
 
     #[test]
-    fn test_shipped_catalog_holds_radish_seeds() {
-        assert_eq!(ITEMS[0].id, "graines-radis");
-        assert_eq!(ITEMS[0].name, "Graines de radis");
+    fn test_shipped_catalog_holds_the_potager_tools_seeds_and_vegetables() {
+        let has = |id: &str| ITEMS.iter().any(|item| item.id == id);
+        assert!(has(WATERING_CAN) && has(TROWEL));
+        for vegetable in Vegetable::ALL {
+            assert!(has(vegetable.seed_id()), "{}", vegetable.seed_id());
+            assert!(has(vegetable.id()), "{}", vegetable.id());
+        }
+    }
+
+    #[test]
+    fn test_sowing_lists_seeds_without_descriptions() {
+        let held = held(TEST_ITEMS, &inventory(&[("graines-radis", 3)]));
+        assert_eq!(texts(&sowing_view(&held, 0)), ["> Graines de radis ×3"]);
     }
 }

@@ -1,14 +1,15 @@
+mod plant;
+
 use crate::animation::garden::scatter;
 use crate::animation::lore::Unlocks;
 use crate::holiday::Holiday;
+use crate::potager::{BED_COUNT, Bed, COLUMNS};
 use crate::real_time;
 use crate::render::TerminalRenderer;
 use crate::weather::WeatherConditions;
 use crossterm::style::Color;
 use std::io;
 
-pub const BED_COUNT: usize = 9;
-const COLUMNS: usize = 3;
 /// Back row smallest, front row full size: the beds recede, seen from above
 /// at an angle.
 const DEPTH: [f32; 3] = [0.7, 0.85, 1.0];
@@ -74,15 +75,17 @@ const LEAF: Color = Color::Rgb {
     g: 140,
     b: 90,
 };
-
-/// One Carré of the Potager. Empty until sowing and growth exist.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Bed {
-    #[default]
-    Empty,
-}
-
-const BEDS: [Bed; BED_COUNT] = [Bed::Empty; BED_COUNT];
+const WET_SOIL: Color = Color::Rgb {
+    r: 95,
+    g: 65,
+    b: 45,
+};
+const SELECTED: Color = Color::Rgb {
+    r: 250,
+    g: 220,
+    b: 90,
+};
+const PLANT_SPACING: u16 = 3;
 
 /// Where a Carré sits on screen, border planks included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,24 +188,35 @@ fn grass(width: u16, height: u16, paints: &mut Vec<Paint>) {
     }
 }
 
-fn bed(frame: BedFrame, bed: Bed, is_winter: bool, paints: &mut Vec<Paint>) {
+fn bed(frame: BedFrame, bed: Bed, is_winter: bool, is_selected: bool, paints: &mut Vec<Paint>) {
     let last_row = frame.height - 1;
     let last_column = frame.width - 1;
+    let wood = if is_selected { SELECTED } else { WOOD };
+    let plant = bed.plant();
+    let soil = if plant.is_some_and(|plant| plant.is_watered) {
+        WET_SOIL
+    } else {
+        SOIL
+    };
     for row in 0..frame.height {
         for column in 0..frame.width {
             let (x, y) = (frame.x + column, frame.y + row);
             let is_plank = row == 0 || row == last_row || column == 0 || column == last_column;
+            let is_furrow = row % 2 == 1;
             let (ch, color) = if is_plank {
-                (plank(row, column, last_row, last_column), WOOD)
+                (plank(row, column, last_row, last_column), wood)
+            } else if is_winter {
+                let pick = scatter(x, u32::from(y).wrapping_mul(31));
+                (MULCH[(pick * MULCH.len() as f32) as usize], STRAW)
+            } else if let Some(plant) = plant
+                && is_furrow
+                && column % PLANT_SPACING == 1
+            {
+                plant::looks(plant)
+            } else if is_furrow {
+                ('~', soil)
             } else {
-                match bed {
-                    Bed::Empty if is_winter => {
-                        let pick = scatter(x, u32::from(y).wrapping_mul(31));
-                        (MULCH[(pick * MULCH.len() as f32) as usize], STRAW)
-                    }
-                    Bed::Empty if row % 2 == 1 => ('~', SOIL),
-                    Bed::Empty => ('.', SOIL),
-                }
+                ('.', soil)
             };
             paints.push(Paint { x, y, ch, color });
         }
@@ -302,12 +316,32 @@ fn pinwheels(frames: &[BedFrame; BED_COUNT], spin: usize, paints: &mut Vec<Paint
     }
 }
 
-fn paints(width: u16, height: u16, unlocks: &Unlocks, is_winter: bool, spin: usize) -> Vec<Paint> {
+/// What the Carrés hold and which one the arrows selected.
+#[derive(Clone, Copy)]
+pub struct Beds<'a> {
+    pub beds: &'a [Bed; BED_COUNT],
+    pub selected: usize,
+}
+
+fn paints(
+    width: u16,
+    height: u16,
+    unlocks: &Unlocks,
+    beds: Beds,
+    is_winter: bool,
+    spin: usize,
+) -> Vec<Paint> {
     let mut paints = Vec::new();
     grass(width, height, &mut paints);
     let frames = bed_frames(width, height);
-    for (frame, state) in frames.into_iter().zip(BEDS) {
-        bed(frame, state, is_winter, &mut paints);
+    for (index, (frame, state)) in frames.into_iter().zip(beds.beds).enumerate() {
+        bed(
+            frame,
+            *state,
+            is_winter,
+            index == beds.selected,
+            &mut paints,
+        );
     }
     if unlocks.potager_fence {
         border(&frames, unlocks.choices.lavender_hedge, &mut paints);
@@ -329,10 +363,11 @@ pub fn render(
     unlocks: &Unlocks,
     conditions: &WeatherConditions,
     holiday: &Holiday,
+    beds: Beds,
 ) -> io::Result<()> {
     let (width, height) = renderer.get_size();
     let spin = (real_time::now().timestamp_millis() / PINWHEEL_STEP_MILLIS) as usize;
-    for paint in paints(width, height, unlocks, holiday.is_winter, spin) {
+    for paint in paints(width, height, unlocks, beds, holiday.is_winter, spin) {
         let color = lit(paint.color, conditions.is_day);
         renderer.render_char(paint.x, paint.y, paint.ch, color)?;
     }
@@ -342,8 +377,13 @@ pub fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::potager::{Plant, Vegetable};
 
     const SIZES: [(u16, u16); 4] = [(70, 20), (100, 30), (160, 40), (300, 70)];
+    const EMPTY: Beds = Beds {
+        beds: &[Bed::Empty; BED_COUNT],
+        selected: BED_COUNT,
+    };
 
     fn inside(frame: BedFrame) -> impl Iterator<Item = (u16, u16)> {
         (frame.y + 1..frame.bottom() - 1)
@@ -405,7 +445,7 @@ mod tests {
 
     #[test]
     fn test_summer_beds_are_tilled_and_empty() {
-        let paints = paints(100, 30, &potager(), false, 0);
+        let paints = paints(100, 30, &potager(), EMPTY, false, 0);
         for frame in bed_frames(100, 30) {
             let soil = drawn_in(&paints, frame);
             assert!(soil.contains(&'~'));
@@ -415,7 +455,7 @@ mod tests {
 
     #[test]
     fn test_winter_beds_are_bare_and_mulched() {
-        let paints = paints(100, 30, &potager(), true, 0);
+        let paints = paints(100, 30, &potager(), EMPTY, true, 0);
         for frame in bed_frames(100, 30) {
             let mulch = drawn_in(&paints, frame);
             assert!(!mulch.is_empty());
@@ -438,7 +478,7 @@ mod tests {
                 ..potager()
             };
             unlocks.choices.lavender_hedge = lavender_hedge;
-            paints(100, 30, &unlocks, false, 0)
+            paints(100, 30, &unlocks, EMPTY, false, 0)
         };
         let has = |paints: &[Paint], color| paints.iter().any(|paint| paint.color == color);
         let hedge = with_border(true);
@@ -446,7 +486,7 @@ mod tests {
         let barrier = with_border(false);
         assert!(!has(&barrier, LAVENDER));
         assert!(barrier.iter().any(|paint| paint.ch == '+'));
-        let before = paints(100, 30, &potager(), false, 0);
+        let before = paints(100, 30, &potager(), EMPTY, false, 0);
         assert!(
             !before
                 .iter()
@@ -462,13 +502,72 @@ mod tests {
                 ..potager()
             };
             unlocks.choices.pinwheels = pinwheels;
-            paints(100, 30, &unlocks, false, 0)
+            paints(100, 30, &unlocks, EMPTY, false, 0)
         };
         let has = |paints: &[Paint], ch| paints.iter().any(|paint| paint.ch == ch);
         assert!(has(&with_scarecrow(false), '^'));
         assert!(!has(&with_scarecrow(false), 'x'));
         assert!(has(&with_scarecrow(true), 'x'));
         assert!(!has(&with_scarecrow(true), '^'));
-        assert!(!has(&paints(100, 30, &potager(), false, 0), '^'));
+        assert!(!has(&paints(100, 30, &potager(), EMPTY, false, 0), '^'));
+    }
+
+    #[test]
+    fn test_selected_bed_is_highlighted_alone() {
+        let beds = Beds {
+            selected: 4,
+            ..EMPTY
+        };
+        let paints = paints(100, 30, &potager(), beds, false, 0);
+        let frames = bed_frames(100, 30);
+        let highlighted: Vec<_> = paints
+            .iter()
+            .filter(|paint| paint.color == SELECTED)
+            .collect();
+        assert!(!highlighted.is_empty());
+        assert!(highlighted.iter().all(|paint| {
+            let frame = frames[4];
+            (frame.x..frame.right()).contains(&paint.x)
+                && (frame.y..frame.bottom()).contains(&paint.y)
+        }));
+    }
+
+    #[test]
+    fn test_planted_beds_show_wet_soil_and_wilted_plants() {
+        let watered = Plant {
+            is_watered: true,
+            ..Plant::sown_by_player(Vegetable::Radish)
+        };
+        let wilted = Plant {
+            dry_days: 3,
+            ..Plant::sown_by_player(Vegetable::Radish)
+        };
+        let mut beds = [Bed::Empty; BED_COUNT];
+        beds[6] = Bed::Planted(watered);
+        beds[7] = Bed::Planted(wilted);
+        let paints = paints(
+            100,
+            30,
+            &potager(),
+            Beds {
+                beds: &beds,
+                ..EMPTY
+            },
+            false,
+            0,
+        );
+        let frames = bed_frames(100, 30);
+        let colors_in = |frame: BedFrame| -> Vec<Color> {
+            let cells: Vec<(u16, u16)> = inside(frame).collect();
+            paints
+                .iter()
+                .filter(|paint| cells.contains(&(paint.x, paint.y)))
+                .map(|paint| paint.color)
+                .collect()
+        };
+        assert!(colors_in(frames[6]).contains(&WET_SOIL));
+        assert!(!colors_in(frames[7]).contains(&WET_SOIL));
+        assert!(colors_in(frames[7]).contains(&plant::WILTED));
+        assert!(!colors_in(frames[0]).contains(&plant::WILTED));
     }
 }

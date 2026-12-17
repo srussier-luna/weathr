@@ -4,7 +4,7 @@ use crate::animation::lore::{Choices, Unlocks};
 use crate::animation::neighbours_party::Neighbour;
 use crate::animation::trophies::Trophy;
 use crate::animation_manager::AnimationManager;
-use crate::app_state::AppState;
+use crate::app_state::{AppState, PotagerKeys};
 use crate::badges::{self, Award, SAM_TRAIL, Tier, Visibility};
 use crate::config::{Config, LocationDisplay, Setting};
 use crate::demo::{Demo, SCENE_DURATION};
@@ -15,6 +15,7 @@ use crate::hud::{self, Placed, toast, toolbar, weather_bar::WeatherBar};
 use crate::inventory;
 use crate::invocation;
 use crate::overlay;
+use crate::potager::{self, Action, Tending, Tools, Vegetable};
 use crate::progress::{Opening, Progress, Recovery};
 use crate::rain_alert::{self, RainAlert};
 use crate::real_time;
@@ -23,7 +24,7 @@ use crate::remote_weather::{self, Reply, Request};
 use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
 use crate::scene::place::{self, Place, PlaceContext};
-use crate::scene::potager;
+use crate::scene::potager as potager_scene;
 use crate::scene::tree::Growth;
 use crate::season_scene::{self, Scene};
 use crate::settings::{self, AutoLocation, CitySearch, Row, Settings};
@@ -894,6 +895,9 @@ enum Overlay {
     Places {
         selected: usize,
     },
+    Sowing {
+        selected: usize,
+    },
     NeighboursNote,
     NewBadge(Award),
     NoteBadge(Award),
@@ -996,6 +1000,7 @@ pub struct App {
     is_santa_due: bool,
     reindeer_draft: String,
     place: Place,
+    potager_bed: usize,
 }
 
 impl App {
@@ -1182,6 +1187,7 @@ impl App {
             session_start: Instant::now(),
             star_watch: StarWatch::default(),
             place: Place::Garden,
+            potager_bed: 0,
             rain_receiver,
             rain_alert: None,
             riddle_input: None,
@@ -1234,6 +1240,7 @@ impl App {
         self.refresh_timeline();
         self.refresh_arcanes();
         self.refresh_tarot_card();
+        self.refresh_potager();
         self.state.set_story_day(self.timeline_day);
         self.request_remote_weather();
         self.receive_remote_weather();
@@ -1399,6 +1406,7 @@ impl App {
                 (self.is_located_by_device, "compass"),
             ];
             found.extend(events.iter().filter(|(seen, _)| *seen).map(|(_, id)| *id));
+            found.extend(self.progress.potager.badges());
         }
 
         self.award(found);
@@ -2089,6 +2097,9 @@ impl App {
             Some(Overlay::Inventory { selected, is_used }) => {
                 inventory::view(&self.held_items(), selected, is_used)
             }
+            Some(Overlay::Sowing { selected }) => {
+                inventory::sowing_view(&self.held_seeds(), selected)
+            }
             Some(Overlay::Places { selected }) => views::places_view(&place::menu_lines(
                 &self.available_places(),
                 self.place,
@@ -2218,6 +2229,7 @@ impl App {
                 self.state.holiday.is_december,
                 !self.held_items().is_empty(),
                 place::has_menu(&self.available_places()),
+                self.place == Place::Potager,
             ),
             Some(Overlay::Settings(selected)) => match (&self.city_search, &self.diet_editor) {
                 (Some(search), _) => views::city_search_view(search),
@@ -2662,6 +2674,12 @@ impl App {
                     is_used: false,
                 });
             }
+            Some(Overlay::Sowing { selected }) => {
+                self.overlay = Some(Overlay::Sowing {
+                    selected: inventory::selection_after(selected, step, self.held_seeds().len()),
+                });
+            }
+            None if self.place == Place::Potager => self.move_in_potager(0, step),
             Some(Overlay::Album { .. }) => {
                 self.overlay = album_after_scroll(
                     self.overlay,
@@ -2737,6 +2755,8 @@ impl App {
                 }
                 self.overlay = None;
             }
+            Some(Overlay::Sowing { selected }) => self.sow_selected(selected),
+            None if self.place == Place::Potager => self.act_in_potager(),
             Some(Overlay::Letter { .. }) if self.is_diet_letter_waiting() => self.send_diets(),
             _ => self.reread_selected(),
         }
@@ -3062,6 +3082,144 @@ impl App {
         };
     }
 
+    fn held_seeds(&self) -> Vec<inventory::Held<'static>> {
+        self.held_items()
+            .into_iter()
+            .filter(|held| Vegetable::from_seed_id(held.item.id).is_some())
+            .collect()
+    }
+
+    fn potager_tools(&self) -> Tools {
+        let has = |id| {
+            self.progress
+                .inventory
+                .get(id)
+                .is_some_and(|count| *count > 0)
+        };
+        Tools {
+            can_water: has(potager::WATERING_CAN),
+            can_sow: has(potager::TROWEL),
+        }
+    }
+
+    fn potager_season(&self) -> potager::Season {
+        potager::Season::of(&self.state.holiday)
+    }
+
+    fn potager_action(&self) -> Option<Action> {
+        self.progress.potager.action(
+            self.potager_bed,
+            self.potager_season(),
+            self.potager_tools(),
+            !self.held_seeds().is_empty(),
+        )
+    }
+
+    fn is_raining_for_real(&self) -> bool {
+        !self.state.is_offline
+            && self
+                .state
+                .current_weather
+                .as_ref()
+                .is_some_and(|weather| weather.condition.is_raining())
+    }
+
+    /// Tools reach the player once the Potager is open; Jours de plante and
+    /// rain only count in real play.
+    fn refresh_potager(&mut self) {
+        self.state.potager_keys = (self.place == Place::Potager).then(|| PotagerKeys {
+            action: self.potager_action(),
+            can_tend: self.potager_season() != potager::Season::Asleep,
+        });
+        if self.is_simulated || !self.unlocks().potager {
+            return;
+        }
+        let mut has_changed = false;
+        if self.progress.potager.receive_tools() {
+            inventory::add(&mut self.progress.inventory, potager::WATERING_CAN, 1);
+            inventory::add(&mut self.progress.inventory, potager::TROWEL, 1);
+            has_changed = true;
+        }
+        if self.is_real_date {
+            let season = self.potager_season();
+            has_changed |= self
+                .progress
+                .potager
+                .begin_day(real_time::now().date_naive(), season);
+            if self.is_raining_for_real() {
+                has_changed |= self.progress.potager.rain();
+            }
+        }
+        if has_changed {
+            self.progress.save();
+        }
+    }
+
+    fn move_in_potager(&mut self, column_step: isize, row_step: isize) {
+        self.potager_bed = potager::bed_after(self.potager_bed, column_step, row_step);
+    }
+
+    fn act_in_potager(&mut self) {
+        let bed = self.potager_bed;
+        let has_changed = match self.potager_action() {
+            Some(Action::Sow) => {
+                self.overlay = Some(Overlay::Sowing { selected: 0 });
+                false
+            }
+            Some(Action::Water) => self.progress.potager.water(bed, self.potager_tools()),
+            Some(Action::Harvest) => match self.progress.potager.harvest(bed) {
+                Some(vegetable) => {
+                    inventory::add(&mut self.progress.inventory, vegetable.id(), 1);
+                    true
+                }
+                None => false,
+            },
+            None => false,
+        };
+        if has_changed {
+            self.progress.save();
+        }
+    }
+
+    fn sow_selected(&mut self, selected: usize) {
+        self.overlay = None;
+        let Some(vegetable) = self
+            .held_seeds()
+            .get(selected)
+            .and_then(|held| Vegetable::from_seed_id(held.item.id))
+        else {
+            return;
+        };
+        let (season, tools) = (self.potager_season(), self.potager_tools());
+        if self
+            .progress
+            .potager
+            .sow(self.potager_bed, vegetable, season, tools)
+        {
+            inventory::remove(&mut self.progress.inventory, vegetable.seed_id(), 1);
+            self.progress.save();
+        }
+    }
+
+    fn tend_potager(&mut self) {
+        let seeds: Vec<(Vegetable, u32)> = self
+            .held_seeds()
+            .iter()
+            .filter_map(|held| Some((Vegetable::from_seed_id(held.item.id)?, held.count)))
+            .collect();
+        let (season, tools) = (self.potager_season(), self.potager_tools());
+        let tending = self.progress.potager.tend(season, tools, &seeds);
+        for vegetable in &tending.harvested {
+            inventory::add(&mut self.progress.inventory, vegetable.id(), 1);
+        }
+        for vegetable in &tending.sown {
+            inventory::remove(&mut self.progress.inventory, vegetable.seed_id(), 1);
+        }
+        if tending != Tending::default() {
+            self.progress.save();
+        }
+    }
+
     fn toggle_album(&mut self) {
         self.overlay = match self.overlay {
             Some(Overlay::Album { .. }) => None,
@@ -3095,6 +3253,7 @@ impl App {
             Some(Overlay::Calendar(selected)) => {
                 self.overlay = Some(Overlay::Calendar(advent_view::step(selected, step)));
             }
+            None if self.place == Place::Potager => self.move_in_potager(step, 0),
             _ => {}
         }
     }
@@ -3187,7 +3346,17 @@ impl App {
                     self.render_garden(renderer, &sky, term_width, term_height, &mut rng)?;
                 }
                 Place::Potager => {
-                    potager::render(renderer, &self.unlocks(), &sky, &self.state.holiday)?;
+                    let beds = potager_scene::Beds {
+                        beds: &self.progress.potager.beds,
+                        selected: self.potager_bed,
+                    };
+                    potager_scene::render(
+                        renderer,
+                        &self.unlocks(),
+                        &sky,
+                        &self.state.holiday,
+                        beds,
+                    )?;
                 }
                 #[cfg(test)]
                 Place::Meadow | Place::Cellar => {}
@@ -3304,6 +3473,11 @@ impl App {
                             KeyCode::Enter => self.press_enter(),
                             KeyCode::Char('r') | KeyCode::Char('R') if self.place.is_garden() => {
                                 self.pick_up();
+                            }
+                            KeyCode::Char('o') | KeyCode::Char('O')
+                                if self.overlay.is_none() && self.place == Place::Potager =>
+                            {
+                                self.tend_potager();
                             }
                             KeyCode::Char('e') | KeyCode::Char('E') => self.start_riddle(),
                             KeyCode::Esc => self.press_escape(),
@@ -4809,6 +4983,13 @@ mod tests {
         let (overlay, place) = after_escape(None, Place::Potager);
         assert!(overlay.is_none());
         assert_eq!(place, Place::Garden);
+    }
+
+    #[test]
+    fn test_escape_cancels_sowing_and_stays_in_the_potager() {
+        let (overlay, place) = after_escape(Some(Overlay::Sowing { selected: 0 }), Place::Potager);
+        assert!(overlay.is_none());
+        assert_eq!(place, Place::Potager);
     }
 
     #[test]

@@ -323,6 +323,7 @@ pub fn help_view(
     is_december: bool,
     has_inventory: bool,
     has_places: bool,
+    is_in_potager: bool,
 ) -> View {
     let pick_up = match (unlocks.found_objects, unlocks.bottles) {
         (true, true) => Some("ramasser un objet ou une bouteille"),
@@ -331,6 +332,9 @@ pub fn help_view(
         (false, false) => None,
     };
     let commands = [
+        is_in_potager.then_some(("[flèches]", "choisir un carré")),
+        is_in_potager.then_some(("[Entrée]", "semer, arroser ou récolter")),
+        is_in_potager.then_some(("[o]", "s'occuper du potager")),
         Some(("[c]", "lire le courrier")),
         Some(("[<] [>]", "parcourir les lettres ou les pages")),
         Some(("[1] [2]", "répondre à une question")),
@@ -810,7 +814,7 @@ mod tests {
     #[test]
     fn test_help_lists_the_calendar_only_in_december() {
         let has_calendar = |is_december| {
-            help_view(&Unlocks::default(), false, is_december, false, false)
+            help_view(&Unlocks::default(), false, is_december, false, false, false)
                 .lines
                 .iter()
                 .any(|line| matches!(line, Line::Preformatted(text) if text.starts_with("[v]")))
@@ -831,13 +835,32 @@ mod tests {
     #[test]
     fn test_help_lists_the_inventory_once_an_item_is_held() {
         let has_inventory = |is_held| {
-            help_view(&Unlocks::default(), false, false, is_held, false)
+            help_view(&Unlocks::default(), false, false, is_held, false, false)
                 .lines
                 .iter()
                 .any(|line| matches!(line, Line::Preformatted(text) if text.starts_with("[i]")))
         };
         assert!(has_inventory(true));
         assert!(!has_inventory(false));
+    }
+
+    #[test]
+    fn test_help_lists_the_potager_keys_only_in_the_potager() {
+        let has_tending = |is_in_potager| {
+            help_view(
+                &Unlocks::default(),
+                false,
+                false,
+                false,
+                false,
+                is_in_potager,
+            )
+            .lines
+            .iter()
+            .any(|line| matches!(line, Line::Preformatted(text) if text.starts_with("[o]")))
+        };
+        assert!(has_tending(true));
+        assert!(!has_tending(false));
     }
 
     #[test]
