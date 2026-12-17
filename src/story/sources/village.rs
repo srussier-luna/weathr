@@ -1,6 +1,7 @@
 use super::StorySource;
 use crate::story::clock::StoryClock;
 use crate::story::event::{Beat, Entry, Thing};
+use crate::story::season::SeasonTwo;
 
 const ARRIVALS: [(usize, Thing); 25] = [
     (3, Thing::Cat),
@@ -32,25 +33,26 @@ const ARRIVALS: [(usize, Thing); 25] = [
 
 pub struct Village {
     count: usize,
+    season_two: SeasonTwo,
 }
 
 impl Village {
-    pub fn new(count: usize) -> Self {
-        Self { count }
+    pub fn new(count: usize, season_two: SeasonTwo) -> Self {
+        Self { count, season_two }
     }
-}
 
-fn village_day(index: usize) -> usize {
-    index + 1
+    fn day(&self, index: usize) -> usize {
+        self.season_two.day(index + 1)
+    }
 }
 
 impl StorySource for Village {
     fn beats(&self, _clock: &StoryClock, _today: usize) -> Vec<Beat> {
-        let mail = (0..self.count).map(|index| Beat::mail(village_day(index), Entry::Main(index)));
+        let mail = (0..self.count).map(|index| Beat::mail(self.day(index), Entry::Main(index)));
         let arrivals = ARRIVALS
             .into_iter()
             .filter(|(number, _)| *number <= self.count)
-            .map(|(number, thing)| Beat::arrival(village_day(number - 1), thing));
+            .map(|(number, thing)| Beat::arrival(self.day(number - 1), thing));
         mail.chain(arrivals).collect()
     }
 }

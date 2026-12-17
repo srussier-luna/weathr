@@ -1,5 +1,6 @@
 use super::clock::StoryClock;
 use super::event::{Beat, Entry, StoryEvent, Thing};
+use super::season::SeasonTwo;
 use super::sources::{self, Recipes, StorySource};
 
 pub struct Timeline {
@@ -10,11 +11,16 @@ pub struct Timeline {
 impl Timeline {
     pub fn for_village(
         village_count: usize,
+        season_two: SeasonTwo,
         clock: &StoryClock,
         today: usize,
         recipes: Recipes,
     ) -> Self {
-        Self::new(&sources::registered(village_count, recipes), clock, today)
+        Self::new(
+            &sources::registered(village_count, season_two, recipes),
+            clock,
+            today,
+        )
     }
 
     pub fn new(sources: &[Box<dyn StorySource>], clock: &StoryClock, today: usize) -> Self {
@@ -83,6 +89,7 @@ impl Timeline {
 mod tests {
     use super::*;
     use crate::progress::Progress;
+    use crate::story::content::letters::VILLAGE_LETTER_COUNT;
     use crate::story::sources::{self, Recipes};
     use chrono::NaiveDate;
     use std::num::NonZeroU16;
@@ -96,7 +103,7 @@ mod tests {
     fn timeline(start: NaiveDate, today: usize) -> Timeline {
         let clock = StoryClock::new(start, 0);
         Timeline::new(
-            &sources::registered(VILLAGE_COUNT, Recipes::default()),
+            &sources::registered(VILLAGE_COUNT, SeasonTwo::default(), Recipes::default()),
             &clock,
             today,
         )
@@ -123,7 +130,11 @@ mod tests {
             let mut progress = Progress::default();
             progress.diet_letter_day = Some(letter_day);
             let recipes = Recipes::from_progress(&progress);
-            Timeline::new(&sources::registered(VILLAGE_COUNT, recipes), &clock, 40)
+            Timeline::new(
+                &sources::registered(VILLAGE_COUNT, SeasonTwo::default(), recipes),
+                &clock,
+                40,
+            )
         };
         let before_update = with_letter_on(usize::MAX);
         let updated = with_letter_on(sources::diet_letter_day(29));
@@ -208,7 +219,7 @@ mod tests {
         let late = date(2026, 10, 27).and_hms_opt(10, 0, 0).unwrap();
         let day = frozen.day_on(late);
         let preview = Timeline::new(
-            &sources::registered(VILLAGE_COUNT, Recipes::default()),
+            &sources::registered(VILLAGE_COUNT, SeasonTwo::default(), Recipes::default()),
             &frozen,
             day,
         );
@@ -230,6 +241,91 @@ mod tests {
         assert_eq!(timeline.unread_village(12, 7), 7);
     }
 
+    fn whole_story(season_two: SeasonTwo, today: usize) -> Timeline {
+        let clock = StoryClock::new(date(2026, 9, 1), 0);
+        Timeline::new(
+            &sources::registered(VILLAGE_LETTER_COUNT, season_two, Recipes::default()),
+            &clock,
+            today,
+        )
+    }
+
+    fn days_of(timeline: &Timeline, is_kind: fn(&Entry) -> bool) -> Vec<usize> {
+        timeline
+            .mail()
+            .filter(|(_, entry)| is_kind(entry))
+            .map(|(day, _)| day)
+            .collect()
+    }
+
+    #[test]
+    fn test_one_village_letter_a_day_from_61_to_120() {
+        let timeline = whole_story(SeasonTwo::default(), 130);
+        for day in 61..=120 {
+            let village: Vec<Entry> = timeline
+                .mail()
+                .filter(|(delivery, entry)| *delivery == day && matches!(entry, Entry::Main(_)))
+                .map(|(_, entry)| entry)
+                .collect();
+            assert_eq!(village, [Entry::Main(day - 1)], "day {day}");
+        }
+    }
+
+    #[test]
+    fn test_creepy_letters_come_every_four_days_through_day_120() {
+        let timeline = whole_story(SeasonTwo::default(), 130);
+        let days = days_of(&timeline, |entry| matches!(entry, Entry::Creepy(_)));
+        let expected: Vec<usize> = (5..=120).step_by(4).collect();
+        assert_eq!(days, expected);
+        assert_eq!(days.last(), Some(&117));
+    }
+
+    #[test]
+    fn test_correspondents_write_during_season_two() {
+        let timeline = whole_story(SeasonTwo::default(), 130);
+        let kinds: [fn(&Entry) -> bool; 3] = [
+            |entry| matches!(entry, Entry::Sam(_)),
+            |entry| matches!(entry, Entry::Neighbours(_)),
+            |entry| matches!(entry, Entry::Marcel(_)),
+        ];
+        for is_kind in kinds {
+            let days = days_of(&timeline, is_kind);
+            assert!(days.iter().any(|day| (61..=120).contains(day)));
+            assert!(days.iter().all(|day| *day <= 120));
+        }
+    }
+
+    #[test]
+    fn test_save_at_letter_60_opens_letter_61_on_its_next_day() {
+        let mut progress = Progress::default();
+        SeasonTwo::settle(&mut progress, 60);
+        let timeline = whole_story(SeasonTwo::saved(&progress), 61);
+        let read = timeline.delivered_by(60);
+
+        let next_village = timeline
+            .mail()
+            .skip(read)
+            .find(|(_, entry)| matches!(entry, Entry::Main(_)));
+        assert_eq!(next_village, Some((61, Entry::Main(60))));
+    }
+
+    #[test]
+    fn test_save_past_day_61_keeps_its_mail_and_opens_letter_61_next_day() {
+        let before_update = whole_story(SeasonTwo::starting_on(usize::MAX / 2), 101);
+        let mut progress = Progress::default();
+        SeasonTwo::settle(&mut progress, 100);
+        let updated = whole_story(SeasonTwo::saved(&progress), 101);
+
+        let read = before_update.delivered_by(100);
+        assert_eq!(updated.delivered_by(100), read);
+        assert_eq!(updated.first_mail(read), before_update.first_mail(read));
+        let next_village = updated
+            .mail()
+            .skip(read)
+            .find(|(_, entry)| matches!(entry, Entry::Main(_)));
+        assert_eq!(next_village, Some((101, Entry::Main(60))));
+    }
+
     struct Dummy;
 
     impl StorySource for Dummy {
@@ -241,7 +337,8 @@ mod tests {
     #[test]
     fn test_registering_a_source_adds_its_beats() {
         let clock = StoryClock::new(date(2026, 10, 22), 0);
-        let mut registered = sources::registered(VILLAGE_COUNT, Recipes::default());
+        let mut registered =
+            sources::registered(VILLAGE_COUNT, SeasonTwo::default(), Recipes::default());
         registered.push(Box::new(Dummy));
         let timeline = Timeline::new(&registered, &clock, 10);
 

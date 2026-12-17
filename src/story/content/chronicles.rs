@@ -35,7 +35,7 @@ pub struct City {
     pub note: &'static str,
 }
 
-const fn city(
+pub(super) const fn city(
     name: &'static str,
     country: &'static str,
     latitude: f64,

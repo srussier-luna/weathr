@@ -10,6 +10,7 @@ mod postcard;
 mod previous_letters;
 pub mod recipes;
 pub mod santa_note;
+pub mod season_two;
 pub mod second_trail;
 pub mod secret_trail;
 pub mod tabs;
@@ -22,8 +23,8 @@ use crate::overlay::{Frame, Line, View};
 use crate::progress::Progress;
 use arcanes::Arcane;
 use chronicles::{
-    ARCHIVES, CITIES, MARCEL_LETTERS, MARCEL_SENDER, NEIGHBOURS_LETTERS, NEIGHBOURS_SENDER,
-    SAM_LETTERS, SAM_SENDER,
+    ARCHIVES, MARCEL_LETTERS, MARCEL_SENDER, NEIGHBOURS_LETTERS, NEIGHBOURS_SENDER, SAM_LETTERS,
+    SAM_SENDER,
 };
 use chrono::{Datelike, NaiveDate};
 use diet_letter::DietLetter;
@@ -38,7 +39,7 @@ use written::Written;
 
 pub use diet_letter::diet_checklist;
 pub use night_postscript::is_night_hour;
-pub use postcard::{postcard_lines, postcard_title};
+pub use postcard::{Card, postcard_lines, postcard_title};
 
 const LETTER_FOOTER: &str = "[c] suivante  [<] [>] parcourir  [l] sommaire  [Echap] fermer";
 const INPUT_FOOTER: &str = "Tape ta réponse puis [Entrée]  [Echap] annuler";
@@ -120,7 +121,7 @@ fn series(entry: Entry) -> Option<Series> {
         | Entry::Marcel(_)
         | Entry::Creepy(_)
         | Entry::DietLetter => Series::Letter,
-        Entry::Postcard(_) => Series::Postcard,
+        Entry::Postcard(_) | Entry::RoutePostcard(_) => Series::Postcard,
         Entry::Archive(_) => Series::Archive,
         Entry::Recipe(_) | Entry::DietRecipe(_) => Series::Recipe,
         Entry::Gazette(_) | Entry::Arcane(_) => return None,
@@ -146,34 +147,47 @@ pub fn arcane_view(number: usize, ctx: &ReadContext) -> View {
     Arcane::new(number).compose(ctx)
 }
 
+/// A correspondent's Lettre `index`, counted across both seasons.
+fn in_seasons(
+    first: &'static [&'static str],
+    second: &'static [&'static str],
+    index: usize,
+) -> &'static str {
+    first
+        .get(index)
+        .copied()
+        .unwrap_or_else(|| second[index - first.len()])
+}
+
 fn content_for(day: usize, entry: Entry, counter: String) -> Box<dyn MailContent> {
     match entry {
         Entry::Main(main) => Box::new(NightPostscript::new(VillageLetter::new(main, day, counter))),
         Entry::Creepy(index) => Box::new(Written::new(
             format!("Lettre {counter} (glissée sous la porte)"),
-            CREEPY_LETTERS[index],
+            in_seasons(&CREEPY_LETTERS, &season_two::CREEPY_LETTERS, index),
             CREEPY_SENDER,
             Frame::Wet,
         )),
         Entry::Sam(index) => Box::new(Written::new(
             format!("Lettre {counter}"),
-            SAM_LETTERS[index],
+            in_seasons(&SAM_LETTERS, &season_two::SAM_LETTERS, index),
             SAM_SENDER,
             Frame::Parchment,
         )),
         Entry::Neighbours(index) => Box::new(Written::new(
             format!("Lettre {counter}"),
-            NEIGHBOURS_LETTERS[index],
+            in_seasons(&NEIGHBOURS_LETTERS, &season_two::NEIGHBOURS_LETTERS, index),
             NEIGHBOURS_SENDER,
             Frame::Parchment,
         )),
         Entry::Marcel(index) => Box::new(Written::new(
             format!("Lettre {counter}"),
-            MARCEL_LETTERS[index],
+            in_seasons(&MARCEL_LETTERS, &season_two::MARCEL_LETTERS, index),
             MARCEL_SENDER,
             Frame::Parchment,
         )),
-        Entry::Postcard(index) => Box::new(Postcard::new(index, counter)),
+        Entry::Postcard(index) => Box::new(Postcard::new(Card::City(index), counter)),
+        Entry::RoutePostcard(stop) => Box::new(Postcard::new(Card::Route(stop), counter)),
         Entry::Archive(index) => {
             let (source, body) = ARCHIVES[index];
             Box::new(Written::new(
@@ -207,6 +221,10 @@ fn content_for(day: usize, entry: Entry, counter: String) -> Box<dyn MailContent
     }
 }
 
+fn postcard_label(card: Card) -> String {
+    format!("Carte postale : {}", card.city().name)
+}
+
 pub fn label(day: usize, entry: Entry, ctx: &ReadContext) -> String {
     match entry {
         Entry::Main(main) => ctx.letters[main].sender.clone(),
@@ -218,7 +236,8 @@ pub fn label(day: usize, entry: Entry, ctx: &ReadContext) -> String {
         Entry::Recipe(month) => format!("Recette du mois : {}", RECIPES[month].name),
         Entry::DietRecipe(index) => format!("Recette\u{202F}: {}", RECIPES[index].name),
         Entry::DietLetter => ROSE_SENDER.to_string(),
-        Entry::Postcard(index) => format!("Carte postale : {}", CITIES[index % CITIES.len()].name),
+        Entry::Postcard(index) => postcard_label(Card::City(index)),
+        Entry::RoutePostcard(stop) => postcard_label(Card::Route(stop)),
         Entry::Creepy(_) => CREEPY_SENDER.to_string(),
         Entry::Arcane(number) => arcanes::title(number),
     }
@@ -231,6 +250,7 @@ pub(crate) mod save_golden {
     use super::recipes::Diet;
     use crate::overlay::{Line, View};
     use crate::progress::Progress;
+    use crate::story::season::SeasonTwo;
     use crate::story::sources::{self, Recipes};
     use crate::story::{StoryClock, Timeline};
     use chrono::NaiveDate;
@@ -271,9 +291,13 @@ pub(crate) mod save_golden {
             progress
                 .diet_letter_day
                 .get_or_insert(sources::diet_letter_day(today));
+            SeasonTwo::settle(&mut progress, today);
             let recipes = Recipes::from_progress(&progress);
-            let timeline =
-                Timeline::new(&sources::registered(letters.len(), recipes), &clock, today);
+            let timeline = Timeline::new(
+                &sources::registered(letters.len(), SeasonTwo::saved(&progress), recipes),
+                &clock,
+                today,
+            );
             let available = timeline.delivered_by(today);
             Self {
                 letters,

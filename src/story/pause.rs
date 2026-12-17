@@ -42,6 +42,7 @@ pub fn hold_since(
 mod tests {
     use super::*;
     use crate::story::event::{Beat, Entry};
+    use crate::story::season::SeasonTwo;
     use crate::story::sources::{self, Recipes, StorySource};
     use chrono::{Datelike, NaiveDateTime, Weekday};
 
@@ -58,7 +59,7 @@ mod tests {
 
     fn timeline(clock: &StoryClock, today: usize) -> Timeline {
         Timeline::new(
-            &sources::registered(VILLAGE_COUNT, Recipes::default()),
+            &sources::registered(VILLAGE_COUNT, SeasonTwo::default(), Recipes::default()),
             clock,
             today,
         )

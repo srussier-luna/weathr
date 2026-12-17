@@ -15,9 +15,11 @@ use crate::story::content::recipes::{Diet, RECIPES, diet_labels};
 use crate::story::content::santa_note;
 use crate::story::content::tabs::{self, Season, Tab};
 use crate::story::content::{
-    self, MONTHS, ReadContext, day_and_month, diet_checklist, postcard_lines, postcard_title, text,
+    self, Card, MONTHS, ReadContext, day_and_month, diet_checklist, postcard_lines, postcard_title,
+    text,
 };
 use crate::story::punishment::Punishment;
+use crate::story::season::SeasonTwo;
 use crate::weather::units::{precipitation_symbol, temperature_symbol, wind_speed_symbol};
 use chrono::{Datelike, NaiveDate};
 use std::collections::BTreeSet;
@@ -64,8 +66,9 @@ pub fn index_view(
     context: &ReadContext,
 ) -> View {
     let advent = advent::deliveries_in(context.progress);
-    let shown = tabs::entries_in(read_entries, tab);
-    let count = tabs::count_in(read_entries, advent.len(), tab);
+    let season_two = SeasonTwo::saved(context.progress);
+    let shown = tabs::entries_in(read_entries, season_two, tab);
+    let count = tabs::count_in(read_entries, season_two, advent.len(), tab);
     let row = |position: usize| match tab {
         Tab::Advent => advent[position].title(),
         _ => {
@@ -79,12 +82,19 @@ pub fn index_view(
         }
     };
     let seasons = match tab {
-        Tab::Letters(current) => season_bar(&tabs::letter_seasons(read_entries), current),
+        Tab::Letters(current) => {
+            season_bar(&tabs::letter_seasons(read_entries, season_two), current)
+        }
         _ => None,
     };
     let mut lines = Vec::new();
     if count > 0 {
-        lines.push(Line::Preformatted(tab_bar(read_entries, advent.len(), tab)));
+        lines.push(Line::Preformatted(tab_bar(
+            read_entries,
+            season_two,
+            advent.len(),
+            tab,
+        )));
         lines.extend(seasons.clone().map(Line::Preformatted));
         lines.push(Line::Blank);
     }
@@ -129,8 +139,13 @@ fn season_bar(seasons: &[Season], current: Season) -> Option<String> {
     })
 }
 
-fn tab_bar(read_entries: &[(usize, Entry)], advent_count: usize, current: Tab) -> String {
-    tabs::visible_tabs(read_entries, advent_count)
+fn tab_bar(
+    read_entries: &[(usize, Entry)],
+    season_two: SeasonTwo,
+    advent_count: usize,
+    current: Tab,
+) -> String {
+    tabs::visible_tabs(read_entries, season_two, advent_count)
         .into_iter()
         .map(|tab| {
             if tabs::same_slot(tab, current) {
@@ -661,12 +676,9 @@ pub fn album_pages(
     unlocks: &Unlocks,
     selected: usize,
 ) -> Vec<View> {
-    let postcards: Vec<usize> = read_entries
+    let postcards: Vec<Card> = read_entries
         .iter()
-        .filter_map(|(_, entry)| match entry {
-            Entry::Postcard(index) => Some(*index),
-            _ => None,
-        })
+        .filter_map(|(_, entry)| Card::of(*entry))
         .collect();
     let recipes: Vec<usize> = read_entries
         .iter()
@@ -732,9 +744,9 @@ pub fn album_pages(
                 frame: Frame::Photo,
             }),
     );
-    pages.extend(postcards.iter().map(|index| View {
-        title: format!("Album : carte de {}", postcard_title(*index)),
-        lines: postcard_lines(*index, progress),
+    pages.extend(postcards.iter().map(|card| View {
+        title: format!("Album : carte de {}", postcard_title(*card)),
+        lines: postcard_lines(*card, progress),
         footer: ALBUM_FOOTER.to_string(),
         frame: Frame::Photo,
     }));

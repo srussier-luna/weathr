@@ -1,9 +1,9 @@
-use super::letters::VILLAGE_LETTER_COUNT;
+use super::letters::SEASON_ONE_LETTER_COUNT;
 
 /// Village Lettre texts as shipped before the #173 rewrite. A `lettres.txt`
 /// written by an older version still holds them: a file letter equal to its
 /// entry here was never edited by the player, so the new default replaces it.
-pub const PREVIOUS_LETTERS: [(&str, &str); VILLAGE_LETTER_COUNT] = [
+pub const PREVIOUS_LETTERS: [(&str, &str); SEASON_ONE_LETTER_COUNT] = [
     (
         "Rose, la boulangère",
         "Bienvenue dans la maison au bout du chemin ! Ici, tout le monde se connaît. Je passe chaque matin avec mon panier de croissants : si tu sens une odeur de beurre, c'est moi. Je suis sourde : inutile de sonner chez moi, fais-moi plutôt signe par la fenêtre. Gaston, le facteur, t'apportera une lettre par jour. C'est la tradition du village.",

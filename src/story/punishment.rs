@@ -75,6 +75,7 @@ pub fn is_village_bare(progress: &Progress, day: usize, mail_date: NaiveDate) ->
 mod tests {
     use super::*;
     use crate::story::pause;
+    use crate::story::season::SeasonTwo;
     use crate::story::sources::{self, Recipes};
     use crate::story::timeline::Timeline;
     use std::collections::BTreeMap;
@@ -99,7 +100,7 @@ mod tests {
 
     fn delivered(clock: &StoryClock, today: usize) -> usize {
         Timeline::new(
-            &sources::registered(VILLAGE_COUNT, Recipes::default()),
+            &sources::registered(VILLAGE_COUNT, SeasonTwo::default(), Recipes::default()),
             clock,
             today,
         )
@@ -242,7 +243,7 @@ mod tests {
         let mut clock = clock();
         sentence(&mut progress, &mut clock, date(10, 10));
         let timeline = Timeline::new(
-            &sources::registered(VILLAGE_COUNT, Recipes::default()),
+            &sources::registered(VILLAGE_COUNT, SeasonTwo::default(), Recipes::default()),
             &clock,
             10,
         );

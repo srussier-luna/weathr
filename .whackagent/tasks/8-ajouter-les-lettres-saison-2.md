@@ -1,6 +1,6 @@
 ---
 issue: 8
-status: todo
+status: to-test
 wiki: [[mail]], [[animation]]
 note: "Découpé de #3. Grill 23/10 : fil principal = fête du miel chez Nadia et Claire ; surprise de la fête = retour de Sam, qui ouvre une saison 3 ; le fil du n°13 continue (Lettres sous la porte tous les 4 jours). 60 Lettres jours 61–120, 12 choix [1]/[2]. Claude écrit, pas de résumé : Salomé découvre en jouant."
 created: 2026-10-26
@@ -23,6 +23,10 @@ created: 2026-10-26
   - Every choice has a visible target. `## Implementation` lists each choice id + its target: season 1 thing (#20), ruche or Potager (#9), hens or goat (#10). Ids and targets only, no story.
 - Things that appear in the garden (ruches, potager, poules, chèvre, fête scene) are #9, #10, #11. #8 is text + choices + echoes only.
 - `lettres.txt` override: same rule as today (`=== N` replaces Lettre N). A custom Lettre 61+ now replaces a season 2 Lettre.
+- **Per-save start** (answer 2026-12-17): season 2 starts on a day stored once per save (`#[serde(default)]` field in `Progress`), = max(61, next Jour de jeu), like Rose's Lettre (`diet_letter_day`). Village Lettres 61–120, n°13, correspondents and the Carte postale gap shift by that offset. A save already past day 61 opens Lettre 61 on its next Jour de jeu. The fête (#11) and the Courrier season split (#76) follow the offset.
+- **Cartes postales** (answer 2026-12-17): none on season 2 days 114–120 (the week before Sam comes back). They never come back after day 120: Sam is home.
+- **Season 2 Cartes postales**: their own route, not the `CITIES` cycle (that list also counts for the travel Badge). Sam crosses the Caucasus and Central Asia, Géorgie and Kazakhstan included. Default route until Salomé picks: Mestia (Géorgie), Erevan (Arménie), Bakou (Azerbaïdjan), Ispahan (Iran), Samarcande (Ouzbékistan), Almaty (Kazakhstan), lac Issyk-Koul (Kirghizistan), Darvaza (Turkménistan). Not Tbilissi nor Mongolia: already in `CITIES`.
+- **Longer season 2 Cartes postales** (answer 2026-12-17): 4 to 6 lines of Sam's text each, not the one-line note of season 1. Season 1 cards unchanged.
 - Tone and wording: `{conventions}/wording.md`, village voice, `tu`.
 - Out of scope: season 3, garden variants, new Habitants/props, fête scene.
 
@@ -32,15 +36,33 @@ created: 2026-10-26
 - [ ] Jour de jeu 61 to 120: exactly one new village Lettre per day, numbered 61 to 120 (test).
 - [ ] n°13 Lettres keep their every-4-days rhythm through day 120 (test).
 - [ ] Voisins, Marcel and the other correspondents have Lettres on days 61–120 (test).
-- [ ] No Carte postale on days 107 to 120 (test).
+- [ ] No Carte postale on season 2 days 114 to 120, nor after day 120 (test).
+- [ ] Season 2 Cartes postales follow their own route, Géorgie and Kazakhstan included (test).
 - [ ] 12 season 2 Lettres ask a `[1]`/`[2]` question; each answer is echoed in a later season 2 Lettre (test, like `echo_letter <= len`).
 - [ ] An old save at Lettre 60 opens Lettre 61 on the next Jour de jeu; season 1 answers and echoes unchanged.
 - [ ] No story summary in the task file, PR body or commit messages.
 
 ## Implementation
 
+stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
+
+- Per-save start: `Progress.season_two_day` (`#[serde(default)]`), set once at launch by `SeasonTwo::settle` = max(61, next Jour de jeu), before anti-cheat. `--day N` → 61 in memory. Backup `settle_on_launch` reads, never writes. API: `SeasonTwo::saved(&progress)`, `.day(n)` story day → save day, `holds(day)` (`src/story/season.rs`). #11 reads days 119/120 through it.
+- Lettres 61–120 in `src/story/content/season_two.rs`; `VILLAGE_LETTER_COUNT` 120, `PREVIOUS_LETTERS` stays 60 (outdated check None past 60).
+- n°13 Lettres 16–29, story days 65–117 every 4 days; season 1 ones unchanged (epilogue day 61 kept).
+- Correspondents season 2 days: Sam 65/78/92/101/114, Nadia et Claire 64/74/85/98/111, Marcel 66/77/88/99/112.
+- Courrier season split (`tabs`) takes a `SeasonTwo`: follows the offset.
+- Cartes postales: season 2 = `Entry::RoutePostcard(stop)`, 8 slots story days 61–110 every 7 days: Mestia, Erevan, Bakou, Ispahan, Samarcande, Almaty, Lac Issyk-Koul, Darvaza. 4–5 lines each. None from story day 114, none after 120. Weather in `Progress.route_weather`. `CITIES` untouched.
+- Badge « Toutes les lettres »: anti-cheat removal uses season 1 counts (60 + 15); earning it now needs 120 + 29 Lettres.
+- `lettres.txt`: `=== 61` replaces season 2 Lettre 61; append from `=== 121`.
+- Golden timeline recaptured: only lines day ≥ 61 changed.
+- Choice ids → target: seeds, hive, fence, scarecrow → #9 (ruche/Potager) · coop, goat_bell, goat_rope, rooster → #10 · bench, flag, garland, vane → #20 (banc, cabane, guirlande, girouette).
+- Open: new senders « Cocotte, la poule », « Capucine, la chèvre » missing from glossary and wiki/letters.md; wiki still says 60 Lettres. Album « tes réponses » doesn't scroll (24 answers). Lettre 120 assumes the fête surprise on the evening of day 119 (#11).
+- Proof: `cargo fmt --check` ✅, `cargo build` ✅, `cargo test` ✅ 1223 passed. `cargo clippy --all-targets` ❌ pre-existing `clippy::double_must_use` in `src/weather/provider.rs:23` (`#[async_trait]`, clippy 0.1.99), file untouched, rest clean with that lint allowed on the command line.
+
 ## Review
 
 ## Verification
+
+manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback
