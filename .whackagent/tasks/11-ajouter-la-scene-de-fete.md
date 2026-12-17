@@ -38,7 +38,7 @@ created: 2026-10-26
 
 ## Implementation
 
-stacked on: wa/10-ajouter-poules-et-chevre @ 67e2973
+stacked on: wa/10-ajouter-poules-et-chevre @ 0f50796
 
 - `src/scene/honey_fair/` (mod: `FairDay`, `Fair`, `STORY_DAYS`, layout, stands, tarps, lampions, render · guests.rs). `Place::HoneyFair` « Fête du miel », sky shown, `PlaceContext.fair_day`, `place::opening()` opens it at launch on fair days.
 - Days = story 119/120 mapped by `SeasonTwo` (save start 101 → 159/160). `--day 119/120` → fête; `--simulate`/`--demo` without `--day` → none.
