@@ -20,6 +20,7 @@ const TREEHOUSE: [&str; 4] = [
     "|______||______|",
 ];
 const TREEHOUSE_WIDTH: u16 = 16;
+const TREEHOUSE_FLAGPOLE_X: u16 = 7;
 const TREEHOUSE_MIN_CANOPY_WIDTH: u16 = 18;
 const CHEST: [&str; 3] = [" _______", "/_______\\", "[___$___]"];
 const _: () = assert!(CHEST[1].len() == garden::CHEST_WIDTH as usize);
@@ -30,6 +31,7 @@ const BALLOON_SPEED: f32 = 0.06;
 const LANTERN_WINDOW: (u16, u16) = (8, 8);
 const FOOTPRINT_STEP: usize = 3;
 const LIGHTS: [Color; 4] = [Color::Red, Color::Yellow, Color::Cyan, Color::Magenta];
+const YELLOW_LIGHTS: [Color; 2] = [Color::Yellow, Color::DarkYellow];
 const WOOD: Color = Color::Rgb {
     r: 150,
     g: 100,
@@ -59,6 +61,12 @@ pub struct Choices {
     pub lampions: bool,
     pub white_kittens: bool,
     pub three_ducklings: bool,
+    pub bench_green: bool,
+    pub flag_skull: bool,
+    pub flag_bee: bool,
+    pub garland_yellow: bool,
+    pub vane_rooster: bool,
+    pub vane_bee: bool,
 }
 
 impl Choices {
@@ -76,6 +84,12 @@ impl Choices {
             lampions: chose("party", 2),
             white_kittens: chose("kittens", 2),
             three_ducklings: chose("ducklings", 1),
+            bench_green: chose("bench", 1),
+            flag_skull: chose("flag", 1),
+            flag_bee: chose("flag", 2),
+            garland_yellow: chose("garland", 1),
+            vane_rooster: chose("vane", 1),
+            vane_bee: chose("vane", 2),
         }
     }
 }
@@ -211,8 +225,9 @@ impl Lore {
 
         if unlocks.bench {
             let x = (layout.house_x + house.door_x()).saturating_sub(15);
-            garden::draw_solid(renderer, x, ground_y - 2, &BENCH[..1], WOOD)?;
-            garden::draw(renderer, x, ground_y - 1, &BENCH[1..], WOOD)?;
+            let paint = bench_paint(&unlocks.choices);
+            garden::draw_solid(renderer, x, ground_y - 2, &BENCH[..1], paint)?;
+            garden::draw(renderer, x, ground_y - 1, &BENCH[1..], paint)?;
         }
 
         if unlocks.well
@@ -287,6 +302,12 @@ impl Lore {
                     }
                 };
                 garden::draw_solid(renderer, x, y, &TREEHOUSE, paint)?;
+                if let Some((cloth, color)) = treehouse_flag(&unlocks.choices) {
+                    let pole_x = x + TREEHOUSE_FLAGPOLE_X;
+                    renderer.render_char(pole_x, y.saturating_sub(1), '|', WOOD)?;
+                    renderer.render_char(pole_x, y.saturating_sub(2), '|', WOOD)?;
+                    renderer.render_char(pole_x + 1, y.saturating_sub(2), cloth, color)?;
+                }
                 let ladder_x = tree.trunk_x() + tree.trunk_width();
                 for ladder_y in tree.canopy_bottom_y()..ground_y {
                     renderer.render_char(ladder_x, ladder_y, 'H', WOOD)?;
@@ -303,8 +324,8 @@ impl Lore {
             let (peak_x, peak_y) = house.peak();
             let x = layout.house_x + peak_x;
             let y = layout.house_y + peak_y;
-            let arrow = if self.wind >= 0.0 { "-->" } else { "<--" };
-            garden::draw(renderer, x - 1, y.saturating_sub(2), &[arrow], Color::Grey)?;
+            let (arrow, color) = vane_sprite(&unlocks.choices, self.wind >= 0.0);
+            garden::draw(renderer, x - 1, y.saturating_sub(2), &[arrow], color)?;
             renderer.render_char(x, y.saturating_sub(1), '|', Color::Grey)?;
         }
 
@@ -323,7 +344,7 @@ impl Lore {
             if unlocks.garland {
                 let shift = (self.frame / 15) as usize;
                 for (i, x) in (porch_start..porch_end).step_by(3).enumerate() {
-                    let color = LIGHTS[(i + shift) % LIGHTS.len()];
+                    let color = garland_light(&unlocks.choices, i + shift);
                     renderer.render_char(x, rail_y - 1, 'o', color)?;
                 }
             }
@@ -359,6 +380,43 @@ impl Default for Lore {
     }
 }
 
+fn bench_paint(choices: &Choices) -> Color {
+    if choices.bench_green {
+        Color::DarkGreen
+    } else {
+        WOOD
+    }
+}
+
+fn treehouse_flag(choices: &Choices) -> Option<(char, Color)> {
+    if choices.flag_skull {
+        Some(('X', Color::White))
+    } else if choices.flag_bee {
+        Some(('8', Color::Yellow))
+    } else {
+        None
+    }
+}
+
+fn garland_light(choices: &Choices, step: usize) -> Color {
+    if choices.garland_yellow {
+        YELLOW_LIGHTS[step % YELLOW_LIGHTS.len()]
+    } else {
+        LIGHTS[step % LIGHTS.len()]
+    }
+}
+
+fn vane_sprite(choices: &Choices, points_right: bool) -> (&'static str, Color) {
+    match (choices.vane_rooster, choices.vane_bee, points_right) {
+        (true, _, true) => ("(o>", Color::Red),
+        (true, _, false) => ("<o)", Color::Red),
+        (_, true, true) => ("=8>", Color::Yellow),
+        (_, true, false) => ("<8=", Color::Yellow),
+        (_, _, true) => ("-->", Color::Grey),
+        (_, _, false) => ("<--", Color::Grey),
+    }
+}
+
 fn treehouse_spot(tree: &Tree) -> Option<(u16, u16)> {
     if tree.width < TREEHOUSE_MIN_CANOPY_WIDTH {
         return None;
@@ -387,6 +445,107 @@ mod tests {
             canopy_height,
             trunk_height: 3,
         }
+    }
+
+    fn choices(answers: &[(&str, u8)]) -> Choices {
+        Choices::from_answers(
+            &answers
+                .iter()
+                .map(|&(id, option)| (id.to_string(), option))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn test_season_two_answers_map_to_choices() {
+        assert!(choices(&[("bench", 1)]).bench_green);
+        assert!(!choices(&[("bench", 2)]).bench_green);
+        assert!(choices(&[("flag", 1)]).flag_skull);
+        assert!(choices(&[("flag", 2)]).flag_bee);
+        assert!(choices(&[("garland", 1)]).garland_yellow);
+        assert!(!choices(&[("garland", 2)]).garland_yellow);
+        assert!(choices(&[("vane", 1)]).vane_rooster);
+        assert!(choices(&[("vane", 2)]).vane_bee);
+    }
+
+    #[test]
+    fn test_season_two_answers_give_two_looks() {
+        let [one, two] = [1, 2].map(|option| {
+            choices(&[
+                ("bench", option),
+                ("flag", option),
+                ("garland", option),
+                ("vane", option),
+            ])
+        });
+        assert_ne!(bench_paint(&one), bench_paint(&two));
+        assert_ne!(treehouse_flag(&one), treehouse_flag(&two));
+        assert!(treehouse_flag(&one).is_some() && treehouse_flag(&two).is_some());
+        assert_ne!(
+            (0..LIGHTS.len())
+                .map(|step| garland_light(&one, step))
+                .collect::<Vec<_>>(),
+            (0..LIGHTS.len())
+                .map(|step| garland_light(&two, step))
+                .collect::<Vec<_>>()
+        );
+        for points_right in [true, false] {
+            assert_ne!(
+                vane_sprite(&one, points_right),
+                vane_sprite(&two, points_right)
+            );
+        }
+    }
+
+    #[test]
+    fn test_unanswered_season_two_keeps_season_one_look() {
+        let unanswered = Choices::default();
+        assert_eq!(bench_paint(&unanswered), WOOD);
+        assert_eq!(treehouse_flag(&unanswered), None);
+        for (step, &light) in LIGHTS.iter().enumerate() {
+            assert_eq!(garland_light(&unanswered, step), light);
+        }
+        assert_eq!(vane_sprite(&unanswered, true), ("-->", Color::Grey));
+        assert_eq!(vane_sprite(&unanswered, false), ("<--", Color::Grey));
+    }
+
+    #[test]
+    fn test_season_two_answers_leave_season_one_choices_alone() {
+        let season_one = [
+            ("bow", 2),
+            ("well", 2),
+            ("bell", 1),
+            ("owl", 2),
+            ("puddles", 2),
+            ("treehouse", 2),
+            ("nuts", 1),
+            ("song", 1),
+            ("party", 2),
+            ("kittens", 2),
+            ("ducklings", 1),
+        ];
+        for season_two in [1, 2] {
+            let mut answers = season_one.to_vec();
+            answers.extend(["bench", "flag", "garland", "vane"].map(|id| (id, season_two)));
+            let both = choices(&answers);
+            assert!(
+                both.bow_blue
+                    && both.well_green
+                    && both.postman_bell
+                    && both.owl_silent
+                    && both.avoids_puddles
+                    && both.treehouse_blue
+                    && both.nuts
+                    && both.frog_croak
+                    && both.lampions
+                    && both.white_kittens
+                    && both.three_ducklings
+            );
+        }
+        let season_one_only = choices(&season_one);
+        assert!(!season_one_only.bench_green && treehouse_flag(&season_one_only).is_none());
+        assert!(!season_one_only.garland_yellow);
+        assert!(!season_one_only.vane_rooster && !season_one_only.vane_bee);
     }
 
     #[test]
