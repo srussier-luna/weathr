@@ -62,12 +62,13 @@ const NAVY: Color = Color::Rgb {
     b: 140,
 };
 
-struct Look {
-    hat: Option<(char, Color)>,
-    body: [Color; 3],
+/// How a Voisin is drawn: an optional hat over a head and a 3-column body.
+pub struct Look {
+    pub hat: Option<(char, Color)>,
+    pub body: [Color; 3],
 }
 
-fn look(neighbour: Neighbour) -> Look {
+pub fn look(neighbour: Neighbour) -> Look {
     match neighbour {
         Neighbour::Rose => Look {
             hat: Some(('n', Color::White)),
@@ -147,7 +148,8 @@ pub fn render(
     Ok(())
 }
 
-fn render_guest(
+/// Draws a Voisin standing on `ground_y`: hat, head, then body just above it.
+pub fn render_guest(
     renderer: &mut TerminalRenderer,
     x: u16,
     ground_y: u16,

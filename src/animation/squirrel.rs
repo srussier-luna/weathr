@@ -8,9 +8,9 @@ use std::io;
 
 const CLIMB_SPEED: f32 = 0.12;
 const RUN_SPEED: f32 = 0.2;
-const SPRITE_RIGHT: [&str; 2] = ["@  ,", "(_/o>"];
+pub const SPRITE_RIGHT: [&str; 2] = ["@  ,", "(_/o>"];
 const SPRITE_LEFT: [&str; 2] = [" ,  @", "<o\\_)"];
-const FUR: Color = Color::Rgb {
+pub const FUR: Color = Color::Rgb {
     r: 190,
     g: 110,
     b: 50,

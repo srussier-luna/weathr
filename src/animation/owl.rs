@@ -7,7 +7,9 @@ use crossterm::style::Color;
 use rand::prelude::*;
 use std::io;
 
-const FEATHERS: Color = Color::Rgb {
+pub const HEAD: &str = "(o,o)";
+pub const BODY: &str = "( : )";
+pub const FEATHERS: Color = Color::Rgb {
     r: 160,
     g: 120,
     b: 80,
@@ -68,7 +70,7 @@ impl Owl {
         } else if is_closed {
             ("(-,-)", '-')
         } else {
-            ("(o,o)", 'o')
+            (HEAD, 'o')
         };
 
         let owls = if unlocks.owl_friend {
@@ -77,7 +79,7 @@ impl Owl {
             vec![x]
         };
         for owl_x in owls {
-            garden::draw_solid(renderer, owl_x, y, &[head, "( : )"], FEATHERS)?;
+            garden::draw_solid(renderer, owl_x, y, &[head, BODY], FEATHERS)?;
             garden::draw_solid(renderer, owl_x, y + 2, &["-\"-\"-"], BRANCH)?;
             if !is_closed {
                 renderer.render_char(owl_x + 1, y, eye, Color::Yellow)?;

@@ -21,9 +21,9 @@ const PAW_GAP: u16 = 5;
 const DOGHOUSE_ROOF: [&str; 2] = [" _______ ", "/_______\\"];
 const DOGHOUSE_WALLS: [&str; 2] = ["| .---. |", "|_|   |_|"];
 const BODY_LEFT: [&str; 3] = ["  __       ", "_/o \\_____/", "@__/______)"];
-const BODY_RIGHT: [&str; 3] = ["       __  ", "\\_____/ o\\_", "(______\\__@"];
+pub const BODY_RIGHT: [&str; 3] = ["       __  ", "\\_____/ o\\_", "(______\\__@"];
 const LEGS_LEFT: [&str; 2] = ["   ||   || ", "   /\\   /\\ "];
-const LEGS_RIGHT: [&str; 2] = [" ||   ||   ", " /\\   /\\   "];
+pub const LEGS_RIGHT: [&str; 2] = [" ||   ||   ", " /\\   /\\   "];
 const LEGS_APART_LEFT: &str = "  //     \\\\";
 const LEGS_APART_RIGHT: &str = "//     \\\\  ";
 const RIPPLES_LEFT: [&str; 2] = ["  (~~) (~~)", "  ~~~~ ~~~~"];
@@ -62,7 +62,7 @@ const DROPS: [[&str; 4]; 3] = [
         " .               . ",
     ],
 ];
-const DOG_FUR: Color = Color::Rgb {
+pub const DOG_FUR: Color = Color::Rgb {
     r: 170,
     g: 110,
     b: 60,

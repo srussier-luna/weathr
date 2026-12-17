@@ -22,6 +22,7 @@ use crate::release_notes::{self, Section};
 use crate::remote_weather::{self, Reply, Request};
 use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
+use crate::scene::honey_fair::{self, Fair, FairDay};
 use crate::scene::place::{self, Place, PlaceContext};
 use crate::scene::potager;
 use crate::scene::tree::Growth;
@@ -703,6 +704,19 @@ fn shows_every_habitant(is_forced: bool, day: Option<NonZeroU16>) -> bool {
     is_forced && day.is_none()
 }
 
+/// Forced modes without `--day` show every Habitant, off the story's
+/// calendar: no Fête du miel.
+fn fair_day_on(shows_every_habitant: bool, season_two: SeasonTwo, day: usize) -> Option<FairDay> {
+    if shows_every_habitant {
+        None
+    } else {
+        FairDay::among(
+            honey_fair::STORY_DAYS.map(|story_day| season_two.day(story_day)),
+            day,
+        )
+    }
+}
+
 fn santa_visit_overlay(
     is_real_date: bool,
     is_santa_flying: bool,
@@ -1224,6 +1238,7 @@ impl App {
         app.refresh_unlocks();
         app.refresh_tree_growth();
         app.refresh_timeline();
+        app.go_to(place::opening(&app.available_places()));
         app
     }
 
@@ -1770,16 +1785,23 @@ impl App {
         }
     }
 
-    fn refresh_unlocks(&mut self) {
+    fn shown_unlocks(&self) -> Unlocks {
         let unlocks = self.unlocks();
-        self.animations.set_unlocks(if self.bare_village {
+        if self.bare_village {
             unlocks.without_habitants()
         } else {
             unlocks
-        });
+        }
+    }
+
+    fn is_reindeer_home(&self) -> bool {
+        self.progress.has_reindeer() && !self.bare_village
+    }
+
+    fn refresh_unlocks(&mut self) {
+        self.animations.set_unlocks(self.shown_unlocks());
         self.animations.set_guests(self.guests());
-        self.animations
-            .set_reindeer_home(self.progress.has_reindeer() && !self.bare_village);
+        self.animations.set_reindeer_home(self.is_reindeer_home());
         self.refresh_trophies();
     }
 
@@ -3013,8 +3035,17 @@ impl App {
     fn available_places(&self) -> Vec<Place> {
         place::available(&PlaceContext {
             day: self.timeline_day,
+            fair_day: self.fair_day(),
             unlocks: &self.unlocks(),
         })
+    }
+
+    fn fair_day(&self) -> Option<FairDay> {
+        fair_day_on(
+            self.shows_every_habitant,
+            self.season_two(),
+            self.timeline_day,
+        )
     }
 
     fn settle_place(&mut self) {
@@ -3191,6 +3222,16 @@ impl App {
                 Place::Potager => {
                     potager::render(renderer, &self.unlocks(), &sky, &self.state.holiday)?;
                     self.animations.render_potager_farmyard(renderer, &sky)?;
+                }
+                Place::HoneyFair => {
+                    if let Some(day) = self.fair_day() {
+                        let fair = Fair {
+                            day,
+                            unlocks: self.shown_unlocks(),
+                            has_reindeer: self.is_reindeer_home(),
+                        };
+                        honey_fair::render(renderer, &fair, &sky, &self.state.holiday)?;
+                    }
                 }
                 #[cfg(test)]
                 Place::Meadow | Place::Cellar => {}
@@ -4802,6 +4843,7 @@ mod tests {
         let has_potager = |day| {
             place::available(&PlaceContext {
                 day,
+                fair_day: None,
                 unlocks: &unlocks_on_day(day),
             })
             .contains(&Place::Potager)
@@ -4809,6 +4851,69 @@ mod tests {
         assert!(!has_potager(65));
         assert!(has_potager(66));
         assert!(has_potager(120));
+    }
+
+    #[test]
+    fn test_honey_fair_opens_on_days_119_and_120_and_then_leaves() {
+        let places_on = |day| {
+            place::available(&PlaceContext {
+                day,
+                fair_day: fair_day_on(false, SeasonTwo::default(), day),
+                unlocks: &unlocks_on_day(day),
+            })
+        };
+        assert_eq!(place::opening(&places_on(118)), Place::Garden);
+        assert!(!places_on(118).contains(&Place::HoneyFair));
+        assert_eq!(place::opening(&places_on(119)), Place::HoneyFair);
+        assert_eq!(place::opening(&places_on(120)), Place::HoneyFair);
+        assert_eq!(place::opening(&places_on(121)), Place::Garden);
+        assert!(!places_on(121).contains(&Place::HoneyFair));
+        assert_eq!(
+            place::settled(Place::HoneyFair, &places_on(121)),
+            Place::Garden
+        );
+    }
+
+    #[test]
+    fn test_escape_leaves_the_honey_fair_and_the_menu_brings_it_back() {
+        let (overlay, place) = after_escape(None, Place::HoneyFair);
+        assert!(overlay.is_none());
+        assert_eq!(place, Place::Garden);
+        let places = [Place::Garden, Place::Potager, Place::HoneyFair];
+        let selected = place::menu_opening(place, &places);
+        let selected = place::menu_selection_after(selected, 2, &places);
+        assert_eq!(places[selected], Place::HoneyFair);
+    }
+
+    #[test]
+    fn test_honey_fair_follows_a_late_season_two_start() {
+        let season = SeasonTwo::starting_on(101);
+        assert_eq!(fair_day_on(false, season, 119), None);
+        assert_eq!(fair_day_on(false, season, 159), Some(FairDay::First));
+        assert_eq!(fair_day_on(false, season, 160), Some(FairDay::Second));
+        assert_eq!(fair_day_on(false, season, 161), None);
+    }
+
+    #[test]
+    fn test_forced_modes_skip_the_honey_fair_unless_day_is_set() {
+        let season = SeasonTwo::default();
+        let day_119 = NonZeroU16::new(119);
+        assert_eq!(
+            fair_day_on(shows_every_habitant(true, None), season, 119),
+            None
+        );
+        assert_eq!(
+            fair_day_on(shows_every_habitant(true, day_119), season, 119),
+            Some(FairDay::First)
+        );
+        assert_eq!(
+            fair_day_on(
+                shows_every_habitant(true, NonZeroU16::new(120)),
+                season,
+                120
+            ),
+            Some(FairDay::Second)
+        );
     }
 
     #[test]

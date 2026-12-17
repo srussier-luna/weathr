@@ -52,14 +52,17 @@ impl Snail {
             return Ok(());
         };
 
-        let x = x as u16;
-        let y = layout.horizon_y.saturating_sub(1);
-        renderer.render_char(x, y, '\\', BODY)?;
-        garden::draw(renderer, x + 2, y, &[".-."], SHELL)?;
-        renderer.render_char(x + 1, y + 1, '\\', BODY)?;
-        garden::draw(renderer, x + 2, y + 1, &["(@)"], SHELL)?;
-        renderer.render_char(x + 5, y + 1, '_', BODY)
+        draw(renderer, x as u16, layout.horizon_y.saturating_sub(1))
     }
+}
+
+/// Draws a snail whose shell top sits on row `y`.
+pub fn draw(renderer: &mut TerminalRenderer, x: u16, y: u16) -> io::Result<()> {
+    renderer.render_char(x, y, '\\', BODY)?;
+    garden::draw(renderer, x + 2, y, &[".-."], SHELL)?;
+    renderer.render_char(x + 1, y + 1, '\\', BODY)?;
+    garden::draw(renderer, x + 2, y + 1, &["(@)"], SHELL)?;
+    renderer.render_char(x + 5, y + 1, '_', BODY)
 }
 
 impl Default for Snail {

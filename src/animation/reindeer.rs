@@ -15,13 +15,13 @@ const WALK_SPEED: f32 = 0.1;
 const STRIDE_FRAMES: u32 = 6;
 const NIBBLE_FRAMES: u32 = 20;
 const GRAZING_FRAMES: Range<u16> = 120..360;
-const STANDING_RIGHT: [&str; 3] = ["     {}", "(____/*", r" /\ /\ "];
+pub const STANDING_RIGHT: [&str; 3] = ["     {}", "(____/*", r" /\ /\ "];
 const GRAZING_RIGHT: [&str; 3] = ["       ", "(____{}", r" /\ /\*"];
 const STRIDE_RIGHT: &str = r" |\ |\ ";
 const STANDING_LEFT: [&str; 3] = ["{}     ", r"*\____)", r" /\ /\ "];
 const GRAZING_LEFT: [&str; 3] = ["       ", "{}____)", r"*/\ /\ "];
 const STRIDE_LEFT: &str = " /| /| ";
-const DAY_FUR: Color = Color::Rgb {
+pub const DAY_FUR: Color = Color::Rgb {
     r: 200,
     g: 150,
     b: 100,

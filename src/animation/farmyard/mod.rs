@@ -1,5 +1,5 @@
-mod goat;
-mod hen;
+pub mod goat;
+pub mod hen;
 mod roamer;
 
 use crate::animation::garden::{self, GardenLayout};
