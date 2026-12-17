@@ -7,7 +7,7 @@ use crate::story::season::{FIRST_DAY, SeasonTwo};
 const POSTCARD_FIRST_DAY: usize = 40;
 const POSTCARD_INTERVAL_DAYS: usize = 7;
 
-/// Season 1 cards follow `CITIES` every 7 days until season 2 starts; season 2
+/// Season 1 cards follow `CITIES` every 7 days until the Facteur's rest; season 2
 /// cards follow the route from day 61, none after it.
 pub struct Postcards {
     season_two: SeasonTwo,
@@ -27,7 +27,7 @@ impl StorySource for Postcards {
     fn beats(&self, _clock: &StoryClock, today: usize) -> Vec<Beat> {
         let season_one = (0..)
             .map(|index| POSTCARD_FIRST_DAY + index * POSTCARD_INTERVAL_DAYS)
-            .take_while(|day| *day <= today && !self.season_two.holds(*day))
+            .take_while(|day| *day <= today && *day < self.season_two.rest_days().start)
             .enumerate()
             .map(|(index, day)| Beat::mail(day, Entry::Postcard(index)));
         let route = (0..ROUTE.len())

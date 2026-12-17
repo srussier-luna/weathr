@@ -170,6 +170,26 @@ fn full_box_note(back_to_school: NaiveDate) -> Vec<Line> {
     ]
 }
 
+const REST_NOTE: &str = "Je te préviens tout de suite\u{202F}: je prends deux jours. La fête m'a lessivé. J'ai dansé avec Odile, puis avec Rose, puis avec tout le village. Mes mollets ne répondent plus. Bref. Pas de courrier d'ici là.";
+
+/// Gaston's note on his days off between the seasons.
+pub fn rest_note_view(return_date: NaiveDate) -> View {
+    View {
+        title: String::new(),
+        lines: vec![
+            text(REST_NOTE),
+            text(format!(
+                "Je reprends ma tournée le {}.",
+                day_and_month(return_date)
+            )),
+            Line::Blank,
+            text(POSTMAN_SIGNATURE),
+        ],
+        footer: NOTE_FOOTER.to_string(),
+        frame: Frame::Notice,
+    }
+}
+
 pub fn postman_note_view(back_to_school: NaiveDate) -> View {
     View {
         title: String::new(),
@@ -1034,6 +1054,14 @@ mod tests {
              footer: [Entrée] ou [Echap] fermer\n\
              frame: Floppy\n"
         );
+    }
+
+    #[test]
+    fn test_rest_note_gives_the_return_date() {
+        let note = rest_note_view(day(11, 3));
+        assert_eq!(note.frame, Frame::Notice);
+        assert!(render(&note).contains("Je reprends ma tournée le 3 novembre."));
+        assert!(render(&note).contains(POSTMAN_SIGNATURE));
     }
 
     #[test]

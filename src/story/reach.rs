@@ -1,6 +1,8 @@
 use super::clock::StoryClock;
 use super::content::chronicles::OBJECTS;
-use super::content::letters::{CREEPY_LETTERS, SEASON_ONE_LETTER_COUNT};
+use super::content::letters::{
+    CREEPY_LETTER_COUNT, CREEPY_LETTERS, SEASON_ONE_LETTER_COUNT, VILLAGE_LETTER_COUNT,
+};
 use super::event::{Entry, Thing};
 use super::season::SeasonTwo;
 use super::sources::Recipes;
@@ -81,8 +83,12 @@ impl Reach {
             ("streak_100", self.days >= 100),
             ("streak_365", self.days >= 365),
             (
-                "all_letters",
+                badges::SEASON_ONE_LETTERS,
                 progress.letters_read >= SEASON_ONE_LETTER_COUNT + CREEPY_LETTERS.len(),
+            ),
+            (
+                badges::SEASON_TWO_LETTERS,
+                progress.letters_read >= VILLAGE_LETTER_COUNT + CREEPY_LETTER_COUNT,
             ),
             ("riddle_1", !progress.riddles_solved.is_empty()),
             ("riddle_10", progress.riddles_solved.len() >= 10),
@@ -141,7 +147,6 @@ pub(crate) fn settle_on_launch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::story::content::letters::VILLAGE_LETTER_COUNT;
     use crate::story::sources;
 
     fn date(month: u32, day: u32) -> NaiveDate {

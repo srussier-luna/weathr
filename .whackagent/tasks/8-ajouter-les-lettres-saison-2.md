@@ -27,6 +27,13 @@ created: 2026-10-26
 - **Cartes postales** (answer 2026-12-17): none on season 2 days 114–120 (the week before Sam comes back). They never come back after day 120: Sam is home.
 - **Season 2 Cartes postales**: their own route, not the `CITIES` cycle (that list also counts for the travel Badge). Sam crosses the Caucasus and Central Asia, Géorgie and Kazakhstan included. Default route until Salomé picks: Mestia (Géorgie), Erevan (Arménie), Bakou (Azerbaïdjan), Ispahan (Iran), Samarcande (Ouzbékistan), Almaty (Kazakhstan), lac Issyk-Koul (Kirghizistan), Darvaza (Turkménistan). Not Tbilissi nor Mongolia: already in `CITIES`.
 - **Longer season 2 Cartes postales** (answer 2026-12-17): 4 to 6 lines of Sam's text each, not the one-line note of season 1. Season 1 cards are lengthened too (answer 2026-12-17, in #8): the 40 `CITIES` notes become 4 to 6 lines each, same cities, same order (travel Badge).
+- **Round 3 (answers 2026-12-17)**:
+  - Badge « Toutes les lettres » renamed « Lettres saison 1 » (same condition 60 + 15, holders keep it). New Badge « Lettres saison 2 »: Lettres 61–120 + the 14 season 2 n°13 Lettres.
+  - **Season 2 Badges hidden** (not listed, not even locked) until the save's season 2 has started. Generic mechanism, reused by #44's 4 Potager Badges.
+  - **« The End — Saison 1 » animation**: full-screen ASCII, played once right after the player closes Lettre 60, then back to the garden. A save already past it sees it once at next launch, before anything of season 2.
+  - **Gaston's 2 days off**: after season 1, the Facteur rests 2 Jours de jeu (he partied a lot). No mail on those 2 days. A note from Gaston says he's resting and comes back on <real calendar date of the season 2 start, computed>. Season 2 start = max(61, next Jour de jeu) + 2.
+  - **Season 2 opening animation**: full-screen ASCII, played once on the first launch of the season 2 start day, before Lettre 61.
+  - `--day N` still shows story day N (tests and weathr-test).
 - Tone and wording: `{conventions}/wording.md`, village voice, `tu`.
 - Out of scope: season 3, garden variants, new Habitants/props, fête scene.
 
@@ -62,6 +69,13 @@ stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
 - Round 2 (feedback): the 40 season 1 `CITIES` notes keep their first line and gain 4 more (5 lines each). Same cities, order, coordinates. `postcard_lines` unchanged (already splits lines). Test: all 48 cards have 4–6 lines. `save_37_golden` recaptured (only postcard continuation lines added). `VILLAGE_LETTER_COUNT` marked `#[cfg(test)]` (unused in bin, clippy warning).
 - Proof round 2: fmt ✅, build ✅, tests ✅ 1223, clippy clean except pre-existing `double_must_use`.
 
+- Round 3 (feedback): season 2 start = `(today+1).max(61) + 2` (fresh save 63, settled on day 100 → 103). Days off `start-2..start` (`SeasonTwo::rest_days`, `is_resting`, `delivery_day`, `start`); mail due then moves to the start day (`Resting` wrapper in `sources::registered`), arrivals don't move. Season 1 postcards stop at the first day off. `--day N` stores start 61: no days off, no note, no scenes (frozen clock).
+- Scenes: `src/season_scene.rs`, `Overlay::SeasonScene(Showing)`; « The End / Saison 1 » once Lettre 60 is read (as soon as no overlay is open, or on next `c`); « Saison 2 » once The End is seen and day ≥ start. First Enter/Esc/Space shows all, second closes and saves. Flags `season_one_end_seen`, `rest_note_read`, `season_two_opening_seen` (`#[serde(default)]`). ASCII provisional.
+- Rest note: `Overlay::RestNote`, `Frame::Notice`, signed `POSTMAN_SIGNATURE` « — Le Facteur », return date `day_and_month(clock.date_of(start))`. Waiting when The End is seen, note unread, today is a day off; before any other mail.
+- Badges: `Badge.season: Season` (`in_season_two(...)`), `badges::Visibility { is_december, season }` in `is_shown` / `collection` / `collection_progress`; app season = Two once `season_two().holds(timeline_day)`. `all_letters` renamed « Lettres saison 1 » (`SEASON_ONE_LETTERS`), new `season_two_letters` « Lettres saison 2 » (Epic). Conditions from `letters::letters_of(Season)`. `VILLAGE_LETTER_COUNT` used again in bin.
+- weathr-test saves with a stored `season_two_day` keep their old start (no days off).
+- Proof round 3: fmt ✅, build ✅ (no warning), tests ✅ 1229, clippy clean except pre-existing `double_must_use`.
+
 ## Review
 
 ## Verification
@@ -69,5 +83,7 @@ stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
 manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback
+
+- 2026-12-17: Badges « Lettres saison 1 » / « Lettres saison 2 », Badges saison 2 cachés avant la saison 2, animations The End saison 1 et ouverture saison 2, 2 jours de congé de Gaston avec date de retour. → fait, round 3.
 
 - 2026-12-17: allonger aussi les 40 Cartes postales de la saison 1 (4–6 lignes), mêmes villes, même ordre. → fait, round 2.

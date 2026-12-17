@@ -152,6 +152,12 @@ pub struct Progress {
     #[serde(default)]
     pub season_two_day: Option<usize>,
     #[serde(default)]
+    pub season_one_end_seen: bool,
+    #[serde(default)]
+    pub rest_note_read: bool,
+    #[serde(default)]
+    pub season_two_opening_seen: bool,
+    #[serde(default)]
     pub diets: BTreeSet<String>,
     #[serde(default, deserialize_with = "delivered_recipes")]
     pub diet_recipes: BTreeMap<usize, usize>,
@@ -779,14 +785,23 @@ mod tests {
         let old: Progress =
             serde_json::from_str(r#"{"started_on":"2026-09-01","letters_read":75}"#).unwrap();
         assert_eq!(old.season_two_day, None);
+        assert!(!old.season_one_end_seen);
+        assert!(!old.rest_note_read);
+        assert!(!old.season_two_opening_seen);
 
         let progress = Progress {
             season_two_day: Some(101),
+            season_one_end_seen: true,
+            rest_note_read: true,
+            season_two_opening_seen: true,
             ..Progress::default()
         };
         let loaded: Progress =
             serde_json::from_str(&serde_json::to_string(&progress).unwrap()).unwrap();
         assert_eq!(loaded.season_two_day, Some(101));
+        assert!(loaded.season_one_end_seen);
+        assert!(loaded.rest_note_read);
+        assert!(loaded.season_two_opening_seen);
     }
 
     #[test]

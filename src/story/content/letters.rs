@@ -1,7 +1,9 @@
 use super::previous_letters::PREVIOUS_LETTERS;
 use super::season_two;
+use super::tabs::Season;
 use crate::progress::write_creating_dir;
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 const FILE_HEADER: &str = "# Lettres de weathr : une nouvelle lettre arrive chaque jour.
@@ -10,7 +12,6 @@ const FILE_HEADER: &str = "# Lettres de weathr : une nouvelle lettre arrive chaq
 ";
 
 pub const SEASON_ONE_LETTER_COUNT: usize = 60;
-#[cfg(test)]
 pub const VILLAGE_LETTER_COUNT: usize = SEASON_ONE_LETTER_COUNT + season_two::LETTERS.len();
 
 const DEFAULT_LETTERS: [(&str, &str); SEASON_ONE_LETTER_COUNT] = [
@@ -454,6 +455,17 @@ pub const CHOICES: [Choice; 12] = [
 
 fn choices() -> impl Iterator<Item = &'static Choice> {
     CHOICES.iter().chain(&season_two::CHOICES)
+}
+
+/// Village and n°13 Lettre indices written for a season.
+pub fn letters_of(season: Season) -> (Range<usize>, Range<usize>) {
+    match season {
+        Season::One => (0..SEASON_ONE_LETTER_COUNT, 0..CREEPY_LETTERS.len()),
+        Season::Two => (
+            SEASON_ONE_LETTER_COUNT..VILLAGE_LETTER_COUNT,
+            CREEPY_LETTERS.len()..CREEPY_LETTER_COUNT,
+        ),
+    }
 }
 
 pub fn choice_for(letter_number: usize) -> Option<&'static Choice> {

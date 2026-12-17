@@ -25,6 +25,7 @@ mod release_notes;
 mod remote_weather;
 mod render;
 mod scene;
+mod season_scene;
 mod settings;
 mod story;
 mod travel;

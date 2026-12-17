@@ -296,21 +296,22 @@ mod tests {
     }
 
     #[test]
-    fn test_save_at_letter_60_opens_letter_61_on_its_next_day() {
+    fn test_save_at_letter_60_opens_letter_61_after_two_days_off() {
         let mut progress = Progress::default();
         SeasonTwo::settle(&mut progress, 60);
         let timeline = whole_story(SeasonTwo::saved(&progress), 61);
         let read = timeline.delivered_by(60);
+        assert_eq!(timeline.delivered_by(62), read);
 
         let next_village = timeline
             .mail()
             .skip(read)
             .find(|(_, entry)| matches!(entry, Entry::Main(_)));
-        assert_eq!(next_village, Some((61, Entry::Main(60))));
+        assert_eq!(next_village, Some((63, Entry::Main(60))));
     }
 
     #[test]
-    fn test_save_past_day_61_keeps_its_mail_and_opens_letter_61_next_day() {
+    fn test_save_past_day_61_keeps_its_mail_and_opens_letter_61_after_two_days_off() {
         let before_update = whole_story(SeasonTwo::starting_on(usize::MAX / 2), 101);
         let mut progress = Progress::default();
         SeasonTwo::settle(&mut progress, 100);
@@ -319,11 +320,12 @@ mod tests {
         let read = before_update.delivered_by(100);
         assert_eq!(updated.delivered_by(100), read);
         assert_eq!(updated.first_mail(read), before_update.first_mail(read));
+        assert_eq!(updated.delivered_by(102), read);
         let next_village = updated
             .mail()
             .skip(read)
             .find(|(_, entry)| matches!(entry, Entry::Main(_)));
-        assert_eq!(next_village, Some((101, Entry::Main(60))));
+        assert_eq!(next_village, Some((103, Entry::Main(60))));
     }
 
     struct Dummy;

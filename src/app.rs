@@ -5,7 +5,7 @@ use crate::animation::neighbours_party::Neighbour;
 use crate::animation::trophies::Trophy;
 use crate::animation_manager::AnimationManager;
 use crate::app_state::AppState;
-use crate::badges::{self, Award, SAM_TRAIL, Tier};
+use crate::badges::{self, Award, SAM_TRAIL, Tier, Visibility};
 use crate::config::{Config, LocationDisplay, Setting};
 use crate::demo::{Demo, SCENE_DURATION};
 use crate::error::{GeolocationError, WeatherError};
@@ -24,6 +24,7 @@ use crate::render::TerminalRenderer;
 use crate::scene::WorldScene;
 use crate::scene::place::{self, Place, PlaceContext};
 use crate::scene::tree::Growth;
+use crate::season_scene::{self, Scene};
 use crate::settings::{self, AutoLocation, CitySearch, Row, Settings};
 use crate::story::arcane::{self, ArcanePost};
 use crate::story::content::chronicles::{self, BOTTLE_MESSAGES, OBJECTS, RIDDLES};
@@ -37,7 +38,7 @@ use crate::story::content::{self, Card, ReadContext};
 use crate::story::knocking_card::{self, KnockingCard};
 use crate::story::postman_note::{self, MailStep, OpenMail};
 use crate::story::reach::{launch_reach, settle};
-use crate::story::season::SeasonTwo;
+use crate::story::season::{self, SeasonTwo};
 use crate::story::sources::{self, Recipes};
 use crate::story::tarot_card::TarotCard;
 use crate::story::today_letters::TodayLetters;
@@ -893,12 +894,14 @@ enum Overlay {
     NoteBadge(Award),
     Notes(usize),
     PostmanNote,
+    RestNote,
     RereadAdventDay(usize),
     Settings(usize),
     TarotCard,
     KnockingCard,
     Welcome(Step),
     Invocation(invocation::Step),
+    SeasonScene(season_scene::Showing),
     SantaNote,
     Reindeer,
 }
@@ -1055,7 +1058,7 @@ impl App {
                     StoryClock::frozen(real_time::now().date_naive(), config.mail.hour, day);
                 let mut progress = Progress::in_memory(clock.date_of(1));
                 progress.diet_letter_day = Some(sources::diet_letter_day(1));
-                SeasonTwo::settle(&mut progress, 1);
+                progress.season_two_day = Some(season::FIRST_DAY);
                 (progress, letters::read(), clock, Opening::default())
             }
             None => {
@@ -1244,13 +1247,14 @@ impl App {
             .available_letters()
             .saturating_sub(self.progress.letters_read);
         let is_mail_waiting =
-            (unread > 0 || self.first_chocolutin_note().is_some()) && !self.hides_mail();
+            (unread > 0 || self.first_chocolutin_note().is_some() || self.is_rest_note_waiting())
+                && !self.hides_mail();
         self.animations.set_mail_waiting(is_mail_waiting);
         self.animations.set_story_frozen(
             self.clock.is_frozen() || self.is_box_full() || self.is_mail_banned(),
         );
         let (earned, total) =
-            badges::collection_progress(&self.progress.badges, self.state.holiday.is_december);
+            badges::collection_progress(&self.progress.badges, self.badge_visibility());
         self.state
             .set_progress_summary(is_mail_waiting, earned, total);
         self.state.is_arcane_waiting = self.arcanes.waiting().is_some() && !self.hides_mail();
@@ -1325,7 +1329,14 @@ impl App {
             (self.progress.visit_days() >= 365, "visit_365"),
             (self.progress.visited_cities.len() >= 7, "traveller"),
             (self.progress.visited_cities.len() >= 15, "backpacker"),
-            (self.has_read_all_letters(), "all_letters"),
+            (
+                self.has_read_season_letters(Season::One),
+                badges::SEASON_ONE_LETTERS,
+            ),
+            (
+                self.has_read_season_letters(Season::Two),
+                badges::SEASON_TWO_LETTERS,
+            ),
             (!self.progress.riddles_solved.is_empty(), "riddle_1"),
             (self.progress.riddles_solved.len() >= 10, "riddle_10"),
             (
@@ -1616,6 +1627,73 @@ impl App {
         has_every_recipe(&diets_from_ids(&self.progress.diets), &received)
     }
 
+    fn badge_visibility(&self) -> Visibility {
+        let season = if self.season_two().holds(self.timeline_day) {
+            Season::Two
+        } else {
+            Season::One
+        };
+        Visibility::new(self.state.holiday.is_december, season)
+    }
+
+    fn season_scene(&self) -> Option<season_scene::Showing> {
+        match self.overlay {
+            Some(Overlay::SeasonScene(showing)) => Some(showing),
+            _ => None,
+        }
+    }
+
+    /// The end of season 1 once Lettre 60 is read, then the opening of
+    /// season 2 on its first day; never with `--day N`.
+    fn pending_season_scene(&self) -> Option<Scene> {
+        if self.clock.is_frozen() {
+            return None;
+        }
+        if !self.progress.season_one_end_seen {
+            let last = count_read(&self.timeline, &self.progress, |entry| {
+                *entry == Entry::Main(letters::SEASON_ONE_LETTER_COUNT - 1)
+            });
+            return (last > 0).then_some(Scene::SeasonOneEnd);
+        }
+        (!self.progress.season_two_opening_seen && self.season_two().holds(self.timeline_day))
+            .then_some(Scene::SeasonTwoOpening)
+    }
+
+    fn is_rest_note_waiting(&self) -> bool {
+        self.progress.season_one_end_seen
+            && !self.progress.rest_note_read
+            && self.season_two().is_resting(self.timeline_day)
+    }
+
+    fn update_season_scene(&mut self) {
+        match (self.season_scene(), self.overlay) {
+            (Some(showing), _) => self.overlay = Some(Overlay::SeasonScene(showing.tick())),
+            (None, None) => {
+                if let Some(scene) = self.pending_season_scene() {
+                    self.overlay = Some(Overlay::SeasonScene(season_scene::Showing::start(scene)));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn press_season_scene_key(&mut self, code: KeyCode) {
+        let Some(showing) = self.season_scene() else {
+            return;
+        };
+        match showing.press(code) {
+            Some(next) => self.overlay = Some(Overlay::SeasonScene(next)),
+            None => {
+                self.overlay = None;
+                match showing.scene {
+                    Scene::SeasonOneEnd => self.progress.season_one_end_seen = true,
+                    Scene::SeasonTwoOpening => self.progress.season_two_opening_seen = true,
+                }
+                self.progress.save();
+            }
+        }
+    }
+
     fn invocation_step(&self) -> Option<invocation::Step> {
         match self.overlay {
             Some(Overlay::Invocation(step)) => Some(step),
@@ -1656,14 +1734,16 @@ impl App {
         sky
     }
 
-    fn has_read_all_letters(&self) -> bool {
-        let village = count_read(&self.timeline, &self.progress, |entry| {
-            matches!(entry, Entry::Main(_))
-        });
-        let strange = count_read(&self.timeline, &self.progress, |entry| {
-            matches!(entry, Entry::Creepy(_))
-        });
-        village >= self.letters.len() && strange >= letters::CREEPY_LETTER_COUNT
+    fn has_read_season_letters(&self, season: Season) -> bool {
+        let (village, strange) = letters::letters_of(season);
+        let read = self.timeline.first_mail(self.progress.letters_read);
+        let count = |is_kind: &dyn Fn(&Entry) -> bool| {
+            read.iter().filter(|(_, entry)| is_kind(entry)).count()
+        };
+        count(&|entry| matches!(entry, Entry::Main(index) if village.contains(index)))
+            == village.len()
+            && count(&|entry| matches!(entry, Entry::Creepy(index) if strange.contains(index)))
+                == strange.len()
     }
 
     fn unlocks(&self) -> Unlocks {
@@ -1825,6 +1905,16 @@ impl App {
 
     fn press_mail(&mut self) {
         if is_reread(self.overlay) {
+            return;
+        }
+        if let Some(scene) = self.pending_season_scene() {
+            self.overlay = Some(Overlay::SeasonScene(season_scene::Showing::start(scene)));
+            return;
+        }
+        if self.is_rest_note_waiting() {
+            self.overlay = Some(Overlay::RestNote);
+            self.progress.rest_note_read = true;
+            self.progress.save();
             return;
         }
         self.refresh_todays_notes();
@@ -2142,11 +2232,15 @@ impl App {
                     self.progress.streak,
                     self.progress.visit_days(),
                     self.progress.sam_cities.len(),
-                    self.state.holiday.is_december,
+                    self.badge_visibility(),
                 );
             }
             Some(Overlay::Welcome(step)) => return self.render_welcome(renderer, step),
             Some(Overlay::Invocation(step)) => return self.render_invocation(renderer, step),
+            Some(Overlay::SeasonScene(showing)) => return showing.render(renderer),
+            Some(Overlay::RestNote) => {
+                views::rest_note_view(self.clock.date_of(self.season_two().start()))
+            }
             Some(Overlay::SantaNote) => views::santa_note_view(),
             Some(Overlay::Reindeer) => views::reindeer_view(&self.reindeer_draft),
             None => return Ok(()),
@@ -2619,6 +2713,7 @@ impl App {
                 | Overlay::NoteBadge(_)
                 | Overlay::Notes(_)
                 | Overlay::PostmanNote
+                | Overlay::RestNote
                 | Overlay::Chocolate(_)
                 | Overlay::ChocolutinIntroduction(_)
                 | Overlay::ChocolutinSpeech(_)
@@ -3100,6 +3195,7 @@ impl App {
             self.update_santa_visit();
             self.update_welcome(term_width, term_height);
             self.update_invocation();
+            self.update_season_scene();
             self.update_toasts(term_width);
             self.refresh_rain_alert();
             self.receive_city_search();
@@ -3165,6 +3261,9 @@ impl App {
                             }
                             _ if self.invocation_step().is_some() => {
                                 self.press_invocation_key(key_event.code);
+                            }
+                            _ if self.season_scene().is_some() => {
+                                self.press_season_scene_key(key_event.code);
                             }
                             _ if matches!(self.overlay, Some(Overlay::Welcome(_))) => {
                                 self.press_welcome_key(
