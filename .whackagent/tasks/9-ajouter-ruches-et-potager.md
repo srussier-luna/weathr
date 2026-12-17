@@ -44,7 +44,7 @@ created: 2026-10-26
 
 ## Implementation
 
-stacked on: wa/8-ajouter-les-lettres-saison-2 @ cd709db
+stacked on: wa/8-ajouter-les-lettres-saison-2 @ 61391b6
 
 - Arrival story days (shifted by `SeasonTwo`, via village ARRIVALS): Potager 66, Ruche 79 (= `hive` echo_letter), bordure (`fence`) 97, épouvantail (`scarecrow`) 110. Test in village.rs checks them against `season_two::CHOICES`. Decision: bordure and épouvantail appear with their Lettre, not with the Potager.
 - Variants in `Choices`: `blue_hive` = hive 2, `lavender_hedge` = fence 2, `pinwheels` = scarecrow 2. Unanswered or 1 → default. `seeds` not drawn: sowing is #44, beds stay empty.
