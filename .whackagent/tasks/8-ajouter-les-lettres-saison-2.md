@@ -34,6 +34,7 @@ created: 2026-10-26
   - **Gaston's 2 days off**: after season 1, the Facteur rests 2 Jours de jeu (he partied a lot). No mail on those 2 days. A note from Gaston says he's resting and comes back on <real calendar date of the season 2 start, computed>. Season 2 start = max(61, next Jour de jeu) + 2.
   - **Season 2 opening animation**: full-screen ASCII, played once on the first launch of the season 2 start day, before Lettre 61.
   - **`--animation`** (round 4, 2026-12-17): plays « The End — Saison 1 », waits 3 s, plays the season 2 opening, for testing (`weathr-test --animation`). Gated like `--day`.
+  - **Scene look** (round 5, 2026-12-17): both scenes too sober. Proto « Animations de saison : propositions » (https://claude.ai/artifact/AVYhGxqfzxv4eF9pe9Y4Yb), 5 options each. Salomé picked **A2 « Gaston s'en va au couchant »** for The End and **B1 « Lever de soleil »** for the Saison 2 opening. Ported from the proto, other options dropped.
   - `--day N` still shows story day N (tests and weathr-test).
 - Tone and wording: `{conventions}/wording.md`, village voice, `tu`.
 - Out of scope: season 3, garden variants, new Habitants/props, fête scene.
@@ -79,6 +80,8 @@ stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
 
 - Round 4 (feedback): `--animation` (feature `dev-date`, like `--today`): plays The End, holds 3 s, plays Saison 2, holds 3 s, quits (`season_scene::replay`). Enter/Esc/Space completes a scene then skips the hold; q / Ctrl-C quit. Runs before config, save, geolocation, weather: save untouched. Renderer setup factored into `open_renderer()` in main.rs. Tests: help + parse with dev-date, unknown without. Proof: fmt ✅, build ✅ (both), tests ✅ 1230 / 1240 with dev-date.
 
+- Round 5 (feedback): scenes redrawn from the proto. The End = A2 « Gaston s'en va au couchant » (9 s): Facteur rides across a setting sun towing « < THE END · SAISON 1 > », Lettres fly behind, then « The End » + « Saison 1 ». Saison 2 = B1 « Lever de soleil » (8 s): stars fade, sun rises over the hills, « Saison 2 » comes down, « · le village se réveille · ». Pure frame functions on a 78×22 grid, centred, clipped when smaller; 30 fps; `RIDER` made pub in postman.rs. Proof: fmt ✅, build ✅ (both), tests ✅.
+
 ## Review
 
 ## Verification
@@ -86,6 +89,8 @@ stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
 manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback
+
+- 2026-12-17: animations trop sobres → proto de 5 propositions chacune, choix A2 + B1. → fait, round 5.
 
 - 2026-12-17: `weathr-test --animation` joue la fin de la saison 1, attend 3 s, puis l'ouverture de la saison 2. → fait, round 4.
 
