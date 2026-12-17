@@ -120,8 +120,8 @@ mod tests {
     }
 
     #[test]
-    fn test_every_route_card_has_four_to_six_lines() {
-        for city in &ROUTE {
+    fn test_every_card_has_four_to_six_lines() {
+        for city in CITIES.iter().chain(&ROUTE) {
             assert!(
                 (4..=6).contains(&city.note.lines().count()),
                 "{}",
@@ -131,17 +131,17 @@ mod tests {
     }
 
     #[test]
-    fn test_season_one_card_keeps_its_single_line() {
-        let progress = Progress::default();
+    fn test_season_one_card_shows_every_line_then_its_weather() {
+        let mut progress = Progress::default();
+        progress.route_weather.insert(0, "Ailleurs.".to_string());
+
         let lines = texts(&postcard_lines(Card::City(0), &progress));
+
+        let note: Vec<&str> = CITIES[0].note.lines().collect();
+        assert_eq!(&lines[..note.len()], note.as_slice());
         assert_eq!(
-            lines,
-            [
-                CITIES[0].note,
-                "La météo s'est perdue en route.",
-                "",
-                "— Sam"
-            ]
+            lines[note.len()..],
+            ["La météo s'est perdue en route.", "", "— Sam"]
         );
     }
 }

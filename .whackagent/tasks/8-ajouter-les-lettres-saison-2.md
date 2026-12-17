@@ -26,7 +26,7 @@ created: 2026-10-26
 - **Per-save start** (answer 2026-12-17): season 2 starts on a day stored once per save (`#[serde(default)]` field in `Progress`), = max(61, next Jour de jeu), like Rose's Lettre (`diet_letter_day`). Village Lettres 61–120, n°13, correspondents and the Carte postale gap shift by that offset. A save already past day 61 opens Lettre 61 on its next Jour de jeu. The fête (#11) and the Courrier season split (#76) follow the offset.
 - **Cartes postales** (answer 2026-12-17): none on season 2 days 114–120 (the week before Sam comes back). They never come back after day 120: Sam is home.
 - **Season 2 Cartes postales**: their own route, not the `CITIES` cycle (that list also counts for the travel Badge). Sam crosses the Caucasus and Central Asia, Géorgie and Kazakhstan included. Default route until Salomé picks: Mestia (Géorgie), Erevan (Arménie), Bakou (Azerbaïdjan), Ispahan (Iran), Samarcande (Ouzbékistan), Almaty (Kazakhstan), lac Issyk-Koul (Kirghizistan), Darvaza (Turkménistan). Not Tbilissi nor Mongolia: already in `CITIES`.
-- **Longer season 2 Cartes postales** (answer 2026-12-17): 4 to 6 lines of Sam's text each, not the one-line note of season 1. Season 1 cards unchanged.
+- **Longer season 2 Cartes postales** (answer 2026-12-17): 4 to 6 lines of Sam's text each, not the one-line note of season 1. Season 1 cards are lengthened too (answer 2026-12-17, in #8): the 40 `CITIES` notes become 4 to 6 lines each, same cities, same order (travel Badge).
 - Tone and wording: `{conventions}/wording.md`, village voice, `tu`.
 - Out of scope: season 3, garden variants, new Habitants/props, fête scene.
 
@@ -59,6 +59,9 @@ stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
 - Open: new senders « Cocotte, la poule », « Capucine, la chèvre » missing from glossary and wiki/letters.md; wiki still says 60 Lettres. Album « tes réponses » doesn't scroll (24 answers). Lettre 120 assumes the fête surprise on the evening of day 119 (#11).
 - Proof: `cargo fmt --check` ✅, `cargo build` ✅, `cargo test` ✅ 1223 passed. `cargo clippy --all-targets` ❌ pre-existing `clippy::double_must_use` in `src/weather/provider.rs:23` (`#[async_trait]`, clippy 0.1.99), file untouched, rest clean with that lint allowed on the command line.
 
+- Round 2 (feedback): the 40 season 1 `CITIES` notes keep their first line and gain 4 more (5 lines each). Same cities, order, coordinates. `postcard_lines` unchanged (already splits lines). Test: all 48 cards have 4–6 lines. `save_37_golden` recaptured (only postcard continuation lines added). `VILLAGE_LETTER_COUNT` marked `#[cfg(test)]` (unused in bin, clippy warning).
+- Proof round 2: fmt ✅, build ✅, tests ✅ 1223, clippy clean except pre-existing `double_must_use`.
+
 ## Review
 
 ## Verification
@@ -66,3 +69,5 @@ stacked on: claude/project-thread-1pq2m3 @ 10b2794 (PR #241)
 manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback
+
+- 2026-12-17: allonger aussi les 40 Cartes postales de la saison 1 (4–6 lignes), mêmes villes, même ordre. → fait, round 2.

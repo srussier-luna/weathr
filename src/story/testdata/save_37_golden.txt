@@ -616,6 +616,10 @@ frame: Folder
 == entry 70 night false
 title: Carte postale 1/3 : Lisbonne, Portugal
 text: Les tramways jaunes grimpent les collines comme des chèvres têtues.
+text: Le 28 grince dans chaque virage, comme ta boîte aux lettres.
+text: J'ai mangé six pastéis de nata pour comparer. Ils étaient tous les meilleurs.
+text: Le soir, quelqu'un chante sur une place, très triste et très bien.
+text: Première croix barrée, tu savais ? Mon grand-père aurait applaudi.
 text: Il fait beau à Lisbonne.
 blank
 text: — Sam
@@ -729,6 +733,10 @@ frame: Parchment
 == entry 84 night false
 title: Carte postale 2/3 : Reykjavik, Islande
 text: Le vent ici a du caractère. Il a essayé de me voler cette carte.
+text: Il a eu mon bonnet, à la place.
+text: L'eau chaude du robinet sent l'œuf, parce qu'elle sort du volcan.
+text: On s'y habitue. On s'y baigne, même, dehors, sous la neige.
+text: J'ai vu un geyser cracher toutes les huit minutes, réglé comme Gaston.
 text: La météo s'est perdue en route.
 blank
 text: — Sam
@@ -833,6 +841,10 @@ frame: Parchment
 == entry 96 night false
 title: Carte postale 3/3 : Marrakech, Maroc
 text: J'ai acheté une théière. Je n'ai pas de cuisine. Je l'adore.
+text: Le marchand m'a offert trois verres de thé avant de me dire le prix.
+text: J'ai payé le double, je crois. Le thé valait le coup.
+text: Le soir, sur la grande place, il y a des conteurs, des musiciens et des singes.
+text: Je n'ai rien compris aux histoires, mais j'ai su quand rire.
 text: La météo s'est perdue en route.
 blank
 text: — Sam
@@ -1531,6 +1543,10 @@ frame: Folder
 == entry 70 night true
 title: Carte postale 1/3 : Lisbonne, Portugal
 text: Les tramways jaunes grimpent les collines comme des chèvres têtues.
+text: Le 28 grince dans chaque virage, comme ta boîte aux lettres.
+text: J'ai mangé six pastéis de nata pour comparer. Ils étaient tous les meilleurs.
+text: Le soir, quelqu'un chante sur une place, très triste et très bien.
+text: Première croix barrée, tu savais ? Mon grand-père aurait applaudi.
 text: Il fait beau à Lisbonne.
 blank
 text: — Sam
@@ -1658,6 +1674,10 @@ frame: Parchment
 == entry 84 night true
 title: Carte postale 2/3 : Reykjavik, Islande
 text: Le vent ici a du caractère. Il a essayé de me voler cette carte.
+text: Il a eu mon bonnet, à la place.
+text: L'eau chaude du robinet sent l'œuf, parce qu'elle sort du volcan.
+text: On s'y habitue. On s'y baigne, même, dehors, sous la neige.
+text: J'ai vu un geyser cracher toutes les huit minutes, réglé comme Gaston.
 text: La météo s'est perdue en route.
 blank
 text: — Sam
@@ -1776,6 +1796,10 @@ frame: Parchment
 == entry 96 night true
 title: Carte postale 3/3 : Marrakech, Maroc
 text: J'ai acheté une théière. Je n'ai pas de cuisine. Je l'adore.
+text: Le marchand m'a offert trois verres de thé avant de me dire le prix.
+text: J'ai payé le double, je crois. Le thé valait le coup.
+text: Le soir, sur la grande place, il y a des conteurs, des musiciens et des singes.
+text: Je n'ai rien compris aux histoires, mais j'ai su quand rire.
 text: La météo s'est perdue en route.
 blank
 text: — Sam

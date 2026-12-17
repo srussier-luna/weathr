@@ -10,6 +10,7 @@ const FILE_HEADER: &str = "# Lettres de weathr : une nouvelle lettre arrive chaq
 ";
 
 pub const SEASON_ONE_LETTER_COUNT: usize = 60;
+#[cfg(test)]
 pub const VILLAGE_LETTER_COUNT: usize = SEASON_ONE_LETTER_COUNT + season_two::LETTERS.len();
 
 const DEFAULT_LETTERS: [(&str, &str); SEASON_ONE_LETTER_COUNT] = [
