@@ -56,7 +56,7 @@ created: 2026-10-26
 
 ## Implementation
 
-stacked on: wa/9-ajouter-ruches-et-potager @ caba974
+stacked on: wa/9-ajouter-ruches-et-potager @ 882362b
 
 - Logic `src/potager/` (mod, bed, tending, vegetable), no drawing. Drawing `src/scene/potager/` (mod, plant), moved from #9's `potager.rs`.
 - Jour de plante = first run on a calendar day, closed when the next starts (a week away = one day). Watered → +1 watered; else +1 dry. Ripe at 5 watered; fanée at 3 dry; morte at 6 dry (Carré freed). Watering revives a fanée plant. Ripe plants never wilt.
@@ -74,6 +74,8 @@ stacked on: wa/9-ajouter-ruches-et-potager @ caba974
 - Glossary to add: Arrosoir, Transplantoir, vegetables (`Vegetable`), fanée (`Stage::Wilted`), Jour de plante (`begin_day`, `last_plant_day`). Wiki not updated.
 - Proof: fmt ✅, build ✅, tests ✅ 1324. Clippy: pre-existing `double_must_use` + `VILLAGE_LETTER_COUNT` warning (fixed in #8 round 2, comes with the next rebase).
 
+- Round 2 (feedback): rebased on #9 over the new #8 (one import conflict in app.rs resolved). The 4 Potager Badges wrapped in `in_season_two(...)` (#8 mechanism): hidden from list and totals until the save's season 2 starts. Test `test_potager_badges_stay_hidden_until_season_two_starts`; 7 count assertions adjusted (−4 in season 1). Proof: fmt ✅, build ✅, tests ✅ 1331.
+
 ## Review
 
 ## Verification
@@ -81,3 +83,5 @@ stacked on: wa/9-ajouter-ruches-et-potager @ caba974
 manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback
+
+- 2026-12-17: ne pas afficher les Badges de la saison 2 tant qu'elle n'a pas commencé. → fait, round 2.

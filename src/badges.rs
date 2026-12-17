@@ -526,18 +526,18 @@ pub const BADGES: &[Badge] = &[
         BadgeKind::Common,
         ["  N  ", "W-o-E", "  S  "],
     ),
-    badge(
+    in_season_two(badge(
         "first_harvest",
         "Première récolte",
         BadgeKind::Common,
         [" \\|/ ", " (_) ", "  v  "],
-    ),
-    badge(
+    )),
+    in_season_two(badge(
         "thanks_rain",
         "Merci la pluie",
         BadgeKind::Common,
         ["(___)", " ' ' ", " \\|/ "],
-    ),
+    )),
     badge(
         "rainbow",
         "Arc-en-ciel",
@@ -556,12 +556,12 @@ pub const BADGES: &[Badge] = &[
         BadgeKind::Rare,
         [" .-. ", "/[_]\\", "\\___/"],
     ),
-    badge(
+    in_season_two(badge(
         "green_thumb",
         "Main verte",
         BadgeKind::Rare,
         ["Y Y Y", "Y Y Y", "Y Y Y"],
-    ),
+    )),
     badge(
         "all_letters",
         "Lettres saison 1",
@@ -592,12 +592,12 @@ pub const BADGES: &[Badge] = &[
         BadgeKind::Epic,
         [" ___ ", "(___)", " \\_/ "],
     ),
-    badge(
+    in_season_two(badge(
         "full_potager",
         "Potager complet",
         BadgeKind::Epic,
         ["_____", "|o@:|", "|___|"],
-    ),
+    )),
     secret(
         "night_owl",
         "Oiseau de nuit",
@@ -1087,9 +1087,9 @@ mod tests {
         let none = BTreeSet::new();
         let owned = BTreeSet::from(["sky_lookout".to_string(), "village_quill".to_string()]);
         assert!(collection(&none, DECEMBER).all(|badge| badge.kind != BadgeKind::Contribution));
-        assert_eq!(collection(&none, DECEMBER).count(), BADGES.len() - 6);
-        assert_eq!(collection(&owned, DECEMBER).count(), BADGES.len() - 4);
-        assert_eq!(collection_progress(&owned, DECEMBER), (2, BADGES.len() - 4));
+        assert_eq!(collection(&none, DECEMBER).count(), BADGES.len() - 10);
+        assert_eq!(collection(&owned, DECEMBER).count(), BADGES.len() - 8);
+        assert_eq!(collection_progress(&owned, DECEMBER), (2, BADGES.len() - 8));
         assert!(is_shown(find("village_quill").unwrap(), &owned, DECEMBER));
         assert!(!is_shown(find("time_master").unwrap(), &owned, DECEMBER));
     }
@@ -1106,7 +1106,7 @@ mod tests {
         let none = BTreeSet::new();
         assert!(!is_shown(badge, &none, JUNE));
         assert!(collection(&none, JUNE).all(|badge| badge.id != CHOCOLUTIN_FRIEND));
-        assert_eq!(collection_progress(&none, JUNE), (0, BADGES.len() - 7));
+        assert_eq!(collection_progress(&none, JUNE), (0, BADGES.len() - 11));
     }
 
     #[test]
@@ -1119,22 +1119,40 @@ mod tests {
         assert!(is_shown(badge, &none, season_two));
         assert_eq!(
             collection_progress(&none, season_two),
-            (0, collection_progress(&none, JUNE).1 + 1)
+            (0, collection_progress(&none, JUNE).1 + 5)
         );
         assert!(is_shown(find(SEASON_ONE_LETTERS).unwrap(), &none, JUNE));
+    }
+
+    #[test]
+    fn test_potager_badges_stay_hidden_until_season_two_starts() {
+        let none = BTreeSet::new();
+        let season_two = Visibility::new(false, Season::Two);
+        for id in [
+            "first_harvest",
+            "thanks_rain",
+            "green_thumb",
+            "full_potager",
+        ] {
+            let badge = find(id).unwrap();
+            assert!(!is_shown(badge, &none, JUNE), "{id}");
+            assert!(collection(&none, JUNE).all(|badge| badge.id != id));
+            assert!(is_shown(badge, &none, season_two), "{id}");
+            assert!(collection(&none, season_two).any(|badge| badge.id == id));
+        }
     }
 
     #[test]
     fn test_chocolutin_friend_shows_in_december_even_when_not_owned() {
         let none = BTreeSet::new();
         assert!(is_shown(find(CHOCOLUTIN_FRIEND).unwrap(), &none, DECEMBER));
-        assert_eq!(collection_progress(&none, DECEMBER), (0, BADGES.len() - 6));
+        assert_eq!(collection_progress(&none, DECEMBER), (0, BADGES.len() - 10));
     }
 
     #[test]
     fn test_owned_chocolutin_friend_shows_all_year() {
         let owned = BTreeSet::from([CHOCOLUTIN_FRIEND.to_string()]);
         assert!(is_shown(find(CHOCOLUTIN_FRIEND).unwrap(), &owned, JUNE));
-        assert_eq!(collection_progress(&owned, JUNE), (1, BADGES.len() - 6));
+        assert_eq!(collection_progress(&owned, JUNE), (1, BADGES.len() - 10));
     }
 }
