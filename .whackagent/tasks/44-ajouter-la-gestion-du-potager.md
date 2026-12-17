@@ -1,6 +1,6 @@
 ---
 issue: 44
-status: todo
+status: to-test
 wiki: [[mail]], [[animation]], [[weather]], [[render]]
 note: "dans la saison 2 ajouter aussi la gestion du potager avec des voisins qui donnent des outils ; le Potager doit amener des badges, action d'arroser, la pluie arrose aussi"
 created: 2026-10-26
@@ -56,8 +56,28 @@ created: 2026-10-26
 
 ## Implementation
 
+stacked on: wa/9-ajouter-ruches-et-potager @ caba974
+
+- Logic `src/potager/` (mod, bed, tending, vegetable), no drawing. Drawing `src/scene/potager/` (mod, plant), moved from #9's `potager.rs`.
+- Jour de plante = first run on a calendar day, closed when the next starts (a week away = one day). Watered → +1 watered; else +1 dry. Ripe at 5 watered; fanée at 3 dry; morte at 6 dry (Carré freed). Watering revives a fanée plant. Ripe plants never wilt.
+- Seasons: winter = `holiday.is_winter` (Dec–Feb): first winter Jour de plante clears every bed. Autumn: no sowing, growth goes on.
+- Rain: current Open-Meteo condition (`is_raining`, online), checked every frame. No daily precipitation fetch.
+- `o`: water, harvest, sow (most-held seed first). Freshly sown not watered in the same press.
+- Tools: Arrosoir + Transplantoir added once (`has_received_tools`) on first frame after `unlocks().potager`, no toast, no Voisin named.
+- Seeds: no source until the bird (#45). Nothing gives seeds yet.
+- Forced modes: no tools, Jour de plante, rain watering or Badge. `--day`: tools in memory to test sowing.
+- Badges: `first_harvest` Première récolte, `thanks_rain` Merci la pluie (Commun), `green_thumb` Main verte (Rare), `full_potager` Potager complet (Épique). Risk: locked Badge names visible to season 1 players (spoiler).
+- Barre du bas in Potager: `[Entrée] Semer/Arroser/Récolter` when possible, `[o] S'occuper` (not in winter); `[r]` hidden there. Aide lines only in Potager.
+- Drawing: selected Carré yellow planks, watered soil darker, sprouts `, v Y`, fanée dull yellow `,`, ripe glyph per vegetable. Provisional (no 2–3 options step in autopilot).
+- Inventaire: 14 new items (tools, 6 seeds, 6 vegetables), village-voice descriptions to review. Sowing window « Semer ».
+- Save: `Progress.potager` (`#[serde(default)]`): beds, `last_plant_day`, `has_received_tools`, harvested, rain flag. Old saves load empty (tested).
+- Glossary to add: Arrosoir, Transplantoir, vegetables (`Vegetable`), fanée (`Stage::Wilted`), Jour de plante (`begin_day`, `last_plant_day`). Wiki not updated.
+- Proof: fmt ✅, build ✅, tests ✅ 1324. Clippy: pre-existing `double_must_use` + `VILLAGE_LETTER_COUNT` warning (fixed in #8 round 2, comes with the next rebase).
+
 ## Review
 
 ## Verification
+
+manual validation — not run by agent (no surface, never `cargo run`)
 
 ## Feedback

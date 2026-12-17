@@ -17,6 +17,7 @@ mod hud;
 mod inventory;
 mod invocation;
 mod overlay;
+mod potager;
 mod progress;
 mod prompt;
 mod rain_alert;

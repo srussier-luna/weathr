@@ -527,6 +527,18 @@ pub const BADGES: &[Badge] = &[
         ["  N  ", "W-o-E", "  S  "],
     ),
     badge(
+        "first_harvest",
+        "Première récolte",
+        BadgeKind::Common,
+        [" \\|/ ", " (_) ", "  v  "],
+    ),
+    badge(
+        "thanks_rain",
+        "Merci la pluie",
+        BadgeKind::Common,
+        ["(___)", " ' ' ", " \\|/ "],
+    ),
+    badge(
         "rainbow",
         "Arc-en-ciel",
         BadgeKind::Rare,
@@ -543,6 +555,12 @@ pub const BADGES: &[Badge] = &[
         "Baroudeur",
         BadgeKind::Rare,
         [" .-. ", "/[_]\\", "\\___/"],
+    ),
+    badge(
+        "green_thumb",
+        "Main verte",
+        BadgeKind::Rare,
+        ["Y Y Y", "Y Y Y", "Y Y Y"],
     ),
     badge(
         "all_letters",
@@ -573,6 +591,12 @@ pub const BADGES: &[Badge] = &[
         "Toutes les recettes",
         BadgeKind::Epic,
         [" ___ ", "(___)", " \\_/ "],
+    ),
+    badge(
+        "full_potager",
+        "Potager complet",
+        BadgeKind::Epic,
+        ["_____", "|o@:|", "|___|"],
     ),
     secret(
         "night_owl",
@@ -903,6 +927,8 @@ mod tests {
                 "Bonhomme de neige",
                 "Bouteille à la mer",
                 "Boussole",
+                "Première récolte",
+                "Merci la pluie",
             ]
         );
     }
@@ -911,7 +937,7 @@ mod tests {
     fn test_backpacker_joins_the_rare_row() {
         assert_eq!(
             row(BadgeKind::Rare),
-            ["Arc-en-ciel", "Étoile filante", "Baroudeur"]
+            ["Arc-en-ciel", "Étoile filante", "Baroudeur", "Main verte"]
         );
     }
 
@@ -925,6 +951,7 @@ mod tests {
                 "Tous les objets",
                 "Toutes les énigmes",
                 "Toutes les recettes",
+                "Potager complet",
             ]
         );
     }

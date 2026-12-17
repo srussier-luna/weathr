@@ -1,11 +1,20 @@
 use crate::config::LocationDisplay;
 use crate::holiday::Holiday;
+use crate::potager::Action;
 use crate::weather::{
     WeatherCondition, WeatherConditions, WeatherData, WeatherLocation, WeatherUnits,
 };
 use std::time::{Duration, Instant};
 
 const RAINBOW_DURATION: Duration = Duration::from_secs(30 * 60);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PotagerKeys {
+    /// What `Entrée` does on the selected Carré.
+    pub action: Option<Action>,
+    /// `o` has something to look after (not in the winter rest).
+    pub can_tend: bool,
+}
 
 pub struct AppState {
     pub current_weather: Option<WeatherData>,
@@ -21,6 +30,8 @@ pub struct AppState {
     pub is_arcane_waiting: bool,
     pub umbrella: Option<String>,
     pub finds_hint: Option<&'static str>,
+    /// Potager keys for the Barre du bas; `None` outside the Potager.
+    pub potager_keys: Option<PotagerKeys>,
     pub badges_earned: usize,
     pub badges_total: usize,
     pub has_new_badge: bool,
@@ -54,6 +65,7 @@ impl AppState {
             is_arcane_waiting: false,
             umbrella: None,
             finds_hint: None,
+            potager_keys: None,
             badges_earned: 0,
             badges_total: 0,
             has_new_badge: false,

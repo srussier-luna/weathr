@@ -1,5 +1,6 @@
 use super::{Line, MUTED, PINK, Segment, width};
 use crate::app_state::AppState;
+use crate::potager::Action;
 use crate::scene::decorations::ARCANE_VIOLET;
 use crossterm::style::Color;
 
@@ -8,6 +9,8 @@ const COMPACT_GAP: &str = "  ";
 
 enum Item {
     Key(char, &'static str),
+    /// `[Entrée]` and what it does right now.
+    Enter(&'static str),
     Counter(char, String),
     /// Same text as a `Key`, blinking violet: an Arcane waits.
     Glow(char, &'static str),
@@ -30,6 +33,8 @@ impl Item {
     fn text(&self, is_compact: bool) -> String {
         match self {
             Self::Key(key, _) | Self::Glow(key, _) if is_compact => format!("[{key}]"),
+            Self::Enter(_) if is_compact => "[Entrée]".to_string(),
+            Self::Enter(label) => format!("[Entrée] {label}"),
             Self::Key(key, label) | Self::Glow(key, label) => format!("[{key}] {label}"),
             Self::Alert {
                 key,
@@ -69,14 +74,22 @@ fn items(state: &AppState) -> Vec<Item> {
     } else {
         Item::Key('c', "Courrier")
     };
-    let finds = state.finds_hint.map(|hint| Item::alert('r', hint, None));
+    let finds = state
+        .finds_hint
+        .filter(|_| state.potager_keys.is_none())
+        .map(|hint| Item::alert('r', hint, None));
     let count = format!("{}/{}", state.badges_earned, state.badges_total);
     let badges = if state.has_new_badge {
         Item::alert('b', "Badge", Some(count))
     } else {
         Item::Counter('b', format!("Badges {count}"))
     };
+    let potager = state.potager_keys.unwrap_or_default();
     [
+        potager
+            .action
+            .map(|action| Item::Enter(action_label(action))),
+        potager.can_tend.then_some(Item::Key('o', "S'occuper")),
         Some(mail),
         finds,
         Some(badges),
@@ -90,6 +103,14 @@ fn items(state: &AppState) -> Vec<Item> {
     .into_iter()
     .flatten()
     .collect()
+}
+
+fn action_label(action: Action) -> &'static str {
+    match action {
+        Action::Sow => "Semer",
+        Action::Water => "Arroser",
+        Action::Harvest => "Récolter",
+    }
 }
 
 fn join(items: &[Item], is_compact: bool, is_lit: bool) -> Line {
@@ -107,6 +128,7 @@ fn join(items: &[Item], is_compact: bool, is_lit: bool) -> Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_state::PotagerKeys;
     use crate::config::LocationDisplay;
     use crate::holiday::Holiday;
     use crate::hud::text;
@@ -275,5 +297,43 @@ mod tests {
             text(&line),
             "[c] Lettre\u{202F}!  [r] Objet et bouteille\u{202F}!  [b] Badges 54/54  [h]  [q]"
         );
+    }
+
+    #[test]
+    fn test_potager_keys_come_first_only_in_the_potager() {
+        let mut state = state();
+        state.set_finds_hint(Some("Objet"));
+        state.potager_keys = Some(PotagerKeys {
+            action: Some(Action::Water),
+            can_tend: true,
+        });
+        assert_eq!(
+            text(&line(&state, true, 200)),
+            "[Entrée] Arroser   [o] S'occuper   [c] Courrier   [b] Badges 3/12   [h] Aide   [q] Quitter"
+        );
+        state.potager_keys = Some(PotagerKeys::default());
+        assert_eq!(
+            text(&line(&state, true, 200)),
+            "[c] Courrier   [b] Badges 3/12   [h] Aide   [q] Quitter"
+        );
+        state.potager_keys = None;
+        assert!(text(&line(&state, true, 200)).contains("[r] Objet"));
+    }
+
+    #[test]
+    fn test_crowded_potager_toolbar_fits_70_columns() {
+        let mut state = state();
+        state.holiday = Holiday::on(NaiveDate::from_ymd_opt(2026, 12, 24).unwrap());
+        state.set_progress_summary(true, 54, 54);
+        state.set_finds_hint(Some("Objet et bouteille"));
+        state.set_new_badge(true);
+        state.potager_keys = Some(PotagerKeys {
+            action: Some(Action::Harvest),
+            can_tend: true,
+        });
+
+        let line = line(&state, true, 66);
+        assert!(width(&line) <= 66, "{}", text(&line));
+        assert!(text(&line).starts_with("[Entrée]  [o]  [c] Lettre"));
     }
 }
