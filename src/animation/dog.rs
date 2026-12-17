@@ -138,7 +138,7 @@ impl Dog {
     ) {
         self.frame = self.frame.wrapping_add(1);
 
-        if Self::is_inside(conditions) {
+        if conditions.is_shelter_time() {
             self.woof.hide();
             self.x = None;
             self.activity = Activity::Sitting(120);
@@ -198,7 +198,7 @@ impl Dog {
         let (doghouse_x, doghouse_y) = Self::doghouse(layout);
         self.render_doghouse(renderer, doghouse_x, doghouse_y, conditions.is_day)?;
 
-        if Self::is_inside(conditions) {
+        if conditions.is_shelter_time() {
             self.render_inside(renderer, doghouse_x, doghouse_y, conditions.is_day)
         } else {
             self.render_outside(renderer, layout, is_frozen)
@@ -206,7 +206,7 @@ impl Dog {
     }
 
     pub fn head(&self, layout: &GardenLayout, conditions: &WeatherConditions) -> (u16, u16) {
-        if Self::is_inside(conditions) {
+        if conditions.is_shelter_time() {
             let (x, y) = Self::doghouse(layout);
             return (x + 4, y);
         }
@@ -356,10 +356,6 @@ impl Dog {
     fn bank_x(layout: &GardenLayout) -> f32 {
         let bank = puddle_x(layout.width).saturating_sub(DOG_WIDTH + BANK_GAP);
         (bank as f32).min(Self::max_x(layout)).max(1.0)
-    }
-
-    fn is_inside(conditions: &WeatherConditions) -> bool {
-        conditions.is_raining || conditions.is_thunderstorm || !conditions.is_day
     }
 
     fn render_doghouse(

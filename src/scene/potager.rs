@@ -8,7 +8,7 @@ use crossterm::style::Color;
 use std::io;
 
 pub const BED_COUNT: usize = 9;
-const COLUMNS: usize = 3;
+pub const COLUMNS: usize = 3;
 /// Back row smallest, front row full size: the beds recede, seen from above
 /// at an angle.
 const DEPTH: [f32; 3] = [0.7, 0.85, 1.0];
@@ -19,7 +19,7 @@ const MAX_BED_WIDTH: u16 = 26;
 const ROW_GAP: u16 = 1;
 const COLUMN_GAP: f32 = 4.0;
 const SHARE_OF_WIDTH: f32 = 0.6;
-const BORDER_MARGIN: u16 = 2;
+pub const BORDER_MARGIN: u16 = 2;
 const GRASS_DENSITY: f32 = 0.12;
 const GRASS: [char; 4] = [',', '\'', '"', '.'];
 const MULCH: [char; 4] = ['%', '#', ';', ','];
@@ -94,11 +94,11 @@ pub struct BedFrame {
 }
 
 impl BedFrame {
-    fn right(self) -> u16 {
+    pub fn right(self) -> u16 {
         self.x + self.width
     }
 
-    fn bottom(self) -> u16 {
+    pub fn bottom(self) -> u16 {
         self.y + self.height
     }
 }
@@ -157,7 +157,7 @@ fn scaled(size: u16, scale: f32) -> u16 {
 }
 
 /// Night darkens the ground: every colour at half its daylight.
-fn lit(color: Color, is_day: bool) -> Color {
+pub fn lit(color: Color, is_day: bool) -> Color {
     match color {
         Color::Rgb { r, g, b } if !is_day => Color::Rgb {
             r: r / 2,

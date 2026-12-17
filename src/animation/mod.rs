@@ -12,6 +12,7 @@ pub mod creepy;
 pub mod dog;
 pub mod duck;
 pub mod epiphany;
+pub mod farmyard;
 pub mod finds;
 pub mod fireflies;
 pub mod fireworks;

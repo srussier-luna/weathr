@@ -234,6 +234,12 @@ impl WeatherConditions {
     pub fn is_dry_day(&self) -> bool {
         self.is_day && !self.is_raining && !self.is_thunderstorm && !self.is_snowing
     }
+
+    /// Night, rain or thunderstorm: Habitants with a shelter go inside. Snow
+    /// keeps them out.
+    pub fn is_shelter_time(&self) -> bool {
+        self.is_raining || self.is_thunderstorm || !self.is_day
+    }
 }
 
 impl Default for WeatherConditions {
